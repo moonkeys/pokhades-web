@@ -2,7 +2,7 @@
 // (UpgradeShopScreen et ShopScreen « La Réserve »), les CT du tuteur
 // (MoveShopScreen.MOVE_LIST) et les objets tenus (ItemCatalog.ITEMS).
 
-export type UpgradeId = 'slots' | 'xp' | 'purse' | 'vigor' | 'dash' | 'revives' | 'magnet' | 'weight' | 'mega';
+export type UpgradeId = 'slots' | 'xp' | 'purse' | 'vigor' | 'dash' | 'revives' | 'magnet' | 'weight' | 'mega' | 'charm';
 
 export interface Upgrade {
   id: UpgradeId;
@@ -17,6 +17,9 @@ export interface Upgrade {
   /** Monnaie du prix : les Baies, sauf mention des Éclats de Champion. */
   currency?: 'shards';
 }
+
+/** Charme Chroma : multiplicateur des chances de chromatique, par niveau (meta/shiny.ts). */
+export const CHARM_MULT = [1, 1.5, 2, 3] as const;
 
 /** GameManager.TEAM_SLOT_COSTS : places 2 à 6. */
 const TEAM_SLOT_COSTS = [80, 120, 180, 250, 350];
@@ -112,6 +115,17 @@ export const UPGRADES: readonly Upgrade[] = [
     price: () => 6,
     icon: 'DAWNSTONE',
     currency: 'shards',
+  },
+  {
+    // Ajout du 4 décembre 2026 (les chromatiques, meta/shiny.ts) : le Charme Chroma des jeux, en trois
+    // niveaux. Il multiplie toutes les chances (sauvage, Horde, légendaire du temple) par 1,5, 2, puis 3.
+    // En Baies, cher : une dépense de fin de partie, quand le reste est acheté.
+    id: 'charm',
+    name: 'Charme Chroma',
+    effect: (n) => `Chromatiques ×${String(CHARM_MULT[n]).replace('.', ',')} plus fréquents`,
+    max: CHARM_MULT.length - 1,
+    price: (n) => 400 + 400 * n,
+    icon: 'SHINYCHARM',
   },
 ];
 

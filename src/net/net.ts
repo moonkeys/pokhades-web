@@ -87,6 +87,8 @@ export interface Loadout {
   moves: Move[];
   /** PV max relevés au Repaire (Vitalité, objet, nature) : l'hôte les reprend tels quels. */
   maxHp: number;
+  /** Un chromatique (meta/shiny.ts) : l'hôte le dessine avec ses couleurs. */
+  shiny?: boolean;
 }
 
 export interface LobbyPlayer {
@@ -185,6 +187,8 @@ export interface ActorSnap {
   ms?: number;
   fl?: [string, number, number, number];
   st?: string | null;
+  /** Chromatique (meta/shiny.ts) : planches repeintes, scintillement. */
+  sh?: 1;
 }
 
 export interface StrikeSnap {
@@ -208,6 +212,8 @@ export type HostMsg =
       /** Le Repaire de l'hôte, où les invités se promènent : ses aménagements et les libérés qui y vivent. */
       built: string[];
       dwellers: number[];
+      /** Les chromatiques parmi eux (leurs rangs dans `dwellers`, meta/shiny.ts) ; absent chez un hôte d'avant. */
+      shiny?: number[];
       /** Les recrues qui attendent chez l'hôte (espèces) : l'invité les voit autour du feu, sans pouvoir leur parler. */
       recruits?: number[];
       /** Où chaque nouvel arrivant apparaît (identifiant de pair → position). */

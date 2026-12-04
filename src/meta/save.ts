@@ -21,6 +21,14 @@ import { GARDEN, MATERIALS, NECTARS, OLD_SEEDS } from './crafting';
 import { MISSIONS, type MissionId } from './missions';
 import { sanitizeContracts, sanitizeQuests, type Contract, type QuestId } from './quests';
 
+/** Une recrue qui attend au Repaire ; `shiny` : un chromatique vaincu en run (meta/shiny.ts). */
+export interface Candidate {
+  species: number;
+  origin?: string;
+  name?: string;
+  shiny?: true;
+}
+
 export interface Save {
   version: number;
   /** Monnaie permanente (GameManager.gold, affichée « Baies »). */
@@ -127,7 +135,7 @@ export interface Save {
    * Ceux qui veulent rejoindre la rébellion et attendent au Repaire qu'on leur parle (un
    * « ! » au-dessus d'eux) : vaincus assez de fois, ou arrivés quand le Repaire était plein.
    */
-  candidates: { species: number; origin?: string; name?: string }[];
+  candidates: Candidate[];
   /** Victoires par espèce depuis sa dernière recrue (la jauge du Pokédex). */
   progress: Record<number, number>;
   /** Recrues déjà venues de chaque espèce par les victoires : le seuil suivant en dépend. */
@@ -290,6 +298,8 @@ export function loadSave(): Save {
 /** Remet d'aplomb une sauvegarde de version 3 (champs manquants ou abîmés). */
 export function migrate(save: Save): Save {
   save.mons = save.mons && typeof save.mons === 'object' ? save.mons : structuredClone(DEFAULTS.mons);
+  // Chromatique : vrai ou absent, rien d'autre (meta/shiny.ts).
+  for (const m of Object.values(save.mons)) if (m && m.shiny !== true) delete m.shiny;
   save.team = save.team.filter((uid) => save.mons[uid]);
   if (!save.team.length) save.team = [Number(Object.keys(save.mons)[0])];
   save.nextUid = Math.max(save.nextUid || 1, ...Object.keys(save.mons).map((k) => Number(k) + 1));
@@ -332,6 +342,7 @@ export function migrate(save: Save): Save {
   if (save.prologue !== 'run' && save.prologue !== 'done') save.prologue = save.started ? 'done' : 'none';
   save.shared = Array.isArray(save.shared) ? save.shared.filter((x): x is number => Number.isInteger(x)) : [];
   save.candidates = Array.isArray(save.candidates) ? save.candidates.filter((c) => c && Number.isInteger(c.species)) : [];
+  for (const c of save.candidates) if (c.shiny !== true) delete c.shiny;
   save.progress = save.progress && typeof save.progress === 'object' ? save.progress : {};
   save.recruited = save.recruited && typeof save.recruited === 'object' ? save.recruited : {};
   const names = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []);
@@ -384,10 +395,11 @@ export const ownsSpecies = (save: Save, species: number): boolean => save.starte
 /** Les espèces qu'on a, sans doublon. */
 export const ownedSpecies = (save: Save): number[] => [...new Set(roster(save).map((uid) => save.mons[uid].species))];
 
-/** Un nouvel individu au Repaire (nature et talents tirés) ; l'espèce est vue. */
-export function addMon(save: Save, species: number, origin?: string, name?: string): Mon {
+/** Un nouvel individu au Repaire (nature et talents tirés) ; l'espèce est vue. `shiny` : un chromatique. */
+export function addMon(save: Save, species: number, origin?: string, name?: string, shiny = false): Mon {
   const m = rollMon(save.nextUid++, species, origin);
   if (name) m.name = name;
+  if (shiny) m.shiny = true;
   save.mons[m.uid] = m;
   markSeen(save, species);
   return m;
@@ -485,11 +497,26 @@ export const isFull = (save: Save): boolean => roster(save).length >= capacity(s
  * Un nouveau venu (prisonnier de grotte, visiteur du nectar, récompense de quête) : il entre
  * s'il reste une place, sinon il rejoint la file d'attente du Repaire. Rend l'individu, ou null.
  */
-export function welcomeMon(save: Save, species: number, origin?: string, name?: string): Mon | null {
-  if (!isFull(save)) return addMon(save, species, origin, name);
-  save.candidates.push({ species, ...(origin ? { origin } : {}), ...(name ? { name } : {}) });
+export function welcomeMon(save: Save, species: number, origin?: string, name?: string, shiny = false): Mon | null {
+  if (!isFull(save)) return addMon(save, species, origin, name, shiny);
+  save.candidates.push({ species, ...(origin ? { origin } : {}), ...(name ? { name } : {}), ...(shiny ? { shiny: true as const } : {}) });
   return null;
 }
+
+/**
+ * Un chromatique vaincu en run (meta/shiny.ts) : sa forme de base attend au Repaire, sans jauge à
+ * remplir, même si une recrue ordinaire de l'espèce attend déjà — c'est un autre individu.
+ */
+export function shinyRecruit(save: Save, species: number, origin?: string): void {
+  save.candidates.push({ species, ...(origin ? { origin } : {}), shiny: true });
+  markSeen(save, species);
+}
+
+/** A-t-on un chromatique de cette espèce (le Pokédex le marque d'un éclat) ? */
+export const ownsShiny = (save: Save, species: number): boolean => save.started && Object.values(save.mons).some((m) => m.species === species && m.shiny);
+
+/** Un individu est-il chromatique ? */
+export const isShiny = (save: Save, uid: number): boolean => save.mons[uid]?.shiny === true;
 
 /**
  * L'exil (retour de test : « choisir quel Pokémon doit partir… un peu triste ») : il quitte

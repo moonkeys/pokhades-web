@@ -1,3 +1,5 @@
+import { setArt } from '../assets/pmd';
+import { shinyMark } from './essicon';
 import { sfx } from '../audio/audio';
 import { hint } from './hints';
 
@@ -11,6 +13,8 @@ export interface TrainEntry {
   species: number;
   name: string;
   level: number;
+  /** Chromatique (meta/shiny.ts). */
+  shiny?: boolean;
 }
 
 const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
@@ -85,8 +89,9 @@ export class TrainScreen {
       const card = el('div', 'swap-mon train-mon', grid);
       card.dataset.key = String(m.key);
       const img = el('img', '', card) as HTMLImageElement;
-      img.src = `/game/artwork/${m.species}.png`;
+      setArt(img, m.species, m.shiny);
       img.alt = '';
+      if (m.shiny) shinyMark(card);
       el('span', '', card, m.name);
       el('small', '', card);
       const row = el('div', 'train-btns', card);

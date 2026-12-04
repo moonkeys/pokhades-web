@@ -233,7 +233,7 @@ export const LORE: LoreChapter[] = [
       // meta/weight.ts
       { title: 'Le poids d’équipe', text: 'Plafond : 24 au départ, le Bracelet de charge le monte. Un Pokémon pèse 3, 5 ou 8 selon son stade et sa force (Ronflex 8 ; légendaire 10), un objet tenu 1 à 3 selon sa puissance, une attaque 0 à 3.' },
       // catalog.ts:21-102
-      { title: 'Améliorations', text: 'Chez Alakazam : places dans l’équipe (jusqu’à six), Partage d’XP, bourse de départ, charges de dash, Rappels, Vitalité, Aimant à Baies, Méga-Anneau, et les CS (Surf, Coupe, Éclate-Roc, Force).' },
+      { title: 'Améliorations', text: 'Chez Alakazam : places dans l’équipe (jusqu’à six), Partage d’XP, bourse de départ, charges de dash, Rappels, Vitalité, Aimant à Baies, Méga-Anneau, Charme Chroma, et les CS (Surf, Coupe, Éclate-Roc, Force).' },
       // catalog.ts:151-164
       { title: 'Objets tenus', text: 'Chez Miaouss, donnés à la hutte de Porygon, gardés d’une run à l’autre. Chacun multiplie une stat (ceux de l’atelier, souvent deux) : Bandeau Muscle l’Attaque, Peau Métal la Défense, Restes les PV…' },
       // catalog.ts:172-177, data/evolutions.ts
@@ -244,6 +244,8 @@ export const LORE: LoreChapter[] = [
       { title: 'Quêtes et contrats', text: 'Kangourex propose des quêtes au long cours, chacune promettant un Pokémon introuvable ailleurs, et trois contrats de run renouvelés, payés en Baies, ressources ou Éclat, parfois un objet en prime.' },
       // catalog.ts:216-228, meta/missions.ts
       { title: 'Les recrues', text: 'Un Pokémon battu assez souvent, ou un Pokémon de champion, veut te rejoindre : Dracolosse en tient la liste, un « ! » au-dessus de lui quand un nouveau arrive. Lis sa fiche, puis recrute-le ou renvoie-le.' },
+      // meta/shiny.ts, catalog.ts (charm), main.ts (spawnEnemy, combat.defeated)
+      { title: 'Les chromatiques', color: '#e8a020', text: 'Un sauvage sur 512 apparaît chromatique : des couleurs rares, une gerbe d’étoiles et un tintement à son arrivée. Bats-le, il t’attend au Repaire sous sa forme de base, sans jauge à remplir. En Horde, c’est un sur 64 ; au sommet de la tour, le légendaire d’un étage déjà vaincu, un sur 16. Le Charme Chroma d’Alakazam multiplie ces chances (×1,5, ×2, ×3). Aussi fort qu’un autre : c’est l’éclat qui compte, et il le garde en évoluant.' },
       { title: 'Aménagements et missions', text: 'Charpenti bâtit au fil des runs : bâtiments, dortoir, terrain, champ, maisons, carrière… Chaque chantier fait de la place aux libérés. Démolosse les envoie en mission chercher des ressources ; la carrière bâtie, en Fouilles, d’où ils rapportent des matériaux de biome pour l’atelier.' },
       // meta/crafting.ts
       { title: 'Potager et matériaux', text: 'Chaque coffre rapporte le matériau de son biome. Au Potager, Héliatronc plante ce que tu veux : ça pousse à chaque salle franchie, et se récolte en herbes et en racines.' },

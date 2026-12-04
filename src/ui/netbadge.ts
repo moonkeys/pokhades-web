@@ -1,3 +1,4 @@
+import { setArt } from '../assets/pmd';
 import { sfx } from '../audio/audio';
 import { net } from '../net/net';
 import { inviteUrl } from '../net/invite';
@@ -95,7 +96,7 @@ export class NetBadge {
       const row = el('div', `net-player${p.id === net.id ? ' me' : ''}`, this.list);
       if (p.loadout) {
         const img = el('img', '', row) as HTMLImageElement;
-        img.src = `/game/artwork/${p.loadout.species}.png`;
+        setArt(img, p.loadout.species, p.loadout.shiny);
         img.alt = '';
         const txt = el('div', '', row);
         el('b', '', txt, p.loadout.name);

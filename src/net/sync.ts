@@ -57,6 +57,7 @@ export function snapActor(a: Actor, n: number, member: boolean, npc = false): Ac
   if (a.flash.t > 0) s.fl = [a.flash.color, r2(a.flash.t), a.flash.dur, a.flash.alpha];
   if (mon?.status) s.st = mon.status;
   if (mon) s.nm = mon.name;
+  if (a.shiny) s.sh = 1;
   if (member && mon && mon.mult.speed !== 1) s.ms = r2(mon.mult.speed);
   return s;
 }
@@ -152,7 +153,8 @@ function make(s: ActorSnap): Actor {
   // Un membre d'un joueur ou un figurant : marqué « remote » pour que le HUD ne le prenne pas pour un ennemi.
   if (member || npc) a.remote = npc ? 'npc' : 'net';
   a.canSwim = true;
-  void loadSheet(s.s, npc ? NPC_ACTIONS : member ? PLAYER_ACTIONS : WILD_ACTIONS).then((sheet) => (a.sheet = sheet));
+  a.shiny = s.sh === 1;
+  void loadSheet(s.s, npc ? NPC_ACTIONS : member ? PLAYER_ACTIONS : WILD_ACTIONS, a.shiny).then((sheet) => (a.sheet = sheet));
   void loadInfo(s.s).then((i) => (a.info = i));
   // Un figurant n'a pas de fiche de combat : ni PV, ni barre.
   if (npc) return a;

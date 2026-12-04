@@ -1,4 +1,5 @@
-import { donorIcon, essIcon, iconText, isEssIcon } from './essicon';
+import { donorIcon, essIcon, iconText, isEssIcon, shinyMark } from './essicon';
+import { setArt } from '../assets/pmd';
 import { TEMPLE_BAIES_PER_WAVE, TEMPLE_FLOORS, TEMPLE_FLOOR_WAVES, TEMPLE_MINIBOSS_WAVE, TEMPLE_SHARD_STEP } from '../meta/temple';
 import { loadMove, type Move } from '../combat/moves';
 import { sfx } from '../audio/audio';
@@ -16,7 +17,8 @@ import { BIOME_MATERIAL, CRAFTED_TMS, GARDEN, MATERIALS, NECTARS, NECTAR_ROOMS, 
 import { BIOME_GRUNTS, GRUNT_THEMES } from '../data/grunts';
 import { BIOMES } from '../world/biomes';
 import { MISSIONS, available, busy, collect, mission, missionSlots, open as missionOpen, recall, rewardText, send, type Mission, type MissionId } from '../meta/missions';
-import { NICK_MAX, capacity, isBaseForm, recruitThreshold, welcomeMon, level, monName, ownedSpecies, ownsSpecies, roster as rosterIds, speciesOf, startLevel, type Save } from '../meta/save';
+import { NICK_MAX, capacity, isBaseForm, isShiny, type Candidate, ownsShiny, recruitThreshold, welcomeMon, level, monName, ownedSpecies, ownsSpecies, roster as rosterIds, speciesOf, startLevel, type Save } from '../meta/save';
+import { oddsText } from '../meta/shiny';
 import { natureText, applyTraits } from '../meta/mons';
 import { MAX_ACTIVE, QUESTS, abandonQuest, acceptQuest, claimContract, claimQuest, contractText, itemName, questFor, questState, refillContracts } from '../meta/quests';
 import { memberWeight, moveWeight, pokemonWeight, weightCap, type MemberWeight } from '../meta/weight';
@@ -167,11 +169,13 @@ const icon = (name: string, parent: HTMLElement, cls = 'cs-icon') => {
   img.draggable = false;
   return img;
 };
-const art = (id: number, parent: HTMLElement, cls = '') => {
+/** L'illustration d'une espèce ; `shiny` : la chromatique, et l'étoile rouge dans le coin de `parent`. */
+const art = (id: number, parent: HTMLElement, cls = '', shiny = false) => {
   const img = el('img', cls, parent) as HTMLImageElement;
-  img.src = `/game/artwork/${id}.png`;
+  setArt(img, id, shiny);
   img.alt = '';
   img.draggable = false;
+  if (shiny) shinyMark(parent);
   return img;
 };
 
@@ -251,13 +255,15 @@ const NAV_MODAL = '.cs-modal .cs-buy:not(:disabled), .cs-modal .cs-close';
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
 /** Onglets du Pokédex (PokedexScreen) : Débloqués / À débloquer / Rencontrés / Tous. */
-type DexFilter = 'unlocked' | 'locked' | 'seen' | 'mega' | 'all';
+type DexFilter = 'unlocked' | 'locked' | 'seen' | 'mega' | 'shiny' | 'all';
 const DEX_FILTERS: readonly [DexFilter, string][] = [
   ['unlocked', 'Débloqués'],
   ['locked', 'À débloquer'],
   ['seen', 'Rencontrés'],
   // Les lignées qui ont une Méga jouable (data/megaline.ts), croisées ou non : on sait ce qu'on cherche.
   ['mega', 'Méga'],
+  // Les espèces dont on a un chromatique (meta/shiny.ts) : la collection des chasseurs.
+  ['shiny', 'Chromatiques'],
   ['all', 'Tous'],
 ];
 
@@ -296,11 +302,12 @@ export class CampScreen {
   joinCode = '';
   /**
    * Chez Dracolosse : la liste des recrues plutôt que l'écran du départ (que garde l'hôte qui a
-   * des invités : c'est lui qui les emmène). `recSel` : l'espèce dont on lit la fiche (une seule
-   * recrue par espèce attend à la fois, meta/save.ts) ; `recMons` : leurs fiches de combat.
+   * des invités : c'est lui qui les emmène). `recSel` : la recrue dont on lit la fiche — elle-même,
+   * pas son espèce : une recrue chromatique (meta/shiny.ts) peut attendre à côté d'une ordinaire
+   * de la même espèce ; `recMons` : leurs fiches de combat, par espèce.
    */
   private recruits = false;
-  private recSel = 0;
+  private recSel: Candidate | null = null;
   private readonly recMons = new Map<number, Promise<Pokemon>>();
   private readonly keys = (e: KeyboardEvent) => {
     if (!this.open) return;
@@ -958,7 +965,17 @@ export class CampScreen {
     const all = [...new Set([...Object.values(FAUNA).flat(), ...STARTER_IDS, ...MERC_POOLS.champion, ...QUEST_SPECIES, ...seen])].filter((s) => preEvolutionOf(s) === null).sort((a, b) => dexOf(a) - dexOf(b) || a - b);
     // (Une forme régionale se range juste après son espèce, au même numéro.)
     const shown = all.filter((id) =>
-      this.dexFilter === 'unlocked' ? unlocked.has(id) : this.dexFilter === 'locked' ? seen.has(id) && !unlocked.has(id) : this.dexFilter === 'seen' ? seen.has(id) : this.dexFilter === 'mega' ? megaInLine(id).length > 0 : true,
+      this.dexFilter === 'unlocked'
+        ? unlocked.has(id)
+        : this.dexFilter === 'locked'
+          ? seen.has(id) && !unlocked.has(id)
+          : this.dexFilter === 'seen'
+            ? seen.has(id)
+            : this.dexFilter === 'mega'
+              ? megaInLine(id).length > 0
+              : this.dexFilter === 'shiny'
+                ? ownsShiny(save, id)
+                : true,
     );
     if (!shown.includes(this.dexId)) this.dexId = shown[0] ?? 0;
     // Les noms des espèces croisées seulement : les autres restent « ??? ».
@@ -969,12 +986,15 @@ export class CampScreen {
     const waiting = (id: number) => save.candidates.some((c) => c.species === id);
 
     // Les comptes portent sur la grille (formes de base) : une évolution possédée ou croisée n'y ajoute rien.
-    el('div', 'cs-label', main, `${all.filter((id) => unlocked.has(id)).length} débloqués · ${all.filter((id) => seen.has(id)).length} rencontrés · ${all.length} à découvrir`);
+    const shinies = all.filter((id) => ownsShiny(save, id)).length;
+    el('div', 'cs-label', main, `${all.filter((id) => unlocked.has(id)).length} débloqués · ${all.filter((id) => seen.has(id)).length} rencontrés · ${all.length} à découvrir${shinies ? ` · ${shinies} chromatique${shinies > 1 ? 's' : ''}` : ''}`);
     const filters = el('div', 'cs-tabs cs-dex-filters', main);
     for (const [id, label] of DEX_FILTERS) {
       const t = el('button', this.dexFilter === id ? 'sel' : '', filters, label);
-      // Le filtre Méga porte le symbole Méga d'Essentials, comme les cartes qu'il garde.
+      // Le filtre Méga porte le symbole Méga d'Essentials, comme les cartes qu'il garde ; celui des
+      // chromatiques, leur étoile rouge.
       if (id === 'mega') essIcon('mega', t);
+      if (id === 'shiny') essIcon('shiny', t);
       t.addEventListener('click', () => {
         this.dexFilter = id;
         void this.render();
@@ -987,6 +1007,8 @@ export class CampScreen {
       const own = unlocked.has(id);
       const card = el('button', `cs-dex-card${own ? ' own' : ''}${id === this.dexId ? ' sel' : ''}`, grid);
       art(id, card, own ? '' : 'shadow');
+      // Un chromatique de l'espèce au Repaire : l'étoile rouge dans le coin (meta/shiny.ts).
+      if (ownsShiny(save, id)) shinyMark(card);
       if (this.news.has(String(id))) newMark(card);
       el('small', 'no', card, `n°${String(dexOf(id)).padStart(3, '0')}`);
       // Une Méga dans la lignée : un losange dans le coin de la carte.
@@ -1034,6 +1056,13 @@ export class CampScreen {
       const mine = rosterIds(save).filter((uid) => speciesOf(save, uid) === id);
       const inTeam = mine.filter((uid) => save.team.includes(uid)).length;
       el('p', 'cs-dex-text', card, `${mine.length > 1 ? `${mine.length} au Repaire` : 'Un au Repaire'}${inTeam ? `, dont ${inTeam} dans l’équipe` : ''}.`);
+      // Ses chromatiques : leur illustration, en petit, avec l'étoile rouge.
+      const shiny = mine.filter((uid) => isShiny(save, uid));
+      if (shiny.length) {
+        const row = el('div', 'cs-dex-shiny', card);
+        art(id, row, 'cs-dex-shiny-art', true);
+        el('span', '', row, shiny.length > 1 ? `${shiny.length} chromatiques` : 'Un chromatique');
+      }
       // Un autre peut venir, avec sa nature à lui : la jauge repart après chaque recrue.
       this.recruitBar(card, save, id, waiting(id));
       const go = el('button', 'cs-dex-go', card, 'Voir dans l’équipe');
@@ -1049,6 +1078,13 @@ export class CampScreen {
     else if (!isBaseForm(id)) el('p', 'cs-dex-text', card, 'Une forme évoluée : seules les formes de base rejoignent la rébellion.');
     else this.recruitBar(card, save, id, waiting(id));
     if (!own && (MERC_POOLS.champion as readonly number[]).includes(id)) el('p', 'cs-dex-text', card, 'Gardien de grotte : le vaincre le débloque d’office.');
+    // Les chances d'en croiser un chromatique (meta/shiny.ts), Charme Chroma compris : une espèce
+    // croisée dont la lignée se recrute ; les légendaires de la tour, au temple.
+    const floor = TEMPLE_FLOORS.some((f) => f.boss === id);
+    if (met && (isBaseForm(id) || floor)) {
+      const where = floor ? `${oddsText(save, 'temple')} au sommet de la tour, une fois battu` : `${oddsText(save, 'wild')} en run · ${oddsText(save, 'horde')} en Horde`;
+      iconText('small', 'cs-info cs-dex-odds', card, 'shiny', ` Chromatique : ${where}${level(save, 'charm') ? ' (Charme Chroma)' : ''}.`);
+    }
     if (!own && met && Object.values(FAUNA).some((pool) => pool.includes(id))) el('small', 'cs-info', card, 'Libéré d’une grotte, il serait débloqué aussi.');
     await this.lineage(card, id, seen, unlocked);
   }
@@ -1130,7 +1166,7 @@ export class CampScreen {
         row.textContent = 'Glisse un Pokémon ici';
         continue;
       }
-      art(spOf(sid), row);
+      art(spOf(sid), row, '', isShiny(save, sid));
       if (this.news.has(String(sid))) newMark(row);
       const txt = el('div', '', row);
       el('b', '', txt, nameOf(sid));
@@ -1160,11 +1196,11 @@ export class CampScreen {
       // Parti en mission chez Démolosse : on le voit, grisé, mais il ne peut pas entrer dans l'équipe.
       const away = busy(save, uid);
       const chip = el('div', `cs-chip${uid === id ? ' sel' : ''}${away ? ' away' : ''}`, bench);
-      art(spOf(uid), chip);
+      art(spOf(uid), chip, '', isShiny(save, uid));
       if (this.news.has(String(uid))) newMark(chip);
       iconText('i', 'cs-wt', chip, 'weight', String(weights.get(uid)?.total ?? '?'));
       const nature = natureText(save.mons[uid].nature);
-      chip.title = away ? `${nameOf(uid)} — en mission` : `${nameOf(uid)} — ${nature} — poids ${weights.get(uid)?.total ?? '?'}`;
+      chip.title = `${nameOf(uid)}${isShiny(save, uid) ? ' (chromatique)' : ''} — ${away ? 'en mission' : `${nature} — poids ${weights.get(uid)?.total ?? '?'}`}`;
       if (away) {
         chip.addEventListener('click', () => this.select(uid));
         continue;
@@ -1188,7 +1224,7 @@ export class CampScreen {
     // couleur du type, et à droite le nom, les types, les pastilles et l'action.
     const top = el('div', 'cs-top', card);
     const disc = el('div', 'cs-disc', top);
-    art(spOf(id), disc, 'cs-big');
+    art(spOf(id), disc, 'cs-big', isShiny(save, id));
     const who = el('div', 'cs-who', top);
     const head = el('div', 'cs-head', who);
     // Le nom se renomme sur place : vide (ou le nom de l'espèce), plus de surnom.
@@ -1235,6 +1271,8 @@ export class CampScreen {
     if (mega) chip('mega', 'Méga', `${megaText(mega)} : avec le Méga-Anneau d’Alakazam, touche F en run.`);
     const from = originShort(save, id);
     if (from) chip('origin', '', from);
+    // Chromatique (meta/shiny.ts) : l'étoile rouge, et ce qu'elle veut dire.
+    if (isShiny(save, id)) chip('shiny', 'Chromatique', 'Un Pokémon chromatique : des couleurs rares, qu’il garde en évoluant. Aussi fort qu’un autre — c’est l’éclat qui compte.');
     const act = el('div', 'cs-actions', who);
     if (busy(save, id)) el('small', 'cs-info', act, 'En mission chez Démolosse.');
     else {
@@ -1696,7 +1734,7 @@ export class CampScreen {
         // L'entraînement ne sert plus à qui a déjà tous ses niveaux de départ (plafond du Super Bonbon).
         const maxed = !!m.levels && (save.levels[pid] ?? 0) >= CANDY.max;
         const card = el('div', `cs-card da-paper cs-mission${maxed ? ' soon' : ''}`, grid);
-        art(speciesOf(save, pid), card, 'cs-icon');
+        art(speciesOf(save, pid), card, 'cs-icon', isShiny(save, pid));
         el('div', 'cs-head', card).append(el('b', '', undefined, names[k]));
         el('small', 'cs-info', card, `N.${startLevel(save, pid, BASE_TEAM_LEVEL)}${save.team.includes(pid) ? ' · dans l’équipe — il en sortira' : ''}`);
         if (maxed) el('div', 'da-tape cs-tag', card, 'Au max');
@@ -1751,7 +1789,7 @@ export class CampScreen {
       const done = slot.left <= 0;
       const name = await nameOf(slot.pid);
       const card = el('div', `cs-card da-paper cs-mission${done ? ' done' : ' away'}`, grid);
-      art(speciesOf(save, slot.pid), card, 'cs-icon');
+      art(speciesOf(save, slot.pid), card, 'cs-icon', isShiny(save, slot.pid));
       if (done) newMark(card);
       el('div', 'cs-head', card).append(el('b', '', undefined, done ? `${name} est rentré !` : m.name));
       el('small', 'cs-info', card, done ? `${m.name} :` : name);
@@ -1867,7 +1905,7 @@ export class CampScreen {
       const lead = save.team[0];
       if (lead !== undefined) {
         const who = el('div', 'cs-net-lead', main);
-        art(speciesOf(save, lead), who);
+        art(speciesOf(save, lead), who, '', isShiny(save, lead));
         void species(speciesOf(save, lead)).then((d) => el('span', '', who, `Tu partiras avec ${monName(save, lead, d.name)}, N.${startLevel(save, lead, BASE_TEAM_LEVEL)} (le meneur de ton équipe, à changer à la hutte de Porygon).`));
       }
       return;
@@ -1882,7 +1920,7 @@ export class CampScreen {
     for (const p of net.players) {
       const fig = el('div', p.host ? 'lead' : '', list);
       if (p.loadout) {
-        art(p.loadout.species, fig);
+        art(p.loadout.species, fig, '', p.loadout.shiny);
         el('b', '', fig, p.loadout.name);
         el('small', '', fig, `N.${p.loadout.level}${p.host ? ' · hôte' : ''}${p.id === net.id ? ' · toi' : ''}`);
       } else el('b', '', fig, '…');
@@ -1989,22 +2027,22 @@ export class CampScreen {
       el('p', 'cs-quote', main, '« Plus personne n’attend. Quand tu es prêt, passe l’arche, au nord. »');
       return;
     }
-    if (!list.some((c) => c.species === this.recSel)) this.recSel = list[0].species;
+    if (!this.recSel || !list.includes(this.recSel)) this.recSel = list[0];
     const datas = await Promise.all(list.map((c) => species(c.species)));
     el('p', 'cs-quote', main, `« ${list.length > 1 ? `${list.length} Pokémon veulent` : 'Un Pokémon veut'} rejoindre la rébellion. Lis leur fiche, puis accueille-les ou renvoie-les. »`);
     el('div', 'cs-label', main, `Le Repaire loge ${rosterIds(save).length} / ${capacity(save)} libérés`);
     const wrap = el('div', 'cs-dex cs-recruits', main);
     const grid = el('div', 'cs-dex-grid', wrap);
     list.forEach((c, i) => {
-      const card = el('button', `cs-dex-card own${c.species === this.recSel ? ' sel' : ''}`, grid);
-      art(c.species, card);
+      const card = el('button', `cs-dex-card own${c === this.recSel ? ' sel' : ''}`, grid);
+      art(c.species, card, '', c.shiny);
       if (this.news.has(String(c.species))) newMark(card);
       el('b', '', card, c.name ?? datas[i].name);
       // La provenance seulement si elle dit quelque chose (« Recrue » sur chaque carte prenait une ligne pour rien).
       const from = originLabel(c.origin ?? '');
       if (from) el('small', 'state', card, from);
       card.addEventListener('click', () => {
-        this.recSel = c.species;
+        this.recSel = c;
         // En petit écran, la fiche est sous les cartes : on y descend.
         void this.render().then(() => {
           if (matchMedia('(max-width: 760px)').matches) this.root?.querySelector('.cs-rec-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2013,7 +2051,7 @@ export class CampScreen {
     });
 
     // ── Fiche de la recrue choisie.
-    const idx = list.findIndex((c) => c.species === this.recSel);
+    const idx = Math.max(0, list.indexOf(this.recSel));
     const c = list[idx];
     const data = datas[idx];
     let p = this.recMons.get(c.species);
@@ -2022,7 +2060,7 @@ export class CampScreen {
     const card = el('div', 'cs-detail cs-rec-detail da-paper', wrap);
     card.style.setProperty('--c', typeColor(data.types[0]));
     const top = el('div', 'cs-top', card);
-    art(c.species, el('div', 'cs-disc', top), 'cs-big');
+    art(c.species, el('div', 'cs-disc', top), 'cs-big', c.shiny);
     const who = el('div', 'cs-who', top);
     const head = el('div', 'cs-head', who);
     el('b', '', head, c.name ?? data.name);
@@ -2040,6 +2078,7 @@ export class CampScreen {
     chip('weight', String(w), `Poids ${w} (sans ses attaques ni son objet) : l’équipe ne doit pas dépasser son plafond pour partir.`);
     const from = originLabel(c.origin ?? '');
     if (from) chip('origin', from, `Provenance : ${from}`);
+    if (c.shiny) chip('shiny', 'Chromatique', 'Un Pokémon chromatique, vaincu en run : des couleurs rares, qu’il gardera en évoluant.');
     const act = el('div', 'cs-actions cs-rec-act', who);
     const yes = el('button', 'cs-add', act) as HTMLButtonElement;
     el('i', '', yes, '＋');
@@ -2057,7 +2096,7 @@ export class CampScreen {
       save.candidates.splice(k, 1);
       ctx.persist();
       sfx('click');
-      ctx.notify('Au revoir', `${c.name ?? data.name} repart, le cœur gros. Il reviendra peut-être.`, c.species);
+      ctx.notify('Au revoir', `${c.name ?? data.name}${c.shiny ? ' chromatique' : ''} repart, le cœur gros. Il reviendra peut-être.`, c.species);
       if (!save.candidates.length) return this.close();
       void this.render();
     });
@@ -2229,7 +2268,7 @@ export class CampScreen {
     const line = el('div', 'cs-lineup', main);
     save.team.forEach((sid, i) => {
       const fig = el('div', i === 0 ? 'lead' : '', line);
-      art(speciesOf(save, sid), fig);
+      art(speciesOf(save, sid), fig, '', isShiny(save, sid));
       const held = heldItem(save.held[sid]);
       if (held) icon(held.icon, fig, 'cs-held');
       el('b', '', fig, names[i]);

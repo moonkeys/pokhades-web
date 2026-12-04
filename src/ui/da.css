@@ -6163,3 +6163,49 @@ img.ess-duel {
 .cs-temple-floor .cs-info {
   display: block;
 }
+
+/* ── Chromatiques (ajout du 4 décembre 2026, meta/shiny.ts) ────────────────────────────────────── */
+/* L'étoile rouge des fiches de Pokémon d'Essentials (UI/shiny.png), dans le coin haut-gauche du
+   portrait d'un chromatique (ui/essicon.ts, shinyMark). Le portrait qui la porte se positionne en
+   relatif, sauf s'il l'est déjà autrement (:where, spécificité nulle). */
+:where(.has-shiny) {
+  position: relative;
+}
+img.ess-ico.shiny-mark {
+  position: absolute;
+  top: calc(0.25 * var(--u));
+  left: calc(0.3 * var(--u));
+  z-index: 1;
+  width: auto;
+  height: max(12px, calc(1.2 * var(--u)));
+  margin: 0;
+  filter: drop-shadow(0 0 calc(0.12 * var(--u)) #fff);
+}
+/* À côté d'un nom, dans le texte. */
+img.ess-ico.shiny-inline {
+  height: 0.95em;
+  margin: 0 0.3em;
+  vertical-align: -0.08em;
+  filter: drop-shadow(0 0 1px #fff);
+}
+/* Pokédex : les chromatiques de l'espèce au Repaire, en vignette (ui/campscreen.ts, renderDex). */
+.cs-dex-shiny {
+  display: flex;
+  align-items: center;
+  gap: calc(0.6 * var(--u));
+  margin: calc(0.2 * var(--u)) 0 calc(0.4 * var(--u));
+  font-family: var(--head);
+  font-size: calc(1.2 * var(--u));
+  letter-spacing: 0.03em;
+}
+.cs-dex-shiny img.cs-dex-shiny-art {
+  width: calc(4.4 * var(--u));
+  height: calc(4.4 * var(--u));
+  margin: 0;
+  object-fit: contain;
+}
+/* Un chromatique qui porte aussi le « ! » des nouveautés (ui/campscreen.ts, newMark) : l'étoile garde
+   le coin, le « ! » se range juste à sa droite. */
+.has-shiny > .cs-new {
+  left: max(14px, calc(1.5 * var(--u)));
+}

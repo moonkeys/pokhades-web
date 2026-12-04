@@ -69,6 +69,8 @@ export const SOUNDS = {
   /** Envoi d'un Pokémon de champion (PokeballFX.gd : SE_THROW / SE_DROP). */
   ballThrow: { files: se('Battle throw'), db: -4, jitter: 0 },
   ballDrop: { files: se('Battle ball drop'), db: -4, jitter: 0 },
+  /** Un chromatique apparaît (meta/shiny.ts) : le tintement des jeux, avec sa gerbe d'étoiles. */
+  shiny: { files: anim('Shiny sparkle'), db: -3, jitter: 0, gap: 0.4 },
   /** Poké Ball du sbire des grottes (run/capture.ts) : elle touche, secoue le Pokémon enfermé, puis se referme ou éclate. */
   ballHit: { files: se('Battle ball hit'), db: -4, jitter: 0 },
   ballShake: { files: se('Battle ball shake'), db: -6, jitter: 0.04, gap: 0.25 },

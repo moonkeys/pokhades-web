@@ -62,6 +62,11 @@ export interface Mon {
   name?: string;
   /** D'où il vient : 'starter', 'quest', 'nectar', 'cave:<biome>' (libéré d'une grotte), ou le biome où il a été recruté. */
   origin?: string;
+  /**
+   * Chromatique (ajout du 4 décembre 2026, meta/shiny.ts) : ses couleurs rares le suivent partout,
+   * évolutions et Méga comprises. Absent : ordinaire (les sauvegardes d'avant n'en ont pas).
+   */
+  shiny?: true;
 }
 
 /** Un nouvel individu : nature et talents tirés au hasard. */

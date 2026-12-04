@@ -1,3 +1,5 @@
+import { setArt } from '../assets/pmd';
+import { shinyMark } from './essicon';
 import { sfx } from '../audio/audio';
 import { hint } from './hints';
 
@@ -14,6 +16,8 @@ export interface SwapEntry {
   name: string;
   level: number;
   ko?: boolean;
+  /** Chromatique (meta/shiny.ts). */
+  shiny?: boolean;
 }
 
 const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
@@ -73,8 +77,9 @@ export class SwapScreen {
       for (const e of list) {
         const card = el('button', `swap-mon${e.ko ? ' ko' : ''}`, grid) as HTMLButtonElement;
         const img = el('img', '', card) as HTMLImageElement;
-        img.src = `/game/artwork/${e.species}.png`;
+        setArt(img, e.species, e.shiny);
         img.alt = '';
+        if (e.shiny) shinyMark(card);
         el('span', '', card, e.name);
         el('small', '', card, `N.${e.level}${e.ko ? ' · K.O.' : ''}`);
         card.addEventListener('click', () => {

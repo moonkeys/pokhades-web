@@ -9,7 +9,7 @@ import type { FieldFx } from './fieldfx';
 import type { Combat } from '../combat/combat';
 import type { RoomDirector } from '../run/room';
 import { STATUS } from '../combat/pokemon';
-import { typeColor, type Projector } from './combatfx';
+import { drawStar, typeColor, type Projector } from './combatfx';
 import type { Footprints } from './footprints';
 import type { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
@@ -314,6 +314,28 @@ export class Renderer {
    * flammèches d'énergie qui montent autour du corps (`body` : sa hauteur
    * environ, en pixels du tampon).
    */
+  /**
+   * Le scintillement d'un chromatique : deux étoiles qui naissent et s'éteignent tour à tour
+   * (0,5 s chacune, toutes les 1,1 s), quelque part sur le corps (entre `top` et `foot`, sur
+   * `width` px de large autour de `cx`).
+   */
+  private drawTwinkles(b: CanvasRenderingContext2D, cx: number, top: number, foot: number, width: number, seed: number, time: number, k: number): void {
+    const PERIOD = 1.1;
+    const fract = (n: number) => {
+      const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    for (let j = 0; j < 2; j++) {
+      const phase = time / PERIOD + j * 0.5 + fract(seed) * 3;
+      const cycle = Math.floor(phase);
+      const u = (phase - cycle) / 0.45;
+      if (u >= 1) continue;
+      const x = cx + (fract(cycle * 3.1 + j + seed) - 0.5) * width * 0.9;
+      const y = top + (foot - top) * (0.1 + 0.7 * fract(cycle * 7.7 + j * 2 + seed));
+      drawStar(b, Math.round(x), Math.round(y), Math.sin(Math.PI * u) * 3 * k, 0.95, j ? '#fff6b0' : '#ffffff');
+    }
+  }
+
   private drawMegaAura(b: CanvasRenderingContext2D, x: number, footY: number, body: number, k: number, time: number): void {
     const h = Math.max(body, 14 * k);
     b.save();
@@ -1156,6 +1178,10 @@ export class Renderer {
         );
         b.globalAlpha = 1;
         if (wet > 0) this.drawWake(a, dx + (sheet.centerCol + (fw - sheet.fw) / 2) * s, dy + rows * s * sqy - hop, s, time, world.biome.water?.swim === false);
+        // Chromatique (meta/shiny.ts) : il scintille tant qu'il est debout — deux petites étoiles à
+        // tour de rôle, chacune à un endroit du corps tiré au hasard. Sans état : tirées du temps et
+        // de l'espèce, elles brillent pareil pour l'hôte et ses invités, au Repaire comme en run.
+        if (a.shiny && a.deathT < 0 && !a.downed) this.drawTwinkles(b, dx + (sheet.centerCol + (fw - sheet.fw) / 2) * s, dy + (sheet.topRow + (fh - sheet.fh) / 2) * s * sqy, dy + rows * s * sqy, sheet.bodyWidth * s, a.speciesId, time, k);
       }
     }
 

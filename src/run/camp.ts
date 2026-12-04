@@ -483,12 +483,14 @@ export class Camp {
    * libérés qui restent au camp (ni dans l'équipe, qui ne traîne pas au camp, ni en
    * mission), une par individu ;
    * `craft` : les parcelles du potager et le nectar posé devant l'atelier.
+   * `shiny` : les rangs, dans `unlocked`, des libérés chromatiques (meta/shiny.ts).
    */
   build(
     world: WorldMap,
     built: readonly BuildingId[],
     unlocked: readonly number[] = [],
     craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten'>> = { garden: [], nectar: null, candidates: [] },
+    shiny: readonly number[] = [],
   ): void {
     this.clear();
     this.active = true;
@@ -1211,9 +1213,11 @@ export class Camp {
     const cap = DWELLERS + built.reduce((n, b) => n + (DWELLERS_PER[b] ?? 0), 0);
     // (`unlocked` ne compte déjà ni l'équipe ni ceux en mission : main.ts, campDwellers. Une
     // espèce peut y figurer plusieurs fois, un individu chacun.)
-    const free = unlocked.slice(-cap);
-    const swimmers = free.filter((id) => AQUATIC.has(id));
-    const walkers = free.filter((id) => !AQUATIC.has(id));
+    const start = Math.max(0, unlocked.length - cap);
+    // Les chromatiques gardent leurs couleurs au Repaire : chacun en emporte le drapeau jusqu'à sa planche.
+    const free = unlocked.slice(start).map((id, k) => ({ id, shiny: shiny.includes(start + k) }));
+    const swimmers = free.filter((d) => AQUATIC.has(d.id));
+    const walkers = free.filter((d) => !AQUATIC.has(d.id));
     // Les paillasses : trois au dortoir, deux à côté du champ avec les maisons (coin haut-gauche, 3 × 3 cases).
     // (Pas au bourg : de la paille sur des pavés ; ses habitants flânent sur la place.)
     const beds: Spot[] = [
@@ -1233,83 +1237,84 @@ export class Camp {
       well: has('hamlet') ? 2 : 0,
       wash: has('hamlet') ? 1 : 0,
     };
-    const groups: Record<keyof typeof room, number[]> = { fire: [], training: [], dorm: [], field: [], quarry: [], bench: [], lamp: [], bar: [], well: [], wash: [] };
-    const strollers: number[] = [];
+    type Dweller = (typeof free)[number];
+    const groups: Record<keyof typeof room, Dweller[]> = { fire: [], training: [], dorm: [], field: [], quarry: [], bench: [], lamp: [], bar: [], well: [], wash: [] };
+    const strollers: Dweller[] = [];
     const order = (['fire', 'bar', 'well', 'wash', 'training', 'quarry', 'dorm', 'field', 'bench', 'lamp'] as const).filter((g) => room[g] > 0);
     let turn = 0;
-    for (const id of walkers) {
+    for (const d of walkers) {
       const g = order.map((_, k) => order[(turn + k) % order.length]).find((h) => groups[h].length < room[h]);
       if (!g) {
-        strollers.push(id);
+        strollers.push(d);
         continue;
       }
-      groups[g].push(id);
+      groups[g].push(d);
       turn = (order.indexOf(g) + 1) % order.length;
     }
-    groups.fire.forEach((id, i) => {
+    groups.fire.forEach(({ id, shiny: sh }, i) => {
       // Juste devant le rondin : il se dessine par-dessus, comme couché dessus. Tous dorment au
       // chaud, tournés vers les flammes. Écart voulu (retour de test) : au sud, on s'asseyait, ou
       // l'on dormait faute de pose assise, et au nord on restait debout — d'un rondin à l'autre,
       // ça ne se tenait pas. Le sommeil, toutes les planches l'ont.
       const s = { x: seats[i].x, y: seats[i].y + 0.05 };
-      this.talk(id, s, dirFromVector(this.fire.x - s.x, this.fire.y - s.y), ['Sleep', 'Laying', 'Idle'], SLEEPY, false, LOG_TOP);
+      this.talk({ id, shiny: sh }, s, dirFromVector(this.fire.x - s.x, this.fire.y - s.y), ['Sleep', 'Laying', 'Idle'], SLEEPY, false, LOG_TOP);
     });
-    groups.bench.forEach((id, i) => {
+    groups.bench.forEach(({ id, shiny: sh }, i) => {
       // Sur l'assise, tourné vers le tableau du savant : il suit la leçon (assis de dos).
       const s = { x: benches[i].x, y: benches[i].y + 0.05 };
-      this.talk(id, s, dirFromVector(lab.x - s.x, lab.y - s.y), ['Sit', 'Idle'], persona(id), false, BENCH_TOP);
+      this.talk({ id, shiny: sh }, s, dirFromVector(lab.x - s.x, lab.y - s.y), ['Sit', 'Idle'], persona(id), false, BENCH_TOP);
     });
-    groups.bar.forEach((id, i) => {
+    groups.bar.forEach(({ id, shiny: sh }, i) => {
       // Au comptoir de la buvette, assis face à Kangourex (de dos, comme aux bancs).
       const s = { x: barSeats[i].x, y: barSeats[i].y + 0.05 };
-      this.talk(id, s, 4, ['Sit', 'Idle'], persona(id), false, SEAT_TOP);
+      this.talk({ id, shiny: sh }, s, 4, ['Sit', 'Idle'], persona(id), false, SEAT_TOP);
     });
-    groups.lamp.forEach((id, i) => {
+    groups.lamp.forEach(({ id, shiny: sh }, i) => {
       // Sous le lampadaire, il veille, face au sud.
-      this.talk(id, place.freeSpot(Math.floor(lamps[i].x), Math.floor(lamps[i].y), 2), 0, ['Idle'], persona(id));
+      this.talk({ id, shiny: sh }, place.freeSpot(Math.floor(lamps[i].x), Math.floor(lamps[i].y), 2), 0, ['Idle'], persona(id));
     });
-    groups.dorm.forEach((id, i) => {
+    groups.dorm.forEach(({ id, shiny: sh }, i) => {
       // Une paillasse chacun ; un lit, ça ne se traverse pas (et rien ne s'y pose).
       const { x: bx, y: by } = beds[i];
       floor(CAMP_PROPS.hay.col, CAMP_PROPS.hay.row, 3, 3, bx, by);
       for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) place.block(bx + dx, by + dy);
-      this.talk(id, { x: bx + 1.5, y: by + 2.1 }, rng.int(8), ['Sleep', 'Laying'], SLEEPY);
+      this.talk({ id, shiny: sh }, { x: bx + 1.5, y: by + 2.1 }, rng.int(8), ['Sleep', 'Laying'], SLEEPY);
     });
-    groups.training.forEach((id, i) => {
+    groups.training.forEach(({ id, shiny: sh }, i) => {
       // Chacun son mannequin, de part et d'autre du terrain, et il frappe vers le centre.
       const side = i ? 1 : -1;
       const dummy = { x: training.x + side * 1.1, y: training.y + 1.4, hitT: 0, trainT: rng.range(0.4, 1.6) };
       place.block(Math.floor(dummy.x), Math.floor(dummy.y));
-      const t = this.talk(id, { x: dummy.x + side * 1.5, y: dummy.y }, side > 0 ? 6 : 2, ['Idle'], LINES.trainer, true);
+      const t = this.talk({ id, shiny: sh }, { x: dummy.x + side * 1.5, y: dummy.y }, side > 0 ? 6 : 2, ['Idle'], LINES.trainer, true);
       t.dummy = dummy;
     });
-    groups.quarry.forEach((id, i) => {
+    groups.quarry.forEach(({ id, shiny: sh }, i) => {
       // Chacun son rocher, de part et d'autre du tas, et il le frappe depuis l'extérieur, comme un mannequin.
       const side = i ? 1 : -1;
       const rock = { x: quarry.x + side * 2, y: quarry.y + 0.9, hitT: 0, trainT: rng.range(0.4, 1.6), rock: true };
       put(PROPS.rockSmall[0], rock.x, rock.y);
-      const t = this.talk(id, { x: rock.x + side * 1.4, y: rock.y }, side > 0 ? 6 : 2, ['Idle'], LINES.quarry, true);
+      const t = this.talk({ id, shiny: sh }, { x: rock.x + side * 1.4, y: rock.y }, side > 0 ? 6 : 2, ['Idle'], LINES.quarry, true);
       t.dummy = rock;
     });
-    groups.field.forEach((id, i) => {
+    groups.field.forEach(({ id, shiny: sh }, i) => {
       // Aux champs : ils vont et viennent entre les rangs.
       const s = place.freeSpot(field.x + 2 + i * 4, field.y + 2, 2);
-      this.talk(id, s, rng.int(8), ['Idle'], LINES.farmer).wander = { home: { x: field.x + field.w / 2, y: field.y + field.h / 2 }, radius: 3, goal: { ...s }, wait: rng.range(1, 4) };
+      this.talk({ id, shiny: sh }, s, rng.int(8), ['Idle'], LINES.farmer).wander = { home: { x: field.x + field.w / 2, y: field.y + field.h / 2 }, radius: 3, goal: { ...s }, wait: rng.range(1, 4) };
     });
     // Au bourg, les porteurs d'eau vont du puits à leur maison, chacun la sienne, le seau plein.
-    groups.well.forEach((id, i) => {
+    groups.well.forEach(({ id, shiny: sh }, i) => {
       const well = place.freeSpot(Math.floor(eastWell.x) + (i ? 1 : -1), Math.floor(eastWell.y) + 1, 2);
       const house = place.freeSpot(Math.floor(hamlet[i].x), Math.floor(hamlet[i].y) + 1, 2);
-      const t = this.talk(id, i ? house : well, rng.int(8), ['Idle'], LINES.water);
+      const t = this.talk({ id, shiny: sh }, i ? house : well, rng.int(8), ['Idle'], LINES.water);
       t.errand = { stops: [well, house], i: i ? 0 : 1, wait: rng.range(0.5, 2.5), carry: i === 0, path: null, stuckT: 0 };
     });
     // La lavandière, à son baquet au coin de la place : un tonneau du tileset (retour de test du
     // 16 novembre 2026 : pas de décor dessiné à la main ; le baquet, le seau des porteurs et la
     // corde à linge l'étaient, le tileset n'en a pas).
-    groups.wash.forEach((id) => {
+    groups.wash.forEach(({ id, shiny: sh }) => {
       const tub = place.freeSpot(square.x + 1, square.y + square.h - 1, 2);
       put(CAMP_PROPS.barrels[0], tub.x, tub.y);
-      const t = this.talk(id, { x: tub.x + 1.1, y: tub.y }, 6, ['Idle'], LINES.washer);
+      const t = this.talk({ id, shiny: sh }, { x: tub.x + 1.1, y: tub.y }, 6, ['Idle'], LINES.washer);
       t.wash = { scrubT: rng.range(0.5, 1.5) };
     });
     // Les flâneurs se partagent la place et les clairières défrichées, à tour de rôle.
@@ -1324,15 +1329,15 @@ export class Camp {
       ...(has('orchard') ? [{ x: orchard.x, y: orchard.y + 3.5 }] : []),
       ...(has('lakeside') ? [{ x: lakeside.x, y: lakeside.y + 3 }] : []),
     ];
-    strollers.forEach((id, i) => {
+    strollers.forEach(({ id, shiny: sh }, i) => {
       const home = yards[i % yards.length];
       const s = place.freeSpot(Math.floor(home.x) + rng.int(9) - 4, Math.floor(home.y) + rng.int(3), 3);
-      this.talk(id, s, rng.int(8), ['Idle'], persona(id)).wander = { home: { ...s }, radius: 3, goal: { ...s }, wait: rng.range(1, 4) };
+      this.talk({ id, shiny: sh }, s, rng.int(8), ['Idle'], persona(id)).wander = { home: { ...s }, radius: 3, goal: { ...s }, wait: rng.range(1, 4) };
     });
     // Les nageurs : au large du ponton, ils font des longueurs (sans monture : ils nagent d'eux-mêmes).
-    swimmers.forEach((id, i) => {
+    swimmers.forEach(({ id, shiny: sh }, i) => {
       const s = { x: jx + 0.5 + (i % 2 ? 3.5 : -3.5), y: shore + 3 + i };
-      const t = this.talk(id, s, rng.int(8), ['Idle'], persona(id));
+      const t = this.talk({ id, shiny: sh }, s, rng.int(8), ['Idle'], persona(id));
       t.actor.canSwim = t.actor.nativeSwimmer = t.actor.swimming = true;
       t.actor.swimBlend = 1;
       t.wander = { home: { ...s }, radius: 5, goal: { ...s }, wait: rng.range(0.5, 2), water: true };
@@ -1344,21 +1349,24 @@ export class Camp {
    * Un Pokémon à qui parler, dans sa pose ; `fighter` : il lui faut ses attaques (planche complète) ;
    * `perch` : hauteur du décor sur lequel il se couche, s'il finit endormi (cf. spawn).
    */
-  private talk(id: number, at: Spot, dir: number, pose: string[], lines: readonly string[], fighter = false, perch = 0): Talker {
+  /** `who` : une espèce, ou un libéré du Repaire et son drapeau chromatique (meta/shiny.ts). */
+  private talk(who: number | { id: number; shiny: boolean }, at: Spot, dir: number, pose: string[], lines: readonly string[], fighter = false, perch = 0): Talker {
     const bubble = document.createElement('div');
     bubble.className = 'room-label shop-bubble';
     this.layer.append(bubble);
-    const t: Talker = { actor: this.spawn(id, at, dir, pose, fighter, perch), lines: [...lines], talk: 0, bubble, bubbleT: 0 };
+    const { id, shiny } = typeof who === 'number' ? { id: who, shiny: false } : who;
+    const t: Talker = { actor: this.spawn(id, at, dir, pose, fighter, perch, shiny), lines: [...lines], talk: 0, bubble, bubbleT: 0 };
     this.talkers.push(t);
     return t;
   }
 
   /** La pose se choisit planche chargée (la première qu'elle a) ; couché, il monte sur son décor de `perch` px. */
-  private spawn(id: number, at: Spot, dir: number, pose: string[], fighter = false, perch = 0): Actor {
+  private spawn(id: number, at: Spot, dir: number, pose: string[], fighter = false, perch = 0, shiny = false): Actor {
     const actor = new Actor(id, at.x, at.y);
     actor.dir = dir;
+    actor.shiny = shiny;
     void loadInfo(id).then((i) => (actor.info = i));
-    void loadSheet(id, fighter ? PLAYER_ACTIONS : ['Sleep', 'Idle', 'Hop', 'Sit', 'Laying']).then((sh) => {
+    void loadSheet(id, fighter ? PLAYER_ACTIONS : ['Sleep', 'Idle', 'Hop', 'Sit', 'Laying'], shiny).then((sh) => {
       actor.sheet = sh;
       actor.setPose(pose);
       if (actor.pose === 'Sleep' || actor.pose === 'Laying') actor.perch = perch;

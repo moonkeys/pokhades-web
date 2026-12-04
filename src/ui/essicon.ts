@@ -28,6 +28,8 @@ const SRC = {
   own: '/game/assets/essentials/ui/icon_own.png',
   /** Un Pokémon perdu (Nuzlocke) : la Poké Ball éteinte du combat. */
   faint: '/game/assets/essentials/ui/icon_ball_faint.png',
+  /** Un chromatique (meta/shiny.ts) : l'étoile rouge des fiches de Pokémon d'Essentials (UI/shiny.png). */
+  shiny: '/game/assets/essentials/ui/shiny.png',
   // Salles spéciales (run/run.ts, SPECIALS).
   challenge: '/game/assets/pixel/chrono.png',
   trap: item('STICKYBARB'),
@@ -72,6 +74,17 @@ export function essIcon(kind: EssIconKind, parent?: HTMLElement, cls = ''): HTML
   img.alt = '';
   img.draggable = false;
   parent?.append(img);
+  return img;
+}
+
+/**
+ * La marque d'un chromatique (meta/shiny.ts) sur un portrait ou à côté d'un nom : l'étoile rouge
+ * d'Essentials. `cls` : sa place (da.css, .shiny-mark : dans le coin d'un portrait par défaut).
+ */
+export function shinyMark(parent: HTMLElement, cls = 'shiny-mark'): HTMLImageElement {
+  const img = essIcon('shiny', parent, cls);
+  img.title = 'Chromatique';
+  if (cls === 'shiny-mark') parent.classList.add('has-shiny');
   return img;
 }
 

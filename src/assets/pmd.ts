@@ -10,9 +10,12 @@
 
 import { fetchJson } from './json';
 
+/** Une planche : l'image chargée, ou sa copie repeinte (chromatique). */
+export type SheetImage = HTMLImageElement | HTMLCanvasElement;
+
 export interface PmdSheet {
   id: number;
-  image: HTMLImageElement;
+  image: SheetImage;
   fw: number;
   fh: number;
   frames: number;
@@ -29,6 +32,8 @@ export interface PmdSheet {
   topRow: number;
   /** Actions de combat chargées, par nom PMD (Attack, Shoot…). */
   actions: Map<string, ActionAnim>;
+  /** Planches repeintes aux couleurs chromatiques (meta/shiny.ts). */
+  shiny: boolean;
 }
 
 /**
@@ -39,7 +44,7 @@ export interface PmdSheet {
 export interface ActionAnim {
   /** Nom PMD de l'action (Attack, Sleep…). */
   name: string;
-  image: HTMLImageElement;
+  image: SheetImage;
   fw: number;
   fh: number;
   rows: number;
@@ -96,7 +101,7 @@ function parseAnims(xmlText: string): Map<string, AnimEntry> {
   return anims;
 }
 
-function measure(image: HTMLImageElement, fw: number, fh: number) {
+function measure(image: SheetImage, fw: number, fh: number) {
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
@@ -152,8 +157,103 @@ function resolve(anims: Map<string, AnimEntry>, name: string): { file: string; a
   return anim && anim.fw > 0 ? { file, anim } : null;
 }
 
-export function loadSheet(id: number, actions: readonly string[] = []): Promise<PmdSheet | null> {
-  const key = `${id}:${actions.join(',')}`;
+// ── Chromatiques (ajout du 4 décembre 2026, meta/shiny.ts) ─────────────────────────────────────
+// SpriteCollab range la version chromatique de chaque planche à part : la même, repeinte pixel pour
+// pixel. Plutôt que de doubler les 58 Mo de planches, scripts/import-shiny.ts en tire une table
+// « couleur normale → couleur chromatique » par espèce (src/data/shiny.json, une douzaine de
+// couleurs) : on repeint ici, au chargement, toutes les planches de l'espèce (marche, attaques,
+// poses). Le fichier ne se charge qu'au premier chromatique (import dynamique : un morceau à part).
+// Une douzaine d'espèces n'ont pas de chromatique chez SpriteCollab (ou l'ont redessiné) : leur
+// teinte tourne, pour qu'un chromatique se voie quand même.
+
+let shinyTables: Promise<Record<string, string>> | null = null;
+
+/** La table d'une espèce (couleur RVB → couleur RVB), ou null : pas de palette, la teinte tourne. */
+async function shinyTable(id: number): Promise<Map<number, number> | null> {
+  shinyTables ??= import('../data/shiny.json').then((m) => m.default as Record<string, string>).catch(() => ({}));
+  const packed = (await shinyTables)[id];
+  if (!packed) return null;
+  const table = new Map<number, number>();
+  // Douze chiffres hexadécimaux par couleur : six pour la normale, six pour la chromatique.
+  for (let i = 0; i + 12 <= packed.length; i += 12) table.set(parseInt(packed.slice(i, i + 6), 16), parseInt(packed.slice(i + 6, i + 12), 16));
+  return table;
+}
+
+/** Fait tourner la teinte d'un pixel de `turn` (0..1), sans toucher aux gris (contour, blancs). */
+function rotateHue(px: Uint8ClampedArray, o: number, turn: number): void {
+  const r = px[o] / 255;
+  const g = px[o + 1] / 255;
+  const b = px[o + 2] / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d < 0.08) return;
+  const l = (max + min) / 2;
+  const sat = d / (1 - Math.abs(2 * l - 1));
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (((h / 6 + turn) % 1) + 1) % 1;
+  // Retour en RVB (HSL).
+  const c = (1 - Math.abs(2 * l - 1)) * sat;
+  const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
+  const m = l - c / 2;
+  const [r1, g1, b1] = h < 1 / 6 ? [c, x, 0] : h < 2 / 6 ? [x, c, 0] : h < 3 / 6 ? [0, c, x] : h < 4 / 6 ? [0, x, c] : h < 5 / 6 ? [x, 0, c] : [c, 0, x];
+  px[o] = Math.round((r1 + m) * 255);
+  px[o + 1] = Math.round((g1 + m) * 255);
+  px[o + 2] = Math.round((b1 + m) * 255);
+}
+
+/** Rotation de secours d'une espèce sans palette : un tiers de tour, toujours le même pour elle. */
+const fallbackTurn = (id: number) => 0.28 + ((id * 0.618) % 1) * 0.44;
+
+/** Une copie repeinte d'une planche : par la table, sinon en faisant tourner la teinte. */
+function repaint(image: SheetImage, table: Map<number, number> | null, id: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(image, 0, 0);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = data.data;
+  const turn = fallbackTurn(id);
+  for (let o = 0; o < px.length; o += 4) {
+    if (!px[o + 3]) continue;
+    if (!table) {
+      rotateHue(px, o, turn);
+      continue;
+    }
+    const to = table.get((px[o] << 16) | (px[o + 1] << 8) | px[o + 2]);
+    if (to === undefined) continue;
+    px[o] = to >> 16;
+    px[o + 1] = (to >> 8) & 255;
+    px[o + 2] = to & 255;
+  }
+  ctx.putImageData(data, 0, 0);
+  return canvas;
+}
+
+/** L'illustration d'une espèce (public/game/artwork), chromatique ou non. */
+export const artUrl = (id: number, shiny = false): string => (shiny ? `/game/artwork/shiny/${id}.png` : `/game/artwork/${id}.png`);
+
+/**
+ * Pose l'illustration d'une espèce sur une image d'écran. Chromatique sans illustration (une forme
+ * absente de PokéAPI) : l'illustration normale, teinte tournée par un filtre CSS.
+ */
+export function setArt(img: HTMLImageElement, id: number, shiny = false): HTMLImageElement {
+  img.src = artUrl(id, shiny);
+  img.style.filter = '';
+  if (shiny) {
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = artUrl(id);
+      img.style.filter = `hue-rotate(${Math.round(fallbackTurn(id) * 360)}deg)`;
+    };
+  }
+  return img;
+}
+
+/** `shiny` : les planches repeintes aux couleurs chromatiques de l'espèce. */
+export function loadSheet(id: number, actions: readonly string[] = [], shiny = false): Promise<PmdSheet | null> {
+  const key = `${id}:${actions.join(',')}${shiny ? ':shiny' : ''}`;
   let pending = sheetCache.get(key);
   if (!pending) {
     pending = (async () => {
@@ -188,9 +288,18 @@ export function loadSheet(id: number, actions: readonly string[] = []): Promise<
         const frames = Math.max(1, Math.floor(image.width / walk.fw));
         const rows = Math.max(1, Math.floor(image.height / walk.fh));
         const firstDuration = walk.durations[0] || 8;
+        // Chromatique : chaque planche repeinte une fois (une action peut partager celle de la marche).
+        let sheetImage: SheetImage = image;
+        if (shiny) {
+          const table = await shinyTable(id);
+          const done = new Map<SheetImage, HTMLCanvasElement>();
+          const paint = (img: SheetImage) => done.get(img) ?? done.set(img, repaint(img, table, id)).get(img)!;
+          sheetImage = paint(image);
+          for (const a of loaded.values()) a.image = paint(a.image);
+        }
         return {
           id,
-          image,
+          image: sheetImage,
           fw: walk.fw,
           fh: walk.fh,
           frames,
@@ -198,6 +307,7 @@ export function loadSheet(id: number, actions: readonly string[] = []): Promise<
           fps: 60 / firstDuration,
           ...measure(image, walk.fw, walk.fh),
           actions: loaded,
+          shiny,
         };
       } catch (err) {
         console.warn(err);

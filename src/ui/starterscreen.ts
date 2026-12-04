@@ -1,4 +1,6 @@
 import { STARTER_IDS } from '../data/species';
+import { setArt } from '../assets/pmd';
+import { shinyMark } from './essicon';
 import { typeColor } from '../render/combatfx';
 import { species } from './campscreen';
 import { typePill } from './hud';
@@ -22,6 +24,8 @@ export interface PickOptions {
   names?: readonly string[];
   /** Une ligne sous le nom (la nature, au moment de l'exil). */
   subs?: readonly string[];
+  /** Les chromatiques (meta/shiny.ts) : leur illustration, et l'étoile rouge. */
+  shiny?: readonly boolean[];
   tape: string;
   quote: string;
   go: string;
@@ -104,9 +108,10 @@ export class StarterScreen {
     this.cards = o.ids.map((id, i) => {
       const card = el('button', 'starter-card da-paper', grid);
       const img = el('img', 'art', card) as HTMLImageElement;
-      img.src = `/game/artwork/${id}.png`;
+      setArt(img, id, o.shiny?.[i]);
       img.alt = '';
       img.draggable = false;
+      if (o.shiny?.[i]) shinyMark(card);
       const nm = el('b', 'nm', card, o.names?.[i] ?? `#${id}`);
       const types = el('div', 'types', card);
       // (Dans la rangée des types, pour ne pas ajouter de ligne à la carte.)
