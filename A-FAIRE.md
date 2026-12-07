@@ -1015,6 +1015,15 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   reste à essayer entre deux vraies machines. À voir : les douze
   espèces sans chromatique chez SpriteCollab (teinte tournée), et les zones
   repeintes à part (Carabaffe, Aquali…) que la table de couleurs ne sépare pas.
+- La tour étage par étage (7 décembre 2026, README, « Les étages habillés ») :
+  chaque étage est l'intérieur de la tour (le hall dans le noir, ses
+  colonnades, ses torches, un escalier au fond) habillé aux couleurs de son
+  biome (dallage recoloré, décor, lumière, particules) ; plus de météo dans
+  la tour. À juger en jeu : les nappes de glace où l'on glisse chez
+  Artikodin gênent-elles le combat ; la pénombre du Volcan est-elle trop
+  sombre ; les plantes du fond qui débordent sur le noir. Le même jour, les
+  parterres de la Prairie et de l'Automne ont un bord d'herbe déchiquetée
+  sur le dallage, et les massifs de tournesols sont ronds : à revoir en jeu.
 
 ## 3. Déjà notés, toujours en attente
 

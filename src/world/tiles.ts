@@ -115,6 +115,11 @@ export const BLOB = {
   /** Gravier gris aux bords déchiquetés (transparent autour) : le sentier de la Montagne glacée. */
   gravel: { origin: t(31, 15), inner: t(31, 18) },
   /**
+   * La plaque de neige elle-même (son centre est GROUND.snow), transparente autour : les congères
+   * posées sur le dallage de la tour du temple, à l'étage de la glace (world/arena.ts).
+   */
+  snow: { origin: t(28, 15), inner: t(28, 18) },
+  /**
    * Glace : le tileset n'en a pas. atlas.ts la peint au chargement dans des
    * cases vides (101-105, 100-102), d'après la forme de la plaque de neige
    * (28,15), recolorée en bleu glacier avec des reflets.
@@ -271,6 +276,11 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave'; f
   { sheet: 'grave', from: t(0, 3), size: [4, 4], to: t(129, 0) },
   // Gargouilles sur socle et urnes (colonnes 4-7, rangées 0-2), autour de l'Autel.
   { sheet: 'grave', from: t(4, 0), size: [4, 3], to: t(133, 0) },
+  // L'escalier qui monte de la même planche (colonnes 2-7, rangées 12-14, et le haut de sa rampe,
+  // colonnes 4-5 de la rangée 11, entre deux cases vides marquées d'une croix) : le fond des étages
+  // de la tour du temple (TOWER.stairs). L'atlas le passe ensuite à la pierre grise.
+  { sheet: 'grave', from: t(2, 12), size: [6, 3], to: t(120, 6) },
+  { sheet: 'grave', from: t(4, 11), size: [2, 1], to: t(122, 5) },
 ];
 
 /**
@@ -361,6 +371,46 @@ export const GYM = {
     [t(120, 3), t(121, 3), t(122, 3)],
     [t(120, 4), t(121, 4), t(122, 4)],
   ] as readonly (readonly Tile[])[],
+} as const;
+
+/** Les quatre cases (motif de 2 × 2, comme LANE.paleCobble) d'une rangée de l'atlas, à partir de la colonne c. */
+const cobbleRow = (c: number, r: number): readonly Tile[] => [t(c, r), t(c + 1, r), t(c + 2, r), t(c + 3, r)];
+
+/**
+ * La tour du temple (world/arena.ts, decorateTemple). Retour du 7 décembre 2026, après les étages
+ * bâtis comme des arènes de plein air : « je ferais bien encore le décor tour qu'il y avait avant,
+ * mais du coup chaque décor tour pour chaque biome : t'as un biome, mais faut toujours voir qu'on
+ * est dans la tour ». Le dallage du hall (LANE.paleCobble) reste celui de toute la tour, mais
+ * l'atlas le recolore aux couleurs de chaque étage (assets/atlas.ts, paintTower) : la même pierre,
+ * glacée, moussue, de basalte, de grès ocre. Au fond, l'escalier vers l'étage d'au-dessus.
+ */
+export const TOWER = {
+  /** Le dallage de chaque étage, dans des cases vides de l'atlas (une rangée par étage). */
+  floors: {
+    glace: cobbleRow(126, 9),
+    prairie: cobbleRow(126, 10),
+    volcan: cobbleRow(126, 11),
+    automne: cobbleRow(126, 12),
+  },
+  /**
+   * Leurs teintes, de la plus sombre à la plus claire : la luminosité du dallage d'origine (des
+   * galets pâles, de faible contraste) s'y répartit. Des teintes proches, pour garder la douceur
+   * du dallage du hall : seule la couleur change.
+   */
+  palettes: {
+    glace: ['#6f97b8', '#a6c9e0', '#cfe6f3', '#effafe'],
+    prairie: ['#6f8a58', '#9db57e', '#c3d4a2', '#e2ebca'],
+    volcan: ['#2a2224', '#3e3230', '#56443c', '#6e584a'],
+    automne: ['#8a6634', '#b08a44', '#d0ac5e', '#e8cc86'],
+  },
+  /**
+   * L'escalier qui monte à l'étage suivant (6 × 4 cases, recopié de Graveyard tower interior par
+   * ESSENTIALS_BLOCKS, passé au gris par l'atlas) : on le voit au fond de chaque étage, à la place
+   * de l'autel du hall. La rampe fait 70 px de large au milieu du rectangle : il bloque 5 cases.
+   */
+  stairs: { rect: [120 * TILE, 5 * TILE, 6 * TILE, 4 * TILE], foot: 4 * TILE - 1, trunk: 5 } as SpriteDef,
+  /** Les teintes de pierre grise de l'escalier (l'original est mauve, celui de la tour de Lavanville). */
+  stairsPalette: ['#3c3a44', '#6c6a76', '#a4a2ac', '#d4d2d8', '#f4f2f4'],
 } as const;
 
 export const PROPS = {

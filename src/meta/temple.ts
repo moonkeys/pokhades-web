@@ -20,7 +20,11 @@ export interface TempleFloor {
   /** Le boss de l'étage, qui rejoint la rébellion la première fois qu'il est battu. */
   boss: number;
   name: string;
-  /** Le dernier étage se joue dans le hall du temple (world/arena.ts, decorateTemple). */
+  /**
+   * Le dernier étage : le hall du temple tel quel, avec l'autel de Lugia. Les autres sont le même
+   * hall, habillé aux couleurs de leur biome, un escalier au fond (world/arena.ts, decorateTemple,
+   * qui choisit l'habillage d'après le biome : le Village n'en a pas).
+   */
   hall?: boolean;
 }
 

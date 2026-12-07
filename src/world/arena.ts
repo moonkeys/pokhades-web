@@ -1,7 +1,9 @@
+import { hash2 } from '../core/rng';
 import type { BiomeId } from '../data/species';
-import { findExits, type WorldMap } from './generate';
+import type { Ambiance } from './biomes';
+import { blobTile, findExits, type FlatDecor, type WorldMap } from './generate';
 import type { Paving } from './town';
-import { ARENA_BALL, CAMP_PROPS, FENCES, FLOWERS, GYM, LAMP, LANE, LILIES, PROPS, TILE, TOWN_DECOR, TREES, type SpriteDef, type Tile } from './tiles';
+import { ARENA_BALL, BLOB, CAMP_PROPS, CAVE, FENCES, FLOWERS, GYM, LAMP, LANE, LILIES, PROPS, TILE, TOWER, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from './tiles';
 
 // L'arène d'un champion (ajout, retour de test : « de vraies arènes, un endroit
 // précis pour chaque boss, toujours le même pour chaque biome… un cercle » ;
@@ -393,14 +395,23 @@ function buildGym(world: WorldMap): void {
 }
 
 /**
- * La salle de l'épreuve du temple de Lugia (run/room.ts, special `temple`). Retour du 27 novembre
- * 2026 : l'épreuve empruntait l'arène d'intérieur du Village, son parquet et ses lignes de terrain
- * (« faire aussi le décor, pas celui du village »). Ici, un hall de pierre dans le noir : un dallage
- * de gros galets pâles, deux colonnades de statues le long des flancs, des torches entre elles, et
- * au fond, l'autel — la façade du temple de l'île (CAMP_PROPS.ruins), celle qu'on voit au Repaire.
- * On entre par le sud, comme dans l'arène ; aucune sortie (l'épreuve n'a pas de porte).
+ * La tour du temple (run/room.ts, special `temple` ; meta/temple.ts, TEMPLE_FLOORS). Retour du 27
+ * novembre 2026 : l'épreuve empruntait l'arène d'intérieur du Village, son parquet et ses lignes de
+ * terrain (« faire aussi le décor, pas celui du village »). D'où le hall de pierre dans le noir : un
+ * dallage de gros galets pâles, deux colonnades de statues le long des flancs, des torches entre
+ * elles, et au fond, l'autel — la façade du temple de l'île (CAMP_PROPS.ruins), celle qu'on voit au
+ * Repaire. On entre par le sud, comme dans l'arène ; aucune sortie (l'épreuve n'a pas de porte).
+ *
+ * Retour du 7 décembre 2026, quand les quatre premiers étages se jouaient dans l'arène de plein air
+ * de leur biome (decorateArena) : « là, on change vraiment de biome, mais j'ai envie d'avoir
+ * vraiment l'impression d'être dans la tour quand même ». Tous les étages sont maintenant ce hall :
+ * même plan clos, mêmes colonnades, mêmes torches, le noir autour. Seul l'habillage suit le biome de
+ * l'étage (TOWER_THEMES) : le dallage recoloré (TOWER.floors), le décor au pied des murs et des
+ * colonnes, quatre massifs de part et d'autre du centre, la lumière et les particules. Au fond,
+ * l'escalier qui monte à l'étage suivant ; le dernier étage, celui de Lugia, garde son autel.
  */
-export function decorateTemple(world: WorldMap): void {
+export function decorateTemple(world: WorldMap, biome: BiomeId): void {
+  const theme = TOWER_THEMES[biome];
   const { w: W, h: H } = world;
   const N = W * H;
   const idx = (x: number, y: number) => y * W + x;
@@ -411,13 +422,6 @@ export function decorateTemple(world: WorldMap): void {
   const Y1 = H - 3;
   const walk = new Uint8Array(N);
   for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) walk[idx(x, y)] = 1;
-  // Le dallage, motif de 2 × 2 cases (un calque par tuile), et le noir tout autour.
-  const paving: Paving[] = LANE.paleCobble.map((tile, k) => {
-    const mask = new Uint8Array(N);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (walk[idx(x, y)] && (y % 2) * 2 + (x % 2) === k) mask[idx(x, y)] = 1;
-    return { mask, tile };
-  });
-  paving.unshift({ mask: walk.map((v) => (v ? 0 : 1)), tile: GYM.void });
 
   const blocked = walk.map((v) => (v ? 0 : 1));
   const objects: WorldMap['objects'] = [];
@@ -425,11 +429,15 @@ export function decorateTemple(world: WorldMap): void {
     objects.push({ sprite: sp, x: px, y: (cy + 1) * TILE - 1, fades: false });
     for (let x = cx0; x <= cx1; x++) blocked[idx(x, cy)] = 1;
   };
-  // L'autel au fond : la façade du temple (7 cases de large), qui ferme la salle au nord.
-  place(CAMP_PROPS.ruins, cc * TILE + TILE / 2, cc - 3, cc + 3, Y0 + 3);
-  for (let y = Y0; y < Y0 + 3; y++) for (let x = cc - 3; x <= cc + 3; x++) blocked[idx(x, y)] = 1;
+  // Le fond, qui ferme la salle au nord sur toute sa hauteur : l'escalier vers l'étage d'au-dessus
+  // (5 cases de large), ou au dernier étage l'autel, la façade du temple (7 cases).
+  const back = theme ? 2 : 3;
+  place(theme ? TOWER.stairs : CAMP_PROPS.ruins, cc * TILE + TILE / 2, cc - back, cc + back, Y0 + 3);
+  for (let y = Y0; y < Y0 + 3; y++) for (let x = cc - back; x <= cc + back; x++) blocked[idx(x, y)] = 1;
   // Les colonnades : une statue toutes les 5 rangées sur chaque flanc, une torche entre deux.
+  const statues: number[] = [];
   for (let y = Y0 + 4; y <= Y1 - 2; y += 5) {
+    statues.push(y);
     place(CAMP_PROPS.statue, (X0 + 1) * TILE + TILE / 2, X0 + 1, X0 + 1, y);
     place(CAMP_PROPS.statue, (X1 - 1) * TILE + TILE / 2, X1 - 1, X1 - 1, y);
     if (y + 2 <= Y1 - 2) {
@@ -437,14 +445,132 @@ export function decorateTemple(world: WorldMap): void {
       place(CAMP_PROPS.torch, (X1 - 1) * TILE + TILE / 2, X1 - 1, X1 - 1, y + 2);
     }
   }
-  // Deux torches devant l'autel, deux statues d'arène de part et d'autre de l'entrée.
+  // Deux torches devant le fond, deux statues d'arène de part et d'autre de l'entrée.
   place(CAMP_PROPS.torch, (cc - 5) * TILE + TILE / 2, cc - 5, cc - 5, Y0 + 4);
   place(CAMP_PROPS.torch, (cc + 5) * TILE + TILE / 2, cc + 5, cc + 5, Y0 + 4);
   place(TOWN_DECOR.statue, (cc - 3) * TILE, cc - 4, cc - 3, Y1 - 1);
   place(TOWN_DECOR.statue, (cc + 4) * TILE, cc + 3, cc + 4, Y1 - 1);
+  const spawn = { x: cc + 0.5, y: Y1 + 0.9 - 1 };
+
+  // L'habillage de l'étage (rien au hall de Lugia : il reste tel qu'il était).
+  const beds = new Uint8Array(N);
+  const water = new Uint8Array(N);
+  const ice = new Uint8Array(N);
+  const snow = new Uint8Array(N);
+  const flat: FlatDecor[] = [];
+  if (theme) {
+    const taken = new Uint8Array(N);
+    const hubY = (Y0 + Y1 + 1) / 2;
+    // Ce que le décor laisse libre : le centre (le gros des combats), l'allée de l'entrée et le pied de l'escalier.
+    const reserved = (x: number, y: number) =>
+      (Math.abs(x - cc) <= 5 && Math.abs(y + 0.5 - hubY) <= 5) || (Math.abs(x - cc) <= 3 && (y >= Y1 - 6 || y <= Y0 + 6));
+    const free = (x: number, y: number) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1 && !blocked[idx(x, y)] && !taken[idx(x, y)] && !water[idx(x, y)] && !reserved(x, y);
+    const span = (sp: SpriteDef) => Math.max(1, Math.round(sp.trunk));
+    const prop = (sp: SpriteDef, x: number, y: number): boolean => {
+      // Un objet de largeur paire se centre sur un joint (ses deux cases x − 1 et x), impaire sur sa case.
+      const n = span(sp);
+      const x0 = x - Math.floor(n / 2);
+      for (let k = 0; k < n; k++) if (!free(x0 + k, y)) return false;
+      objects.push({ sprite: sp, x: n % 2 ? x * TILE + TILE / 2 : x * TILE, y: (y + 1) * TILE - 1, fades: sp.rect[3] > 40 });
+      for (let k = 0; k < n; k++) {
+        taken[idx(x0 + k, y)] = 1;
+        if (sp.trunk > 0) blocked[idx(x0 + k, y)] = 1;
+      }
+      return true;
+    };
+    /** Cases dans un rectangle (bornes comprises), dans un masque, et son reflet de l'autre côté de l'allée. */
+    const box = (mask: Uint8Array, x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = Math.max(Y0, y0); y <= Math.min(Y1, y1); y++)
+        for (let x = Math.max(X0, x0); x <= Math.min(X1, x1); x++) {
+          mask[idx(x, y)] = 1;
+          mask[idx(2 * cc - x, y)] = 1;
+        }
+    };
+    /** Les cases dont le centre tombe dans l'ellipse (centre et rayons en cases), et son reflet. */
+    const oval = (mask: Uint8Array, cx: number, cy: number, rx: number, ry: number) => {
+      for (let y = Math.max(Y0, Math.floor(cy - ry)); y <= Math.min(Y1, Math.ceil(cy + ry)); y++)
+        for (let x = Math.max(X0, Math.floor(cx - rx)); x <= Math.min(X1, Math.ceil(cx + rx)); x++) {
+          if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 > 1) continue;
+          mask[idx(x, y)] = 1;
+          mask[idx(2 * cc - x, y)] = 1;
+        }
+    };
+    theme.dress({
+      W,
+      cc,
+      X0,
+      X1,
+      Y0,
+      Y1,
+      hubY,
+      statues,
+      beds,
+      water,
+      ice,
+      snow,
+      box,
+      oval,
+      free,
+      prop,
+      // La salle est symétrique autour de la colonne cc : un objet de largeur impaire se reflète
+      // case pour case, un de largeur paire (centré sur un joint) d'une case plus loin.
+      pair: (sp, x, y) => {
+        prop(sp, x, y);
+        prop(sp, span(sp) % 2 ? 2 * cc - x : 2 * cc + 1 - x, y);
+      },
+      flower: (x, y) => {
+        for (const fx of [x, 2 * cc - x]) if (free(fx, y) && !flat.some((f) => f.x === fx && f.y === y)) flat.push({ tile: FLOWERS[Math.floor(hash2(fx, y, 41) * FLOWERS.length)], x: fx, y });
+      },
+      hash: (x, y, seed) => hash2(x, y, seed),
+    });
+    // Pas de parterre d'une case de large : l'herbe déchiquetée ne sait pas border les deux côtés
+    // d'une case, et le moteur peint en chemin (du sable à la Prairie) une case d'herbe prise entre
+    // deux dalles (renderer.ts, `bridged`). Le décor est pensé pour n'en laisser aucune.
+    erodeThin(beds, W, H);
+    // La lave bloque, comme dehors (generate.ts) : seuls ceux qui la traversent dehors la traversent ici.
+    for (let i = 0; i < N; i++) if (water[i] && walk[i]) blocked[i] = 1;
+  }
   objects.sort((a, b) => a.y - b.y);
 
-  const spawn = { x: cc + 0.5, y: Y1 + 0.9 - 1 };
+  const decals: FlatDecor[] = [];
+  // Le bord des parterres. Retour du 7 décembre 2026 sur la serre d'Électhor : « rendre un peu plus
+  // beau les taches, les transitions entre le parterre de tournesols et le reste, parce que ça marche
+  // pas trop bien ». Le carré d'herbe s'arrêtait net sur le dallage, joint sombre compris. On pose
+  // sur les dalles qui le touchent (diagonales comprises, pour les coins) l'anneau d'herbe déchiquetée
+  // du biome, celui qui borde déjà les allées pavées du Repaire (renderer.ts) : l'herbe mord sur la
+  // pierre, recouvre le joint, et le jeu « blob » arrondit les coins. Le masque est « la pierre » :
+  // tout sauf les parterres, le noir compris, pour qu'aucun liseré ne se dessine contre les murs.
+  if (theme?.edge) {
+    const stone = beds.map((v) => (v ? 0 : 1));
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (beds[idx(x, y)] || !walk[idx(x, y)]) continue;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (beds[idx(x + dx, y + dy)]) near = true;
+        if (near) decals.push({ tile: blobTile(stone, x, y, theme.edge), x, y });
+      }
+  }
+  // Congères et nappes de glace : des plaques posées sur le dallage, en décalques (le sol se peint
+  // sous les décalques ; un jeu « blob » ne sait pas tracer une bande d'une case, on les rogne).
+  for (let i = 0; i < N; i++) if (ice[i]) snow[i] = 0;
+  for (const [mask, blob] of [
+    [snow, BLOB.snow],
+    [ice, BLOB.ice],
+  ] as const) {
+    erodeThin(mask, W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[idx(x, y)] && walk[idx(x, y)]) decals.push({ tile: blobTile(mask, x, y, blob), x, y });
+  }
+
+  // Le dallage, motif de 2 × 2 cases (un calque par tuile), et le noir tout autour. Les parterres
+  // (`beds`) gardent le sol du biome, que le moteur peint partout sous le dallage.
+  const floor = theme?.floor ?? LANE.paleCobble;
+  const paving: Paving[] = floor.map((tile, k) => {
+    const mask = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (walk[idx(x, y)] && !beds[idx(x, y)] && (y % 2) * 2 + (x % 2) === k) mask[idx(x, y)] = 1;
+    return { mask, tile };
+  });
+  paving.unshift({ mask: walk.map((v) => (v ? 0 : 1)), tile: GYM.void });
+
   const reachable = new Uint8Array(N);
   const queue = [idx(Math.floor(spawn.x), Math.floor(spawn.y))];
   reachable[queue[0]] = 1;
@@ -462,12 +588,24 @@ export function decorateTemple(world: WorldMap): void {
       queue.push(j);
     }
   }
-  world.water.fill(0);
+  // Une case libre que le décor aurait enfermée : on la bouche (rien n'y apparaîtrait, personne n'y
+  // entrerait). Le décor est pensé pour n'en laisser aucune ; le message le dit si ça change.
+  let sealed = 0;
+  for (let i = 0; i < N; i++)
+    if (walk[i] && !blocked[i] && !reachable[i]) {
+      blocked[i] = 1;
+      sealed++;
+    }
+  if (sealed && import.meta.env.DEV) console.warn(`Tour du temple (${biome}) : ${sealed} case(s) enfermée(s) par le décor`);
+
+  world.water.set(water);
   world.tall.fill(0);
   world.hide.fill(0);
-  world.patch.fill(0);
+  // La glace où l'on glisse (entities/actor.ts, onIce : une plaque hors du chemin) ; partout
+  // ailleurs, le « chemin », pour qu'on n'y glisse pas.
+  world.patch.set(ice);
   world.face.fill(0);
-  world.path.set(walk);
+  world.path.set(walk.map((v, i) => (v && !beds[i] && !snow[i] && !ice[i] && !water[i] ? 1 : 0)));
   world.inside.set(walk);
   world.blocked.set(blocked);
   world.solid.set(walk.map((v) => (v ? 0 : 1)));
@@ -476,7 +614,8 @@ export function decorateTemple(world: WorldMap): void {
   world.cliff2 = null;
   world.stairs = [];
   world.objects = objects;
-  world.flat = [];
+  world.flat = flat;
+  world.decals = decals;
   world.lilies = [];
   world.fountains = [];
   world.lanes = undefined;
@@ -489,5 +628,193 @@ export function decorateTemple(world: WorldMap): void {
   world.hub = { x: cc + 0.5, y: (Y0 + Y1) / 2 };
   world.entrySide = 'S';
   world.exits = [];
-  world.layoutName = `Temple de Lugia ${W}×${H}`;
+  world.ambiance = theme?.ambiance ?? HALL_AMBIANCE;
+  world.layoutName = theme ? `Tour du temple (${biome}) ${W}×${H}` : `Temple de Lugia ${W}×${H}`;
 }
+
+/** Rogne les cases d'une plaque qui n'ont de voisin ni à gauche et à droite, ni en haut et en bas. */
+function erodeThin(mask: Uint8Array, W: number, H: number): void {
+  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x] === 1;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (!at(x, y)) continue;
+        if ((at(x - 1, y) || at(x + 1, y)) && (at(x, y - 1) || at(x, y + 1))) continue;
+        mask[y * W + x] = 0;
+        changed = true;
+      }
+  }
+}
+
+/** La salle en construction, telle que l'habillage d'un étage la voit (cases ; la salle va de X0 à X1, de Y0 à Y1). */
+interface TowerRoom {
+  W: number;
+  cc: number;
+  X0: number;
+  X1: number;
+  Y0: number;
+  Y1: number;
+  /** Rangée du milieu de la salle. */
+  hubY: number;
+  /** Rangées des statues des colonnades (X0 + 1 et X1 − 1) ; une torche deux rangées plus bas. */
+  statues: readonly number[];
+  /** Parterres : le sol du biome à la place du dallage. */
+  beds: Uint8Array;
+  /** Lave (l'eau du biome) : elle bloque. */
+  water: Uint8Array;
+  /** Nappes de glace où l'on glisse, et congères (décalques sur le dallage). */
+  ice: Uint8Array;
+  snow: Uint8Array;
+  /** Remplit un rectangle d'un masque, et son reflet. */
+  box: (mask: Uint8Array, x0: number, y0: number, x1: number, y1: number) => void;
+  /** Remplit une ellipse d'un masque, et son reflet. */
+  oval: (mask: Uint8Array, cx: number, cy: number, rx: number, ry: number) => void;
+  /** Case libre : dans la salle, ni bloquée, ni prise, ni réservée (le centre, l'entrée, le pied de l'escalier). */
+  free: (x: number, y: number) => boolean;
+  /** Pose un objet sur la case (x, y), s'il y a la place ; il bloque sa largeur (`trunk`) sur cette rangée. */
+  prop: (sp: SpriteDef, x: number, y: number) => boolean;
+  /** Le même objet, et son reflet de l'autre côté de l'allée centrale. */
+  pair: (sp: SpriteDef, x: number, y: number) => void;
+  /** Une fleur au sol (qui ondule), et son reflet. */
+  flower: (x: number, y: number) => void;
+  hash: (x: number, y: number, seed: number) => number;
+}
+
+/** L'habillage d'un étage de la tour : son dallage, sa lumière, et le décor de son biome. */
+interface TowerTheme {
+  floor: readonly Tile[];
+  /** L'herbe déchiquetée qui fond les parterres (`beds`) dans le dallage, de la couleur du sol du biome. */
+  edge?: Blob;
+  ambiance: Ambiance;
+  dress: (r: TowerRoom) => void;
+}
+
+/**
+ * La lumière du hall de Lugia : celle du Village, à qui il empruntait son terrain, mais sans pollen
+ * (on est à l'intérieur) : de la poussière dans la lumière des torches.
+ */
+const HALL_AMBIANCE: Ambiance = { tint: '#fff4d6', tintAlpha: 0, light: '#fff2c0', lightAlpha: 0.06, desat: 0, vignette: 0.12, particles: 'motes' };
+
+/**
+ * Les quatre premiers étages (meta/temple.ts). Le même squelette pour tous — colonnades, torches,
+ * escalier, statues de l'entrée — et quatre places de massif autour du centre (X0 + 6 et son reflet,
+ * Y0 + 9 et Y1 − 9) qui font un peu de couvert pendant les vagues. Une pénombre (`night`) pour
+ * qu'on sente l'intérieur : les torches et les cristaux s'allument.
+ */
+const TOWER_THEMES: Partial<Record<BiomeId, TowerTheme>> = {
+  // Artikodin : la salle gelée. Des congères contre les murs et dans les coins, deux nappes de
+  // glace où l'on glisse, des cristaux qui luisent au pied des statues et de part et d'autre de
+  // l'escalier, des rochers enneigés. Il neige dans la tour.
+  glace: {
+    floor: TOWER.floors.glace,
+    ambiance: { tint: '#a8c8f0', tintAlpha: 0.18, light: '#e6f4ff', lightAlpha: 0.08, desat: 0.1, vignette: 0.45, particles: 'snow', night: 0.45 },
+    dress: (r) => {
+      for (let y = r.Y0; y <= r.Y1; y++) r.box(r.snow, r.X0, y, r.X0 + (r.hash(0, y >> 1, 3) > 0.5 ? 2 : 1), y);
+      r.box(r.snow, r.X0, r.Y0, r.cc - 4, r.Y0 + 1);
+      for (let x = r.X0 + 3; x < r.cc - 5; x += 3) if (r.hash(x, 0, 5) > 0.4) r.box(r.snow, x, r.Y0 + 2, x + 1, r.Y0 + 2);
+      r.oval(r.snow, r.X0 + 2, r.Y0 + 2, 3.2, 2.6);
+      r.oval(r.snow, r.X0 + 2.5, r.Y1, 3.6, 2.2);
+      r.oval(r.ice, r.X0 + 6.5, r.hubY, 2.6, 4.2);
+      // Les massifs : rocher enneigé, et des éclats de cristal autour.
+      for (const y of [r.Y0 + 9, r.Y1 - 9]) {
+        r.oval(r.snow, r.X0 + 6, y, 2.2, 1.6);
+        r.pair(PROPS.snowBoulder[0], r.X0 + 6, y);
+        r.pair(PROPS.iceCrystals[0], r.X0 + 4, y);
+        r.pair(PROPS.iceCrystals[1], r.X0 + 7, y + 1);
+      }
+      r.pair(CAVE.crystal, r.cc - 4, r.Y0 + 2);
+      r.statues.forEach((s, k) => {
+        r.pair(PROPS.iceCrystals[k % 2], r.X0 + 2, s);
+        r.pair(PROPS.snowRocks[k % 2], r.X0, s + 3);
+      });
+      r.pair(PROPS.snowBoulder[0], r.X0 + 3, r.Y0 + 1);
+      r.pair(PROPS.snowRocks[1], r.X0 + 4, r.Y1 - 1);
+    },
+  },
+  // Électhor : la serre. Des parterres d'herbe fleurie dans le dallage moussu (quatre massifs de
+  // tournesols et d'hortensias, des plates-bandes le long du mur du fond et dans les coins de
+  // l'entrée), des pots au pied des murs, des fleurs entre les dalles. Une lumière d'orage clair.
+  prairie: {
+    floor: TOWER.floors.prairie,
+    edge: BLOB.ringGrass,
+    ambiance: { tint: '#fff0c0', tintAlpha: 0.06, light: '#fff4c8', lightAlpha: 0.12, desat: 0, vignette: 0.35, particles: 'pollen', night: 0.32 },
+    dress: (r) => {
+      // Les deux massifs : des taches rondes (rangées de 3, 5, 5, 5 et 3 cases) plutôt que des
+      // rectangles, bordées d'herbe déchiquetée (`edge`) — retour du 7 décembre 2026 sur les parterres.
+      r.oval(r.beds, r.X0 + 6.5, r.Y0 + 9.5, 2.9, 2.4);
+      r.oval(r.beds, r.X0 + 6.5, r.Y1 - 8.5, 2.9, 2.4);
+      r.box(r.beds, r.X0 + 3, r.Y0, r.cc - 5, r.Y0 + 1);
+      r.box(r.beds, r.X0 + 3, r.Y1 - 1, r.X0 + 7, r.Y1);
+      r.pair(TOWN_DECOR.sunflowers, r.X0 + 6, r.Y0 + 10);
+      r.pair(TOWN_DECOR.hydrangeas[0], r.X0 + 6, r.Y1 - 8);
+      for (let x = r.X0 + 3; x <= r.cc - 5; x++) {
+        if (x % 2) r.pair(x % 4 === 1 ? TOWN_DECOR.sunflower : TOWN_DECOR.bushes[(x >> 2) % 2], x, r.Y0 + 1);
+      }
+      r.pair(TOWN_DECOR.hydrangeas[1], r.X0 + 5, r.Y1);
+      r.statues.forEach((s, k) => {
+        r.pair(PROPS.bunches[0], r.X0 + 2, s);
+        r.pair(TOWN_DECOR.pots[k % 3], r.X0, s + 3);
+      });
+      // Les fleurs : dans les parterres, et quelques-unes entre les dalles, le long des murs.
+      for (let y = r.Y0; y <= r.Y1; y++)
+        for (let x = r.X0; x < r.cc; x++) {
+          const bed = r.beds[y * r.W + x];
+          const edge = x <= r.X0 + 2 || y <= r.Y0 + 2;
+          if ((bed && r.hash(x, y, 9) < 0.55) || (edge && r.hash(x, y, 9) < 0.08)) r.flower(x, y);
+        }
+    },
+  },
+  // Sulfura : la forge. Un dallage de basalte, des coulées de lave entre les colonnades et le
+  // centre, deux bassins de part et d'autre de l'escalier, des rochers, deux troncs calcinés près
+  // de l'entrée.
+  // Des braises volent ; la lave luit (le biome du Volcan, ambiance lavaGlow).
+  volcan: {
+    floor: TOWER.floors.volcan,
+    ambiance: { tint: '#8a3020', tintAlpha: 0.3, light: '#ff9040', lightAlpha: 0.08, desat: 0.15, vignette: 0.55, particles: 'embers', night: 0.5, lavaGlow: true },
+    dress: (r) => {
+      r.box(r.water, r.X0 + 3, r.Y0 + 6, r.X0 + 4, r.Y0 + 11);
+      r.box(r.water, r.X0 + 3, r.Y1 - 11, r.X0 + 4, r.Y1 - 6);
+      r.box(r.water, r.X0 + 5, r.Y0, r.X0 + 8, r.Y0 + 1);
+      // (Le rocher brun seulement : PROPS.boulder[1] et CAVE.rocks[2] sont moussus.)
+      for (const [k, y] of [r.Y0 + 9, r.Y1 - 9].entries()) {
+        r.pair(PROPS.boulder[0], r.X0 + 7, y);
+        r.pair(PROPS.rockSmall[k], r.X0 + 8, y + 1);
+      }
+      r.pair(PROPS.boulder[0], r.X0 + 3, r.Y0 + 2);
+      r.pair(CAVE.rocks[0], r.X0 + 3, r.Y1 - 1);
+      r.pair(TREES.dead[0], r.X0 + 6, r.Y1 - 3);
+      r.statues.forEach((s, k) => {
+        if (k % 2 === 0) r.pair(PROPS.rockSmall[(k >> 1) % 2], r.X0 + 2, s);
+        r.pair(CAVE.pebbles[k % 2], r.X0, s + 3);
+      });
+    },
+  },
+  // Ho-Oh : le jardin d'automne. Une allée d'arbres roux dans leurs parterres d'herbe sèche, entre
+  // les colonnades et le centre ; deux autres de part et d'autre de l'escalier ; des champignons,
+  // des souches, des rondins. Les feuilles tombent dans la tour.
+  automne: {
+    floor: TOWER.floors.automne,
+    edge: BLOB.ringDry,
+    ambiance: { tint: '#ff9a50', tintAlpha: 0.18, light: '#ffc070', lightAlpha: 0.1, desat: 0, vignette: 0.4, particles: 'leaves', night: 0.38 },
+    dress: (r) => {
+      [r.Y0 + 6, r.Y0 + 12, r.Y0 + 18, r.Y0 + 24].forEach((y, k) => {
+        r.box(r.beds, r.X0 + 3, y, r.X0 + 5, y + 1);
+        r.pair(TREES.autumn[k % TREES.autumn.length], r.X0 + 4, y + 1);
+        r.pair(PROPS.mushrooms[k % PROPS.mushrooms.length], r.X0 + 5, y);
+      });
+      r.box(r.beds, r.X0 + 6, r.Y0, r.X0 + 8, r.Y0 + 1);
+      r.pair(TREES.autumn[1], r.X0 + 7, r.Y0 + 1);
+      for (const y of [r.Y0 + 9, r.Y1 - 9]) {
+        r.pair(PROPS.log[0], r.X0 + 8, y);
+        r.pair(PROPS.stump[1], r.X0 + 6, y + 1);
+      }
+      r.pair(PROPS.log[0], r.X0 + 4, r.Y1 - 1);
+      r.statues.forEach((s, k) => {
+        r.pair(PROPS.bunches[1], r.X0 + 2, s);
+        if (k % 2) r.pair(PROPS.stump[0], r.X0, s + 3);
+        else r.pair(PROPS.mushrooms[k % 3], r.X0, s + 3);
+      });
+    },
+  },
+};

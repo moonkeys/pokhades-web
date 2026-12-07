@@ -1448,18 +1448,19 @@ async function boot(): Promise<void> {
   /** Génère la salle courante de la run et y place le joueur (PV et statuts conservés). */
   const loadRoom = (first: boolean) => {
     // Boutique et arène du champion : toujours les mêmes pour un biome donné (graine fixe), quelle que soit la run.
-    // (Le temple de Lugia prend l'arène d'intérieur du Village : voir newRun.)
+    // (La tour du temple aussi, sur la graine du biome de l'étage : voir roomWorld.)
     const arena = run.isBoss() || templeRun;
     const seed = run.isShop() ? 7001 + BIOME_ORDER.indexOf(run.biome) * 131 : arena ? 9001 + BIOME_ORDER.indexOf(run.biome) * 137 : run.mapSeed;
     // Une grotte s'ouvre parfois dans une falaise (Run.hasCave) ; jamais à la boutique.
     // On entre par le bord d'en face de la porte prise (Run.entrySide) : la boutique et l'arène gardent leur allée du sud.
     // Les salles calmes ont leur petite salle ronde (layouts.ts, sanctuaire) ; le panneau peut forcer les autres.
-    // (Le temple aussi : une salle ronde et close, l'arène de l'épreuve.)
+    // (Le temple aussi : decorateTemple refait ensuite toute la salle, close, sur cette carte.)
     const calmRoom = run.special === 'spring' || run.special === 'altar' || run.special === 'dojo' || run.special === 'pension' || run.special === 'temple';
     const layout = calmRoom ? 'sanctuaire' : opts.layout === 'auto' ? undefined : opts.layout;
-    // Le dernier étage de la tour se joue dans le hall du temple ; les autres, dans l'arène de leur terrain.
-    const hall = templeRun && TEMPLE_FLOORS[run.templeFloor]?.hall;
-    roomKey = { kind: 'room', biome: run.biome, seed, store: run.isShop(), cave: run.hasCave(), layout, mouthUsed: false, entry: arena ? 'S' : run.entrySide, arena, temple: hall || undefined };
+    // Toute la tour se joue dans le hall du temple, habillé aux couleurs du biome de l'étage (world/arena.ts,
+    // decorateTemple ; retour du 7 décembre 2026 : « j'ai envie d'avoir vraiment l'impression d'être dans
+    // la tour »). Le biome de la clé dit l'étage, chez l'hôte comme chez ses invités.
+    roomKey = { kind: 'room', biome: run.biome, seed, store: run.isShop(), cave: run.hasCave(), layout, mouthUsed: false, entry: arena ? 'S' : run.entrySide, arena, temple: templeRun || undefined };
     world = roomWorld(roomKey);
     genObjs.set(world, new Set(world.objects));
     outdoor = null;
@@ -1474,7 +1475,9 @@ async function boot(): Promise<void> {
     // (tourbillons de sable…), ni météo (retour de test du 16 novembre 2026).
     const calm = run.special === 'spring' || run.special === 'altar' || run.special === 'dojo' || run.special === 'pension';
     if (calm) hazards.clear();
-    else hazards.build(world, run.mapSeed, run.isBoss());
+    // (Dans la tour du temple, comme chez un champion : ni bourrasques d'automne ni tourbillons, qui
+    // sont du plein air. La lave de l'étage du Volcan brûle toujours.)
+    else hazards.build(world, run.mapSeed, run.isBoss() || templeRun);
     chests.build(world);
     roomHurt = false;
     questProgress({ kind: 'act', act: run.act });
@@ -1503,8 +1506,10 @@ async function boot(): Promise<void> {
     particles.reset();
     skyParticles.reset();
     const before = first ? 'clear' : roomWeather;
-    // L'arène du Village est une salle d'intérieur : ni pluie, ni pollen.
-    const indoor = (run.isBoss() || (templeRun && TEMPLE_FLOORS[run.templeFloor]?.hall)) && run.biome === 'village';
+    // L'arène du Village est une salle d'intérieur : ni pluie, ni pollen. Toute la tour du temple aussi :
+    // pas de météo sous son toit (ses particules d'ambiance, neige, braises ou feuilles, restent celles
+    // de l'étage : world.ambiance).
+    const indoor = (run.isBoss() && run.biome === 'village') || templeRun;
     // Le ciel découle de celui de la salle d'avant (world/weather.ts) ; une boutique ou un intérieur le laisse en pause.
     roomWeather = run.isShop() || indoor || calm ? 'clear' : opts.weather !== 'run' ? opts.weather : rollWeather(run.biome, run.mapSeed, first ? undefined : lastSky);
     if (!run.isShop() && !indoor && !calm) lastSky = roomWeather;
@@ -1605,8 +1610,8 @@ async function boot(): Promise<void> {
   function roomWorld(k: Extract<WorldKey, { kind: 'room' }>): WorldMap {
     const biome = k.biome as keyof typeof BIOMES;
     const w = generate(BIOMES[biome], k.seed, { store: k.store, arena: k.arena, cave: k.cave, layout: k.layout as LayoutId | undefined, entry: k.entry });
-    // L'épreuve du temple de Lugia a sa propre salle (world/arena.ts, decorateTemple).
-    if (k.temple) decorateTemple(w);
+    // La tour du temple a ses propres salles (world/arena.ts, decorateTemple), une par biome d'étage.
+    if (k.temple) decorateTemple(w, biome);
     else if (k.arena) decorateArena(w, biome);
     return w;
   }
@@ -1699,8 +1704,9 @@ async function boot(): Promise<void> {
   };
 
   /**
-   * `temple` : la tour du temple (meta/temple.ts) : cinq étages, chacun l'arène de son terrain, le
-   * dernier dans le hall du temple (world/arena.ts, decorateTemple). Ne compte pas comme une run.
+   * `temple` : la tour du temple (meta/temple.ts) : cinq étages, chacun le hall du temple habillé
+   * aux couleurs de son terrain, le dernier avec l'autel de Lugia (world/arena.ts, decorateTemple).
+   * Ne compte pas comme une run.
    */
   const newRun = (temple = false) => {
     mode = 'run';

@@ -1,4 +1,4 @@
-import { ARENA_BALL, BLOB, EXTRA, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, SEA, TILE } from '../world/tiles';
+import { ARENA_BALL, BLOB, EXTRA, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, SEA, TILE, TOWER, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 
 // Atlas de travail : le tileset Pokémon, complété des tuiles extraites
@@ -48,8 +48,60 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
   if (gym) composeMidLine(g);
   if (gym) composeBall(g);
   paintVoid(g);
+  paintTower(g, !!grave);
   return atlas;
 }
+
+/**
+ * La tour du temple (TOWER, world/tiles.ts) : le dallage du hall (LANE.paleCobble) recoloré pour
+ * chaque étage, et l'escalier mauve d'Essentials passé à la pierre grise. Une « carte de dégradé » :
+ * la luminosité de chaque pixel choisit sa teinte dans la palette ; le dessin des galets (joints,
+ * reflets) reste celui d'origine, seule la couleur change.
+ * `stairs` : la planche de la tour d'Essentials est arrivée (sinon les cases de l'escalier sont vides).
+ */
+function paintTower(g: CanvasRenderingContext2D, stairs: boolean): void {
+  const cobble = LANE.paleCobble.map(([c, r]) => g.getImageData(c * TILE, r * TILE, TILE, TILE));
+  // Les galets d'origine sont pâles et peu contrastés (luminosité ~180-230) : on étale leur plage
+  // (2 % et 98 %, pour qu'un pixel isolé ne l'écrase pas) sur toute la palette.
+  const [lo, hi] = lumRange(cobble);
+  for (const [biome, tiles] of Object.entries(TOWER.floors) as [keyof typeof TOWER.floors, readonly Tile[]][]) {
+    const pal = TOWER.palettes[biome].map(hexRgb);
+    tiles.forEach(([c, r], k) => {
+      const img = new ImageData(new Uint8ClampedArray(cobble[k].data), TILE, TILE);
+      gradientMap(img, pal, lo, hi);
+      g.putImageData(img, c * TILE, r * TILE);
+    });
+  }
+  if (!stairs) return;
+  const [x, y, w, h] = TOWER.stairs.rect;
+  const img = g.getImageData(x, y, w, h);
+  gradientMap(img, TOWER.stairsPalette.map(hexRgb), 40, 250);
+  g.putImageData(img, x, y);
+}
+
+const lum = (d: Uint8ClampedArray, i: number) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+
+/** La plage de luminosité (2e et 98e centiles) des pixels opaques de ces images. */
+function lumRange(imgs: readonly ImageData[]): [number, number] {
+  const all: number[] = [];
+  for (const img of imgs) for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3]) all.push(lum(img.data, i));
+  all.sort((a, b) => a - b);
+  return [all[Math.floor(all.length * 0.02)] ?? 0, all[Math.floor(all.length * 0.98)] ?? 255];
+}
+
+/** Recolore en place : la luminosité de chaque pixel (de lo à hi) parcourt la palette, de la plus sombre à la plus claire. */
+function gradientMap(img: ImageData, pal: readonly (readonly [number, number, number])[], lo: number, hi: number): void {
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const u = Math.min(1, Math.max(0, (lum(d, i) - lo) / (hi - lo))) * (pal.length - 1);
+    const k = Math.min(pal.length - 2, Math.floor(u));
+    const f = u - k;
+    for (let c = 0; c < 3; c++) d[i + c] = Math.round(pal[k][c] * (1 - f) + pal[k + 1][c] * f);
+  }
+}
+
+const hexRgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 
 /**
  * Le jet de la fontaine (FOUNTAIN.jet) : chaque image de l'autotile Fountain1
