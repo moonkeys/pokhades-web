@@ -40,6 +40,29 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-07-tour-recrues',
+    date: '7 décembre 2026',
+    title: 'La tour en solo, avec des recrues',
+    sections: [
+      {
+        title: 'Seul au départ',
+        items: [
+          'Tu entres dans la tour avec ton seul meneur. Les vagues du premier étage sont à ta mesure ; elles grossissent avec l’équipe.',
+          'À chaque palier, en plus des objets, trois Pokémon de ton équipe du Repaire sortent de leur Poké Ball derrière Roigada. Approche-toi pour voir leur fiche, et choisis avec E celui qui monte avec toi : il arrive PV pleins, avec les objets déjà pris.',
+          'L’escalier ne s’ouvre qu’une fois les trois objets pris et la recrue choisie.',
+        ],
+        images: [{ src: '/game/patchnotes/tour-recrues.webp', caption: 'Au palier : trois de l’équipe attendent derrière Roigada, un seul montera', kind: 'shot' }],
+      },
+      {
+        title: 'Des étages tirés au sort',
+        items: [
+          'À chaque essai, les quatre terrains de la tour et leurs gardiens tombent dans un ordre nouveau. Seul le hall de Lugia reste au sommet.',
+          'Chez Roigada, « Ce qu’on y combat » ne numérote plus les étages : chaque terrain se dévoile une fois atteint, son gardien une fois affronté.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-07-tour-escalier',
     date: '7 décembre 2026',
     title: 'Un vrai escalier dans la tour',

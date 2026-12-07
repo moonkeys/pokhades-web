@@ -8,6 +8,7 @@ import type { WorldMap } from '../world/generate';
 import { CAVE, PROPS, TILE, type SpriteDef } from '../world/tiles';
 import { TOWER_ITEMS, TOWER_ITEM_PICKS, type TowerItem, type TowerItemId } from '../meta/temple';
 import { promptHtml } from '../net/prompthtml';
+import { typePill } from '../ui/hud';
 
 // Le palier de la tour du temple (retour du 7 décembre 2026, après un premier essai où les objets
 // se choisissaient sur un écran de cartes) : « quand on finit un étage, je veux que Roigada
@@ -24,6 +25,14 @@ import { promptHtml } from '../net/prompthtml';
 // s'évanouissent, Roigada soulève l'éboulis par la pensée, et l'escalier s'ouvre
 // (RoomDirector.openStairs) : on le gravit à pied.
 // En ligne : l'hôte tient le palier, les invités prennent aussi (main.ts, asGuest).
+//
+// Les recrues (retour du 7 décembre 2026 : « on commence solo, et après on recrute au fur et à
+// mesure parmi les gens de notre équipe. On choisit au fur et à mesure qui nous rejoint ») : on
+// entre dans la tour avec son seul meneur. À chaque palier, jusqu'à trois Pokémon de l'équipe du
+// Repaire pas encore montés sortent de leur Poké Ball derrière Roigada ; on s'approche de l'un,
+// sa fiche s'affiche, [E] le prend dans l'équipe, les autres rentrent. L'escalier ne s'ouvre
+// qu'une fois les trois objets pris ET la recrue choisie (sauf s'il n'y a plus personne à
+// recruter, ou en ligne, où chaque joueur a déjà son Pokémon).
 
 /** Portée d'un objet flottant (ils sont espacés d'environ une case et demie : le plus proche l'emporte). */
 const REACH = 0.95;
@@ -33,8 +42,22 @@ const TALK = 4.2;
 const LIFT = 0.9;
 const LIFT_STEP = 0.12;
 
+/** Portée d'une recrue (ils sont à trois cases et plus les uns des autres). */
+const REACH_MON = 1.2;
+/**
+ * Les recrues, derrière Roigada (relatif à lui, en cases) : à gauche, au fond, à droite. Celle du
+ * fond est plus haut que sa bulle : à -2,7 cases, la bulle la cachait.
+ */
+const RECRUIT_AT: readonly [number, number][] = [
+  [-3.6, -1.3],
+  [0, -5],
+  [3.6, -1.3],
+];
+
 const GREET = 'Joli travail ! L’étage est à toi. Prends trois de mes trouvailles, pas une de plus : la tour ne se monte pas les poches pleines.';
+const GREET_RECRUIT = 'Joli travail ! Trois de mes trouvailles, pas une de plus. Et derrière moi, les tiens attendent : un seul monte avec toi.';
 const LEFT = ['', 'Et une dernière. Choisis bien.', 'Bon choix. Encore deux.'];
+const PICK = 'Et maintenant : qui monte avec toi ?';
 const DONE = 'L’escalier est libre. Monte, je t’attends là-haut.';
 
 interface Offer {
@@ -66,6 +89,16 @@ export interface LandingHost {
   done(): void;
   /** Les objets déjà pris aux paliers d'avant pendant cet essai (ils se cumulent). */
   had(): readonly TowerItemId[];
+  /** Ceux de l'équipe du Repaire qui peuvent rejoindre (prêts, PV pleins) ; vide si personne. */
+  recruitOffer(): Actor[];
+  /** Celui-là rejoint l'équipe (main.ts : objets déjà pris, vagues suivantes plus fournies). */
+  recruit(m: Actor): void;
+}
+
+interface Recruit {
+  actor: Actor;
+  /** Sortie de sa Poké Ball : < 0, pas encore. */
+  born: number;
 }
 
 export class TowerLanding {
@@ -79,6 +112,10 @@ export class TowerLanding {
   private near: Offer | null = null;
   private roigada: Actor | null = null;
   private taken = 0;
+  private recruits: Recruit[] = [];
+  private nearMon: Recruit | null = null;
+  /** La recrue de ce palier est choisie (ou il n'y avait personne). */
+  private picked = true;
   private greeted = false;
   private opened = false;
   private bubbleT = 0;
@@ -119,6 +156,9 @@ export class TowerLanding {
     this.roigada = null;
     this.npcs.length = 0;
     this.taken = 0;
+    this.recruits = [];
+    this.nearMon = null;
+    this.picked = true;
     this.greeted = false;
     this.opened = false;
     this.bubbleT = 0;
@@ -130,6 +170,7 @@ export class TowerLanding {
   /** Masque l'invite et la bulle (grotte, Repaire) sans rien oublier de la salle. */
   hide(): void {
     this.near = null;
+    this.nearMon = null;
     this.prompt.hidden = true;
     this.prompt.dataset.key = '';
     this.bubble.classList.remove('open');
@@ -193,7 +234,16 @@ export class TowerLanding {
       const a = Math.PI * (0.06 + (0.88 * i) / Math.max(1, n - 1));
       return { item, x: x - Math.cos(a) * 2.7, y: y + 0.1 + Math.sin(a) * 1.9, born: -0.5 - i * 0.12, used: 0, gone: false, phase: i * 1.1 };
     });
-    this.host.message('Roigada t’attend au centre de l’étage');
+    // Derrière lui, ceux de l'équipe qui peuvent monter, chacun sorti de sa Poké Ball.
+    this.recruits = this.host.recruitOffer().map((m, i) => {
+      const [dx, dy] = RECRUIT_AT[i % RECRUIT_AT.length];
+      m.x = m.prevX = x + dx;
+      m.y = m.prevY = y + dy;
+      m.dir = 0;
+      return { actor: m, born: -1.1 - i * 0.25 };
+    });
+    this.picked = this.recruits.length === 0;
+    this.host.message(this.picked ? 'Roigada t’attend au centre de l’étage' : 'Roigada t’attend au centre de l’étage, avec des renforts');
   }
 
   update(dt: number, input: InputSample, player: Actor): void {
@@ -205,12 +255,20 @@ export class TowerLanding {
       if (was < 0 && o.born >= 0) this.fx.poof(o.x, o.y);
       if (o.used > 0) o.used = Math.min(2, o.used + dt / 0.45);
     }
+    for (const c of this.recruits) {
+      const was = c.born;
+      c.born += dt;
+      if (was < 0 && c.born >= 0) {
+        this.fx.ballSend(c.actor.x, c.actor.y);
+        this.npcs.push(c.actor);
+      }
+    }
     if (this.lifting >= 0) this.updateLift(dt);
     this.bubbleT -= dt;
     const r = this.roigada;
     if (r && !this.greeted && Math.hypot(player.x - r.x, player.y - r.y) < TALK) {
       this.greeted = true;
-      this.say(GREET, 6);
+      this.say(this.picked ? GREET : GREET_RECRUIT, 6.5);
     }
     this.bubble.classList.toggle('open', this.bubbleT > 0);
 
@@ -224,9 +282,42 @@ export class TowerLanding {
         bestD = d;
       }
     }
-    this.near = best;
+    // Une recrue tout près l'emporte sur les objets (ils ne sont pas du même côté de Roigada).
+    let mon: Recruit | null = null;
+    let monD = REACH_MON;
+    if (!this.picked) {
+      for (const c of this.recruits) {
+        if (c.born < 0.3) continue;
+        const d = Math.hypot(player.x - c.actor.x, player.y - c.actor.y);
+        if (d < monD) {
+          mon = c;
+          monD = d;
+        }
+      }
+    }
+    this.nearMon = mon;
+    this.near = mon ? null : best;
     this.renderPrompt();
-    if (input.interact && best) this.take(best);
+    if (input.interact && mon) this.enlist(mon);
+    else if (input.interact && best) this.take(best);
+  }
+
+  /** Il rejoint l'équipe ; les autres rentrent dans leur Poké Ball. */
+  private enlist(c: Recruit): void {
+    this.picked = true;
+    this.nearMon = null;
+    for (const o of this.recruits) {
+      const i = this.npcs.indexOf(o.actor);
+      if (i >= 0) this.npcs.splice(i, 1);
+      if (o !== c && o.born >= 0) this.fx.poof(o.actor.x, o.actor.y);
+    }
+    this.recruits = [];
+    sfx('pkmnGet', -4);
+    this.fx.attackAnim('fx_boost', c.actor.x, c.actor.y);
+    this.host.recruit(c.actor);
+    const left = TOWER_ITEM_PICKS - this.taken;
+    if (left > 0) this.say(`${c.actor.pokemon?.name ?? 'Il'} monte avec toi. Reste ${left === 1 ? 'une trouvaille' : `${left} trouvailles`} à prendre.`, 3.2);
+    else this.open();
   }
 
   private take(o: Offer): void {
@@ -240,13 +331,20 @@ export class TowerLanding {
       this.say(LEFT[left] ?? '', 2.6);
       return;
     }
-    // Le troisième : les autres s'évanouissent, et Roigada lève l'éboulis.
+    // Le troisième : les autres s'évanouissent.
     for (const r of this.offers) {
       if (r.used > 0) continue;
       r.used = 0.01;
       r.gone = true;
       this.fx.poof(r.x, r.y);
     }
+    if (this.picked) this.open();
+    else this.say(PICK, 4);
+  }
+
+  /** Trois objets pris, la recrue choisie : Roigada lève l'éboulis. */
+  private open(): void {
+    if (this.lifting >= 0) return;
     this.say(DONE, 4.5);
     this.lifting = 0;
     const g = this.roigada;
@@ -284,6 +382,7 @@ export class TowerLanding {
   }
 
   private renderPrompt(): void {
+    if (this.nearMon) return this.renderRecruit(this.nearMon.actor);
     const o = this.near;
     if (!o) {
       this.prompt.hidden = true;
@@ -302,6 +401,56 @@ export class TowerLanding {
     if (img) icon.getContext('2d')!.drawImage(img, 0, 0);
     const note = `Pour toute l’équipe · encore ${left} à prendre${had ? ` · déjà ×${had}` : ''}`;
     this.prompt.replaceChildren(icon, el('shop-name', o.item.name), el('da-stamp shop-cost', o.item.value), el('shop-desc', o.item.desc), el('shop-note', note), el('shop-buy', '✔ Prendre [E]'));
+    this.prompt.classList.remove('refused');
+    this.prompt.hidden = false;
+  }
+
+  /** La fiche d'une recrue, comme celle d'un mercenaire (run/shop.ts) : illustration, niveau, types, statistiques, attaques. */
+  private renderRecruit(a: Actor): void {
+    const mon = a.pokemon;
+    if (!mon) return;
+    const key = `mon|${a.baseId}|${mon.movesVersion}`;
+    if (this.prompt.dataset.key === key && !this.prompt.hidden) return;
+    this.prompt.dataset.key = key;
+    const el = (tag: string, cls: string, parent: HTMLElement, text?: string) => {
+      const e = document.createElement(tag);
+      e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      parent.append(e);
+      return e;
+    };
+    this.prompt.replaceChildren();
+    const card = el('div', 'merc-card', this.prompt);
+    const art = el('img', 'merc-art', card) as HTMLImageElement;
+    art.src = `/game/artwork/${mon.id}.png`;
+    art.alt = '';
+    const head = el('div', 'merc-head', card);
+    el('div', 'shop-name', head, mon.name);
+    const sub = el('div', 'merc-sub', head, 'De ton équipe');
+    for (const t of mon.types) typePill(t, sub);
+    el('div', 'da-stamp shop-cost', card, `N.${mon.level}`);
+    const stats = el('div', 'merc-stats', card);
+    for (const [label, v] of [
+      ['PV', mon.maxHp],
+      ['ATT', mon.attack],
+      ['DÉF', mon.defense],
+      ['ATT.S', mon.spAttack],
+      ['DÉF.S', mon.spDefense],
+      ['VIT', mon.speed],
+    ] as const) {
+      const c = el('span', '', stats);
+      el('small', '', c, label);
+      c.append(String(Math.round(v)));
+    }
+    const moves = el('div', 'merc-moves', card);
+    for (const mv of mon.moves) {
+      const row = el('div', '', moves);
+      el('b', '', row, mv.name);
+      typePill(mv.type, row);
+      el('small', '', row, mv.power > 0 ? `${mv.damageClass === 'special' ? 'Spéciale' : 'Physique'} · ${mv.power}` : 'Statut');
+    }
+    el('div', 'shop-note', card, 'Il monte avec toi jusqu’au sommet, avec les objets déjà pris. Un seul par palier : les autres attendront.');
+    el('div', 'shop-buy', card, '✔ Il monte avec moi [E]');
     this.prompt.classList.remove('refused');
     this.prompt.hidden = false;
   }

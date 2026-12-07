@@ -1719,6 +1719,42 @@ chaque étage, comme dans toutes les arènes ; l'escalier, qu'on puisse monter n
 - **Captures** : `node scripts/shoot.mjs tour-palier tour-escalier tour-escalier-nord` (la scène attend que la salle
   tourne : à froid, Chrome sans écran restait figé plusieurs secondes sur l'intro).
 
+**Seul au départ, des recrues en montant, des étages tirés au sort (7 décembre 2026).** « On
+commence solo, et après on recrute au fur et à mesure parmi les gens de notre équipe. On choisit
+au fur et à mesure qui nous rejoint. Et tous les étages sont aléatoires : comme ça tu sais vraiment
+pas à l'avance ce qui va se passer. Ce sera plus original, plus de suspense. Je te challenge. »
+
+- **Seul au départ** (`main.ts`, `buildTeam`) : on entre dans la tour avec le seul meneur de
+  l'équipe du Repaire (comme au Repaire). `Run.templeTeam` suit la taille de l'équipe et règle les
+  vagues (`run/room.ts` : un ennemi de plus tous les deux membres au-delà du premier) : seul, le
+  premier étage est moins fourni.
+- **Les recrues au palier** (`run/landing.ts`, `TowerLanding.arrive`, `enlist`) : l'étage vaincu,
+  jusqu'à trois membres de l'équipe du Repaire pas encore montés (`TOWER_RECRUIT_OFFER`, tirés au
+  sort) sortent de leur Poké Ball derrière Roigada (`fx.ballSend`). On s'approche de l'un : sa fiche
+  (comme celle d'un mercenaire : illustration, niveau, types, statistiques, attaques) ; [E] le
+  prend dans l'équipe, les autres rentrent dans un nuage. Il arrive PV pleins, au niveau où il part
+  en run (`teamMember`, la même fabrique que `buildTeam`), avec tous les objets de la tour déjà pris
+  (`recruit`, `applyTowerItem`). L'escalier ne s'ouvre qu'une fois les trois objets pris **et** la
+  recrue choisie ; plus personne à recruter (équipe du Repaire épuisée, ou six sur le terrain) :
+  les objets suffisent. Roigada le dit dans sa bulle.
+- **Des étages tirés au sort** (`meta/temple.ts`, `shuffleFloors` ; `Run.templeFloors`) : à chaque
+  essai, les quatre terrains (et leur gardien) dans un ordre neuf ; le hall de Lugia reste le
+  sommet. La force d'un étage tient à sa hauteur (niveau, barres du gardien), pas à son terrain :
+  Artikodin peut garder le quatrième. Le palier, le gardien, la fin de la tour suivent
+  `run.templeFloors` (`templeFloorDone`, `climb`, `floorPlace`, `RoomDirector.templeBoss`). Le
+  tirage de la tour (étages, objets, recrues) ne suit pas la graine de la run (`towerRoll`,
+  `Math.random`) : `opts.seed` n'avance qu'à la fin d'une run ordinaire, et deux essais de suite
+  auraient eu le même ordre.
+- **L'écran de Roigada** (`renderTemple`, `renderTempleFoes`) : la carte le dit (« tirés au sort à
+  chaque essai », « tu entres seul… un des tiens te rejoint ») ; l'onglet « Ce qu'on y combat » ne
+  numérote plus les étages : un terrain par ligne, dévoilé une fois atteint (`save.temple.seen`), son
+  gardien une fois affronté (`met`, noté à son apparition), en couleur une fois battu ; le sommet
+  ferme la liste. Les anciennes sauvegardes en déduisent `seen`/`met` depuis l'ancien ordre fixe et
+  le record (`meta/save.ts`).
+- **En ligne** : chaque joueur a déjà son Pokémon, pas de recrue (`recruitOffer` rend vide) ; les
+  vagues comptent les joueurs. L'ordre des étages est tiré chez l'hôte.
+- **Captures** : `node scripts/shoot.mjs tour-recrues`.
+
 ## Repaire agrandi, temple redécoré, tableau de bord (27 novembre 2026)
 
 Retours du même jour : « j'ai tout construit : agrandir le Repaire » ; « le décor du temple, pas

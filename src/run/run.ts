@@ -8,6 +8,7 @@ import { BIOMES } from '../world/biomes';
 import { OPPOSITE, type Side } from '../world/generate';
 import { VICTORY_ROAD, WORLD, WORLD_LINKS, type BiomeLink } from '../world/worldmap';
 import { escortPreviousOf } from '../data/evolutions';
+import { TEMPLE_FLOORS, type TempleFloor } from '../meta/temple';
 import { typeMates } from '../data/trainers';
 import { TYPE_CHART, typeMultiplier } from '../combat/damage';
 
@@ -194,9 +195,13 @@ export class Run {
   special: SpecialId | null = null;
   /** Tour du temple (main.ts, newRun(true)) : niveau de la première vague, celui de l'équipe. */
   templeLevel = 10;
-  /** Tour du temple : l'étage en cours (meta/temple.ts, TEMPLE_FLOORS), et son terrain. */
+  /** Tour du temple : l'étage en cours, et son terrain. */
   templeFloor = 0;
   templeBiome: BiomeId | null = null;
+  /** Tour du temple : l'ordre des étages de cet essai (meta/temple.ts, shuffleFloors). */
+  templeFloors: readonly TempleFloor[] = TEMPLE_FLOORS;
+  /** Tour du temple : l'équipe sur le terrain (on part seul, on recrute aux paliers) ; la taille des vagues la suit. */
+  templeTeam = 1;
   /** Salle de Horde : son espèce (ExitOffer.horde). */
   hordeSpecies: number | null = null;
   /** Salles spéciales prises à chaque acte, et la dernière (jamais deux pareilles de suite). */

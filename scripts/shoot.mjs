@@ -145,6 +145,9 @@ const SCENES = [
     { name: 'tour-escalier', floor: 2, biome: 'volcan', take: [0, 2, 5] },
     // Le même, l'escalier droit qui sort de la salle vers le nord (note « Un vrai escalier »).
     { name: 'tour-escalier-nord', floor: 2, biome: 'volcan', take: [0, 2, 5] },
+    // Seul au départ, une recrue par palier (note « La tour en solo, avec des recrues ») : trois objets
+    // pris, devant la recrue du milieu, sa fiche ouverte.
+    { name: 'tour-recrues', floor: 1, biome: 'automne', take: [0, 2, 5], recruit: 'look' },
   ].map((s) => ({
     name: s.name,
     path: '/?debug',
@@ -152,6 +155,13 @@ const SCENES = [
     css: '.run-title { display: none !important; }',
     run: `
       await until(() => window.pokhades);
+      // Une équipe du Repaire de quatre (la sauvegarde de test n'en a qu'un) : trois recrues au palier.
+      if (${JSON.stringify(s.recruit ?? '')}) {
+        const sv = pokhades.save;
+        const first = sv.mons[sv.team[0]];
+        [[901, 4], [902, 7], [903, 133]].forEach(([u, sp]) => (sv.mons[u] = { ...structuredClone(first), species: sp }));
+        sv.team = [sv.team[0], 901, 902, 903];
+      }
       pokhades.newRun(true);
       await until(() => pokhades.mode === 'run' && pokhades.world);
       pokhades.run.templeFloor = ${s.floor};
@@ -186,7 +196,17 @@ const SCENES = [
         await sleep(250);
         await press();
       }
-      if (${s.take.length > 0}) {
+      // Les recrues, derrière Roigada (run/landing.ts, RECRUIT_AT) : celle du milieu ; prise, sauf pour la regarder.
+      const recruits = pokhades.landing?.npcs.length > 1;
+      if (${s.take.length > 0} && recruits) {
+        put(h.x, h.y + 0.3 - 5 + 0.8);
+        p.dir = 4;
+        await sleep(500);
+        if (${JSON.stringify(s.recruit ?? '')} !== 'look') await press();
+      }
+      if (${JSON.stringify(s.recruit ?? '')} === 'look') {
+        await sleep(600);
+      } else if (${s.take.length > 0}) {
         await until(() => document.querySelector('.room-biome'), 15000);
         // À mi-hauteur des marches, de dos : il gravit l'escalier (le haut déclenche la montée).
         put(c.x - 0.3, c.y - 1.3);
