@@ -423,6 +423,12 @@ export class Camp {
   private board: Spot | null = null;
   /** On passe l'arche du départ (main.ts lance la run) ; `leaveT` évite de la relancer en boucle. */
   onLeave: (() => void) | null = null;
+  /**
+   * On passe la porte du temple, en haut de son escalier (main.ts lance la tour). Retour du 7
+   * décembre 2026 : « pour rentrer dans le temple, juste rentrer, sans parler à Roigada : ça
+   * simplifierait ». Lui parler ouvre toujours son écran (règles, ce qu'on y combat, l'entrée).
+   */
+  onTemple: (() => void) | null = null;
   private leaveT = 0;
   /** Le plan en petit, peint sur le panneau. */
   private boardArt: HTMLCanvasElement | null = null;
@@ -1384,6 +1390,14 @@ export class Camp {
     if (this.onLeave && this.leaveT <= 0 && input.my < -0.3 && Math.abs(player.x - this.gate.x) < 1.4 && player.y < this.gate.y + 1.8) {
       this.leaveT = 1.5;
       this.onLeave();
+      return;
+    }
+    // En haut des marches du temple, en poussant vers le nord : la porte (le palier du haut est bloqué,
+    // on bute contre lui une demi-case sous la porte).
+    const t = this.temple;
+    if (this.onTemple && t.top > 0 && this.leaveT <= 0 && input.my < -0.3 && Math.abs(player.x - t.x) < 1.1 && player.y < t.top + 0.9) {
+      this.leaveT = 1.5;
+      this.onTemple();
       return;
     }
     // Le poste le plus proche (l'arche compte pour le départ), sinon un Pokémon à qui parler.
