@@ -137,8 +137,8 @@ const SCENES = [
   // Le palier de la tour (retour du 7 décembre 2026 : « que Roigada apparaisse avec un pouf, des
   // objets en flottant, plutôt qu'un menu », « l'escalier bloqué pendant les vagues ») : la fin
   // d'étage est forcée (dernière vague, sauvages ôtés). tour-palier : Roigada, sa bulle, les six
-  // objets et la fiche de l'un d'eux ; tour-escalier : trois objets pris, l'éboulis levé, l'escalier
-  // ouvert. On attend d'abord que la salle tourne vraiment : à froid (première scène, Chrome neuf),
+  // objets et la fiche de l'un d'eux, au centre de l'étage ; tour-escalier : trois objets pris,
+  // l'éboulis levé, l'escalier ouvert, qu'on gravit. On attend d'abord que la salle tourne vraiment : à froid (première scène, Chrome neuf),
   // la page chargeait encore ses planches et la boucle restait figée plusieurs secondes sur l'intro.
   ...[
     { name: 'tour-palier', floor: 1, biome: 'prairie', take: [] },
@@ -164,10 +164,14 @@ const SCENES = [
       await until(() => d.phase === 'open', 60000);
       const p = pokhades.player;
       const c = pokhades.world.climb;
+      const h = pokhades.world.hub;
       const put = (x, y) => { p.x = p.prevX = x; p.y = p.prevY = y; };
-      // Les objets en arc devant l'escalier (run/landing.ts, arrive) : le i-ème, de gauche à droite.
-      const item = (i) => put(c.x + (i - 2.5) * 1.35, c.y + 3.9 - Math.abs(i - 2.5) * 0.35);
-      put(c.x + 2.4, c.y + 3.9);
+      // Les objets en éventail devant Roigada, au centre (run/landing.ts, arrive) : le i-ème, de gauche à droite.
+      const item = (i) => {
+        const a = Math.PI * (0.06 + (0.88 * i) / 5);
+        put(h.x - Math.cos(a) * 2.7, h.y + 0.6 + Math.sin(a) * 1.9);
+      };
+      put(h.x + 1.5, h.y + 3.2);
       await sleep(2600);
       const press = async () => {
         dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }));
@@ -181,9 +185,11 @@ const SCENES = [
         await press();
       }
       if (${s.take.length > 0}) {
-        put(c.x - 1, c.y + 5);
         await until(() => document.querySelector('.room-biome'), 15000);
-        await sleep(2200);
+        // À mi-hauteur des marches, de dos : il gravit l'escalier (le haut déclenche la montée).
+        put(c.x - 0.3, c.y - 1.3);
+        p.dir = 4;
+        await sleep(1500);
       } else {
         item(3);
         await sleep(600);

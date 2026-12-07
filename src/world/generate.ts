@@ -79,6 +79,11 @@ export interface WorldObject {
   y: number;
   /** Les arbres deviennent translucides quand un Pokémon passe derrière. */
   fades: boolean;
+  /**
+   * Ligne de tri (px), si ce n'est pas `y` : l'escalier de la tour se trie par son haut, comme un
+   * sol, pour qu'un Pokémon qui le gravit soit dessiné dessus et non derrière (run/room.ts, openStairs).
+   */
+  sortY?: number;
 }
 
 export interface FlatDecor {

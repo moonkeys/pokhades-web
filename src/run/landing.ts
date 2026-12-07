@@ -18,13 +18,14 @@ import { promptHtml } from '../net/prompthtml';
 // la fin : l'escalier détruit, ou bloqué ».
 //
 // Donc, comme Miaouss le marchand ambulant (run/merchant.ts) : pendant les vagues, un éboulis
-// bouche le pied de l'escalier. L'étage vaincu, Roigada surgit dans un nuage devant l'escalier,
-// six objets flottent en arc devant lui ; on s'approche d'un objet, sa fiche s'affiche, [E] le
-// prend (pour toute l'équipe). Le troisième pris, les autres s'évanouissent, Roigada soulève
-// l'éboulis par la pensée, et l'escalier s'ouvre (RoomDirector.openStairs) : on y monte à pied.
+// bouche le pied de l'escalier. L'étage vaincu, Roigada surgit dans un nuage au centre de l'étage
+// (sur l'emblème Poké Ball), six objets flottent en éventail devant lui ; on s'approche d'un
+// objet, sa fiche s'affiche, [E] le prend (pour toute l'équipe). Le troisième pris, les autres
+// s'évanouissent, Roigada soulève l'éboulis par la pensée, et l'escalier s'ouvre
+// (RoomDirector.openStairs) : on le gravit à pied.
 // En ligne : l'hôte tient le palier, les invités prennent aussi (main.ts, asGuest).
 
-/** Portée d'un objet flottant (ils sont espacés d'une case un tiers : le plus proche l'emporte). */
+/** Portée d'un objet flottant (ils sont espacés d'environ une case et demie : le plus proche l'emporte). */
 const REACH = 0.95;
 /** Distance à laquelle Roigada interpelle l'équipe. */
 const TALK = 4.2;
@@ -82,6 +83,8 @@ export class TowerLanding {
   private opened = false;
   private bubbleT = 0;
   private at = { x: 0, y: 0 };
+  /** Le centre de l'étage, sur l'emblème Poké Ball (world/arena.ts) : là où Roigada apparaît. */
+  private hub = { x: 0, y: 0 };
   private readonly icons = new Map<string, HTMLImageElement>();
   private readonly prompt: HTMLElement;
   private readonly bubble: HTMLElement;
@@ -143,6 +146,7 @@ export class TowerLanding {
     if (!c) return;
     this.active = true;
     this.at = { x: c.x, y: c.y };
+    this.hub = { ...world.hub };
     // Des rochers bruns (pas les moussus, CAVE.rocks[2] et PROPS.boulder[1]) et des cailloux de terre.
     const [big, mid] = CAVE.rocks;
     const wide = PROPS.boulder[0];
@@ -166,10 +170,10 @@ export class TowerLanding {
   /** L'étage vaincu : Roigada surgit devant l'escalier dans un nuage, les objets apparaissent en arc devant lui. */
   arrive(offer: readonly TowerItem[]): void {
     if (!this.active || this.roigada) return;
-    // À droite du pied de l'escalier, pas devant : il ne barre pas le chemin, et sa bulle ne
-    // couvre pas l'étiquette de l'escalier quand il s'ouvre.
-    const x = this.at.x + 3.9;
-    const y = this.at.y + 1.6;
+    // Au centre de l'étage, debout sur l'emblème Poké Ball (retour du 7 décembre 2026 : « Roigada et
+    // ses objets, il faudrait que ce soit au centre de la tour »).
+    const x = this.hub.x;
+    const y = this.hub.y + 0.3;
     const actor = new Actor(ISLAND_NPCS.hermits[0], x, y);
     actor.dir = 0;
     void loadInfo(actor.speciesId).then((i) => (actor.info = i));
@@ -183,13 +187,13 @@ export class TowerLanding {
     this.fx.poof(x - 0.5, y + 0.2);
     this.fx.poof(x + 0.5, y + 0.1);
     sfx('flee');
-    // En arc devant l'escalier, ouvert vers le bas : on passe de l'un à l'autre en remontant vers les marches.
+    // En éventail devant lui (le bas d'un cercle) : ses bulles au-dessus ne couvrent aucun objet.
     const n = offer.length;
     this.offers = offer.map((item, i) => {
-      const u = i - (n - 1) / 2;
-      return { item, x: this.at.x + u * 1.35, y: this.at.y + 3.6 - Math.abs(u) * 0.35, born: -0.5 - i * 0.12, used: 0, gone: false, phase: i * 1.1 };
+      const a = Math.PI * (0.06 + (0.88 * i) / Math.max(1, n - 1));
+      return { item, x: x - Math.cos(a) * 2.7, y: y + 0.1 + Math.sin(a) * 1.9, born: -0.5 - i * 0.12, used: 0, gone: false, phase: i * 1.1 };
     });
-    this.host.message('Roigada t’attend au pied de l’escalier');
+    this.host.message('Roigada t’attend au centre de l’étage');
   }
 
   update(dt: number, input: InputSample, player: Actor): void {

@@ -920,6 +920,11 @@ export class RoomDirector {
     name.style.setProperty('--b', color);
     label.prepend(name);
     this.stairs = { ...c, color, label };
+    // La rampe se débloque (les trois cases du milieu, entre les rambardes) : on la gravit à pied
+    // (retour du 7 décembre 2026 : « qu'on puisse monter normal »). Les invités en ligne bâtissent
+    // leur salle chez eux : ils la gardent bloquée (l'hôte, lui, fait monter toute l'équipe).
+    const cx = Math.floor(c.x);
+    for (let y = Math.floor(c.y) - 4; y < Math.floor(c.y); y++) for (let x = cx - 1; x <= cx + 1; x++) world.blocked[y * world.w + x] = 0;
     sfx('doorOpen');
     this.host.message('L’escalier est ouvert : monte à l’étage suivant');
   }
@@ -988,9 +993,9 @@ export class RoomDirector {
       sfx('doorEnter');
       return;
     }
-    // L'escalier de la tour : on bute contre sa dernière marche (elle bloque), face à lui.
+    // L'escalier de la tour : on le gravit, et l'écran passe au noir vers le haut des marches.
     const st = this.stairs;
-    if (st && everyone.some((a) => Math.abs(a.x - st.x) < st.half && a.y < st.y + 0.75)) {
+    if (st && everyone.some((a) => Math.abs(a.x - st.x) < st.half && a.y < st.y - 2.4)) {
       this.toStairs = true;
       this.phase = 'fadeOut';
       sfx('doorEnter');
@@ -1414,9 +1419,9 @@ export class RoomDirector {
       this.caveLabel.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     }
     if (this.stairs) {
-      // Sur les marches (quatre rangées au-dessus du pied) : sous le bord haut de l'écran, et pas
-      // sur le chemin de qui s'en approche.
-      const p = proj.toCss(this.stairs.x, this.stairs.y - 2.2);
+      // En haut des marches (quatre rangées au-dessus du pied) : sous le bord haut de l'écran, au-dessus
+      // de qui les gravit.
+      const p = proj.toCss(this.stairs.x, this.stairs.y - 3.6);
       this.stairs.label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     }
     if (this.pedestal) {
