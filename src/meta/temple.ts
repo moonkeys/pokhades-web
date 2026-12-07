@@ -22,6 +22,8 @@ import type { Save } from './save';
 // puis l'escalier du fond s'ouvre et l'on y monte à pied (run/room.ts, openStairs). Le même jour,
 // « plutôt qu'un menu, Roigada qui apparaît avec un pouf et des objets en flottant » : le palier
 // se joue dans la salle (run/landing.ts), l'escalier bouché d'un éboulis pendant les vagues.
+// Puis : « on commence solo et on recrute au fur et à mesure ; tous les étages sont aléatoires »
+// (shuffleFloors, TOWER_RECRUIT_OFFER).
 
 /** Un étage de la tour : son terrain, et le légendaire qui l'attend au sommet. */
 export interface TempleFloor {
@@ -149,10 +151,37 @@ export function noteTemple(save: Save, cleared: number): void {
   save.temple.best = Math.max(save.temple.best, cleared);
 }
 
-/** Le boss d'un étage vient d'être battu : rend vrai s'il rejoint la rébellion (la première fois). */
-export function claimFloorBoss(save: Save, floor: number): boolean {
-  const boss = TEMPLE_FLOORS[floor]?.boss;
-  if (boss === undefined || save.temple.beaten.includes(boss)) return false;
+/** Le gardien d'un étage (son espèce) vient d'être battu : rend vrai s'il rejoint la rébellion (la première fois). */
+export function claimFloorBoss(save: Save, boss: number): boolean {
+  if (save.temple.beaten.includes(boss)) return false;
   save.temple.beaten.push(boss);
   return true;
 }
+
+/**
+ * L'ordre des étages d'un essai (retour du 7 décembre 2026 : « tous les étages sont aléatoires,
+ * comme ça tu sais vraiment pas à l'avance ce qui va se passer ») : les quatre terrains tirés au
+ * sort, chacun avec son gardien ; le hall de Lugia reste le sommet, le maître des lieux en dernier.
+ * Leur force tient à la hauteur (run/room.ts), pas au terrain : Artikodin peut garder le quatrième.
+ */
+export function shuffleFloors(int: (n: number) => number): TempleFloor[] {
+  const pool = TEMPLE_FLOORS.filter((f) => !f.hall);
+  const out: TempleFloor[] = [];
+  while (pool.length) out.push(pool.splice(int(pool.length), 1)[0]);
+  return [...out, ...TEMPLE_FLOORS.filter((f) => f.hall)];
+}
+
+/** Un étage atteint (`seen`) ou son gardien affronté (`met`) : l'écran de Roigada le dévoile. Rend vrai si c'est nouveau. */
+export function noteTempleFloor(save: Save, boss: number, what: 'seen' | 'met'): boolean {
+  if (save.temple[what].includes(boss)) return false;
+  save.temple[what].push(boss);
+  return true;
+}
+
+/**
+ * Partir seul, recruter en montant (même retour : « on commence solo, et après on recrute au fur
+ * et à mesure parmi les gens de notre équipe ; on choisit qui nous rejoint ») : on entre avec son
+ * meneur ; à chaque palier, Roigada fait sortir de leur Poké Ball jusqu'à trois autres membres de
+ * l'équipe du Repaire, un seul rejoint (run/landing.ts).
+ */
+export const TOWER_RECRUIT_OFFER = 3;

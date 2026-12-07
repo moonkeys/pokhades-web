@@ -2147,10 +2147,12 @@ export class CampScreen {
    * c'est quand on atteint un étage qu'on sait ; après on sait juste ce qu'on a eu. Comme ça il y a
    * la surprise. » Deux onglets : la tour (trois lignes et l'entrée), et ce qu'on y combat — les
    * étages déjà atteints seulement, leur gardien une fois vu ; les autres restent des « ? ».
+   * Puis (même jour) : « on commence solo, et après on recrute au fur et à mesure ; tous les étages
+   * sont aléatoires » — la carte le dit en deux lignes, sans rien dévoiler de l'ordre.
    */
   private renderTemple(main: HTMLElement, ctx: CampCtx): void {
     const t = ctx.save.temple;
-    el('p', 'cs-quote', main, t.tries ? '« Tu reviens. Les pierres se souviennent de ta dernière chute. »' : '« Cinq étages. Ce qui t’attend en haut de chacun, tu le verras en y montant. »');
+    el('p', 'cs-quote', main, t.tries ? '« Tu reviens. Les pierres se souviennent de ta dernière chute. »' : '« Cinq étages, jamais dans le même ordre. Ce qui t’attend en haut de chacun, tu le verras en y montant. »');
     const tabs = el('div', 'cs-tabs', main);
     for (const [id, label] of [
       ['tower', 'La tour'],
@@ -2165,9 +2167,9 @@ export class CampScreen {
     if (this.templeTab === 'foes') return this.renderTempleFoes(main, ctx);
     const card = el('div', 'cs-card da-paper cs-temple', main);
     el('div', 'cs-head', card).append(el('b', '', undefined, 'La tour'));
-    el('small', 'cs-info', card, `${TEMPLE_FLOORS.length} étages de ${TEMPLE_FLOOR_WAVES} vagues, avec ton équipe du Repaire. Pas de porte : on en sort en tombant.`);
+    el('small', 'cs-info', card, `${TEMPLE_FLOORS.length} étages de ${TEMPLE_FLOOR_WAVES} vagues, tirés au sort à chaque essai : seul le hall de Lugia reste au sommet. Pas de porte : on en sort en tombant.`);
+    el('small', 'cs-info', card, 'Tu entres seul, avec ton meneur. Entre deux étages, Roigada te soigne, t’offre trois objets, et un des tiens te rejoint : à toi de choisir lequel.');
     el('small', 'cs-info', card, 'Au sommet de chaque étage, un gardien : bats-le, il rejoint la rébellion.');
-    el('small', 'cs-info', card, 'Entre deux étages, Roigada te soigne et t’offre trois objets ; puis tu montes l’escalier.');
     el('small', 'cs-info', card, `Record : ${t.best ? `${t.best} vague${t.best > 1 ? 's' : ''}` : 'aucun'} · ${TEMPLE_BAIES_PER_WAVE} Baies par vague, un Éclat tous les ${TEMPLE_SHARD_STEP} vagues de record.`);
     const why = ctx.temple.blocked();
     const go = el('button', 'cs-net-btn', card, why ?? 'Entrer dans la tour') as HTMLButtonElement;
@@ -2181,29 +2183,36 @@ export class CampScreen {
   }
 
   /**
-   * Ce qu'on combat dans la tour : un étage par ligne. Un étage n'est dévoilé (son terrain, ses
-   * vagues) qu'une fois atteint ; son gardien, qu'une fois sa dixième vague atteinte — en couleur
-   * une fois battu. Le reste : un point d'interrogation.
+   * Ce qu'on combat dans la tour : un terrain par ligne. Les étages étant tirés au sort à chaque
+   * essai (meta/temple.ts, shuffleFloors), une ligne ne dit plus « étage 2 » : un terrain n'est
+   * dévoilé qu'une fois atteint (save.temple.seen), son gardien qu'une fois affronté (`met`) — en
+   * couleur une fois battu. Le hall de Lugia, toujours au sommet, ferme la liste. Le reste : des « ? ».
    */
   private renderTempleFoes(main: HTMLElement, ctx: CampCtx): void {
     const t = ctx.save.temple;
     const floors = el('div', 'cs-temple-floors', main);
-    TEMPLE_FLOORS.forEach((f, i) => {
-      const reached = t.tries > 0 && t.best >= i * TEMPLE_FLOOR_WAVES;
+    // Les terrains déjà vus d'abord (dans l'ordre où on les a découverts), les inconnus ensuite.
+    const order = [...TEMPLE_FLOORS].sort((a, b) => Number(!!a.hall) - Number(!!b.hall) || rank(a) - rank(b));
+    function rank(f: (typeof TEMPLE_FLOORS)[number]): number {
+      const i = t.seen.indexOf(f.boss);
+      return i < 0 ? 99 : i;
+    }
+    for (const f of order) {
+      const reached = t.seen.includes(f.boss);
       const beaten = t.beaten.includes(f.boss);
-      const seen = beaten || t.best >= (i + 1) * TEMPLE_FLOOR_WAVES - 1;
+      const met = beaten || t.met.includes(f.boss);
       const row = el('div', `cs-temple-floor da-paper${beaten ? ' done' : ''}${reached ? '' : ' unknown'}`, floors);
-      if (seen) art(f.boss, row, beaten ? '' : 'shadow');
+      if (met) art(f.boss, row, beaten ? '' : 'shadow');
       else el('div', 'cs-temple-q', row, '?');
       const txt = el('div', '', row);
       if (!reached) {
-        el('b', '', txt, `Étage ${i + 1} · ???`);
-        el('small', 'cs-info', txt, 'Pas encore atteint : monte pour le découvrir.');
-        return;
+        el('b', '', txt, f.hall ? 'Le sommet · ???' : 'Un étage · ???');
+        el('small', 'cs-info', txt, f.hall ? 'Le dernier étage, toujours le même. Monte pour le découvrir.' : 'Pas encore atteint : il tombera peut-être au prochain essai.');
+        continue;
       }
-      el('b', '', txt, `Étage ${i + 1} · ${f.hall ? 'le hall du temple' : BIOMES[f.biome].name}`);
-      el('small', 'cs-info', txt, `Vagues ${i * TEMPLE_FLOOR_WAVES + 1} à ${(i + 1) * TEMPLE_FLOOR_WAVES} · ${beaten ? `${f.name} a rejoint la rébellion` : seen ? `au sommet, ${f.name} à battre` : 'au sommet, un gardien encore inconnu'}`);
-    });
+      el('b', '', txt, f.hall ? 'Le sommet · le hall du temple' : BIOMES[f.biome].name);
+      el('small', 'cs-info', txt, beaten ? `${f.name} a rejoint la rébellion` : met ? `Au sommet, ${f.name} à battre` : 'Au sommet, un gardien encore inconnu');
+    }
   }
 
   private renderFeats(main: HTMLElement, ctx: CampCtx): void {

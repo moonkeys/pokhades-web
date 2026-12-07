@@ -1036,6 +1036,15 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   qui prend un objet, qui monte l'escalier. À voir : des objets plus rares
   plus haut (Restes, Grelot Coque, Baie Sitrus, qui demandent un crochet en
   combat), une Corde Sortie pour quitter la tour avec ses gains.
+- La tour en solo, avec recrues (7 décembre 2026, README, « Seul au départ,
+  des recrues en montant, des étages tirés au sort ») : on entre avec son
+  meneur, un membre de l'équipe du Repaire rejoint à chaque palier (au choix
+  parmi trois), et les quatre terrains sont tirés au sort à chaque essai.
+  À juger en jeu : le premier étage seul est-il trop dur (ou trop facile,
+  les vagues étant réduites) ; un Pokémon recruté au niveau de départ
+  alors que le meneur a pris des niveaux ; le gardien d'un terrain qui
+  tombe au quatrième étage (même force qu'un autre). À voir : avec une
+  équipe du Repaire de deux, on n'a plus personne dès le deuxième palier.
 
 ## 3. Déjà notés, toujours en attente
 

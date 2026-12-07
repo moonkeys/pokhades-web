@@ -70,7 +70,7 @@ import { Residents } from './run/residents';
 import { MAX_ERRANDS, ROOM_AT, claimErrand, errandDone, errandEvent, errandOf, rewardLines, rewardOf, rollErrand } from './meta/errands';
 import { INTIMIDATE, INTIMIDATE_MULT, INTIMIDATE_RANGE, INTIMIDATE_TIME, WEATHER_ABILITIES } from './data/abilities';
 import { evolveMove, rollSkillOffer, upgradeMove, type SkillOffer } from './run/rewards';
-import { TEMPLE_FLOORS, TEMPLE_REST_HEAL, applyTowerItem, claimFloorBoss, drawTowerItems, noteTemple, templeReward, type TowerItem, type TowerItemId } from './meta/temple';
+import { TEMPLE_REST_HEAL, TOWER_RECRUIT_OFFER, applyTowerItem, claimFloorBoss, drawTowerItems, noteTemple, noteTempleFloor, shuffleFloors, templeReward, towerItem, type TowerItem, type TowerItemId } from './meta/temple';
 import { COMBATS_PER_ACT, CURSES, LEAGUE_MASTER, ROOMS_PER_ACT, Run } from './run/run';
 import { Hud } from './ui/hud';
 import { loadOptions, saveOptions, type Options } from './ui/options';
@@ -483,6 +483,10 @@ async function boot(): Promise<void> {
       director.grant('boon');
     },
   });
+  /** Le hasard de la tour (étages, objets, recrues) : neuf à chaque essai, quelle que soit la graine. */
+  const towerRoll = (n: number) => Math.floor(Math.random() * n);
+  /** La tour : au plus six sur le terrain, comme une équipe du Repaire. */
+  const MAX_TOWER_TEAM = 6;
   /** La lumière de l'escalier ouvert de la tour, la même à tous les étages. */
   const TOWER_LIGHT = '#ffd98a';
   // Le palier de la tour (run/landing.ts) : Roigada et ses objets flottants, l'éboulis de l'escalier.
@@ -490,9 +494,31 @@ async function boot(): Promise<void> {
     message: (text) => runHud.message(text),
     had: () => towerItems,
     take: (it) => takeTowerItem(it),
+    // Ceux de l'équipe du Repaire qui ne sont pas encore montés : jusqu'à trois, tirés au sort.
+    recruitOffer: () => {
+      // En ligne (Roucarnage), un Pokémon par joueur : personne à recruter.
+      if (team.length >= MAX_TOWER_TEAM || (net.role === 'host' && net.inRun) || net.role === 'client') return [];
+      const here = new Set(team.filter((a) => !a.remote).map((a) => a.baseId));
+      const left = save.team.filter((id) => !here.has(id));
+      const out: Actor[] = [];
+      while (out.length < TOWER_RECRUIT_OFFER && left.length) out.push(teamMember(left.splice(towerRoll(left.length), 1)[0], world.hub.x, world.hub.y));
+      return out;
+    },
+    // Il rejoint, avec les objets déjà pris (ils valent pour toute l'équipe) ; les vagues de l'étage
+    // suivant comptent avec lui (Run.templeTeam).
+    recruit: (m) => {
+      for (const id of towerItems) {
+        const it = towerItem(id);
+        if (it.stat && m.pokemon) applyTowerItem(m.pokemon, it);
+      }
+      m.ally?.reset();
+      team.push(m);
+      run.templeTeam = team.length;
+      runHud.notify({ title: `${m.pokemon?.name ?? 'Un allié'} te rejoint`, text: 'Jusqu’à la sortie de la tour.', art: m.speciesId, color: '#9fc4e8' });
+    },
     done: () => {
       const f = run.templeFloor;
-      if (!TEMPLE_FLOORS[f + 1]) return;
+      if (!run.templeFloors[f + 1]) return;
       // Le terrain d'au-dessus reste une surprise (retour du 7 décembre 2026 : « il faut pas savoir
       // le nom d'étage à l'avance ») : l'escalier luit d'une lumière chaude, pas de la couleur du
       // biome, et son étiquette ne dit que le numéro. On le découvre en haut (climb, announce).
@@ -1070,22 +1096,28 @@ async function boot(): Promise<void> {
       m.ally?.reset();
     });
   };
+  /** Un membre de l'équipe du Repaire, PV pleins, tel qu'il part en run (ou rejoint la tour à un palier). */
+  const teamMember = (id: number, x: number, y: number) => {
+    const m = newMember(id, x, y, startLevel(save, id, BASE_TEAM_LEVEL), true);
+    // Charges de dash achetées au Repaire ; au camp, on ne nage qu'avec la CS Surf (en run, toujours).
+    m.dashMax = m.dashCharges = 1 + level(save, 'dash');
+    m.canSwim = mode === 'run' ? director.swim : save.cs.includes('surf');
+    return m;
+  };
   /** L'équipe composée au Repaire, PV pleins ; le premier membre part devant. */
   const buildTeam = (x: number, y: number) => {
     // Au Repaire, seul celui qui mène se promène : l'équipe ne le suit pas (un camp, pas une bataille).
-    team = (mode === 'camp' ? save.team.slice(0, 1) : save.team).map((id) => {
-      const m = newMember(id, x, y, startLevel(save, id, BASE_TEAM_LEVEL), true);
-      // Charges de dash achetées au Repaire ; au camp, on ne nage qu'avec la CS Surf (en run, toujours).
-      m.dashMax = m.dashCharges = 1 + level(save, 'dash');
-      m.canSwim = mode === 'run' ? director.swim : save.cs.includes('surf');
-      return m;
-    });
+    // La tour du temple aussi : on y entre seul, avec son meneur ; les autres se recrutent aux
+    // paliers (run/landing.ts ; retour du 7 décembre 2026 : « on commence solo, et après on recrute »).
+    team = (mode === 'camp' || templeRun ? save.team.slice(0, 1) : save.team).map((id) => teamMember(id, x, y));
     revives = mode === 'run' ? level(save, 'revives') : 0;
     // En ligne (Roucarnage) : un Pokémon par joueur, l'hôte ne garde que son meneur ; les invités le rejoignent.
     if (mode === 'run' && net.role === 'host' && net.inRun) {
       team = team.slice(0, 1);
       for (const p of net.guests) if (p.loadout) team.push(remoteMember(p.id, p.loadout, x, y));
     }
+    // Les vagues de la tour se règlent sur la taille de l'équipe (run/room.ts) : seul au départ.
+    if (templeRun) run.templeTeam = team.length;
     active = 0;
     player = team[0];
     gatherTeam();
@@ -1225,7 +1257,9 @@ async function boot(): Promise<void> {
     a.role = role;
     // Chromatique (meta/shiny.ts) : un sauvage dont la lignée se recrute, 1 sur 1024 (1 sur 128 en
     // Horde) ; au temple, le légendaire d'un étage déjà vaincu, 1 sur 16. Charme Chroma compris.
-    const floorBoss = templeRun && role === 'boss' && TEMPLE_FLOORS[run.templeFloor]?.boss === id;
+    const floorBoss = templeRun && role === 'boss' && run.templeFloors[run.templeFloor]?.boss === id;
+    // Le gardien affronté : l'écran de Roigada le dévoile désormais (les étages sont tirés au sort).
+    if (floorBoss && mode === 'run' && net.role !== 'client' && noteTempleFloor(save, id, 'met')) writeSave(save);
     a.shiny =
       shiny ??
       (mode === 'run' &&
@@ -1743,7 +1777,13 @@ async function boot(): Promise<void> {
     if (temple) {
       run.special = 'temple';
       run.templeFloor = 0;
-      run.templeBiome = TEMPLE_FLOORS[0].biome;
+      // Les étages dans un ordre neuf à chaque essai : on ne sait pas ce qui attend en haut. Un tirage
+      // frais, pas la graine de la run (opts.seed n'avance qu'à la fin d'une run ordinaire : deux
+      // essais de suite auraient eu le même ordre, les mêmes objets, les mêmes recrues).
+      run.templeFloors = shuffleFloors(towerRoll);
+      run.templeBiome = run.templeFloors[0].biome;
+      run.templeTeam = 1;
+      noteTempleFloor(save, run.templeFloors[0].boss, 'seen');
       // La première vague au niveau moyen de l'équipe du Repaire, deux crans en dessous.
       const lv = save.team.map((id) => startLevel(save, id, BASE_TEAM_LEVEL));
       run.templeLevel = Math.max(5, Math.round(lv.reduce((a, b) => a + b, 0) / (lv.length || 1)) - 2);
@@ -2450,7 +2490,8 @@ async function boot(): Promise<void> {
     climb: () => {
       const f = run.templeFloor + 1;
       run.templeFloor = f;
-      run.templeBiome = TEMPLE_FLOORS[f].biome;
+      run.templeBiome = run.templeFloors[f].biome;
+      if (noteTempleFloor(save, run.templeFloors[f].boss, 'seen')) writeSave(save);
       input.flush();
       loadRoom(false);
       runHud.announce(`Étage ${f + 1}`, '#9fc4e8', floorPlace(f));
@@ -2568,7 +2609,7 @@ async function boot(): Promise<void> {
     earn(BAIES.defeat(run.room));
   };
   /** Le lieu d'un étage de la tour : son terrain, ou le hall de Lugia au dernier (plutôt que « Village »). */
-  const floorPlace = (f: number) => (TEMPLE_FLOORS[f].hall ? 'Hall de Lugia' : BIOMES[TEMPLE_FLOORS[f].biome].name);
+  const floorPlace = (f: number) => (run.templeFloors[f].hall ? 'Hall de Lugia' : BIOMES[run.templeFloors[f].biome].name);
   /**
    * Un étage de la tour vaincu. Son boss, battu pour la première fois, rejoint la rébellion (recrue
    * chez Dracolosse). Puis le palier : chacun reprend la moitié de ses PV (les K.O. se relèvent
@@ -2580,8 +2621,8 @@ async function boot(): Promise<void> {
    */
   const templeFloorDone = () => {
     const f = run.templeFloor;
-    const floor = TEMPLE_FLOORS[f];
-    if (claimFloorBoss(save, f)) {
+    const floor = run.templeFloors[f];
+    if (claimFloorBoss(save, floor.boss)) {
       if (!ownsSpecies(save, floor.boss) && !save.candidates.some((c) => c.species === floor.boss)) save.candidates.push({ species: floor.boss, origin: 'temple' });
       writeSave(save);
       runHud.notify({ title: floor.name, text: `${floor.name} veut rejoindre la rébellion : Dracolosse te le présentera.`, art: floor.boss, color: 'var(--yel)' });
@@ -2591,7 +2632,7 @@ async function boot(): Promise<void> {
       grantShiny(floor.boss, 'temple');
     }
     templeShiny = false;
-    if (f >= TEMPLE_FLOORS.length - 1) {
+    if (f >= run.templeFloors.length - 1) {
       runHud.toast('La tour est vaincue !', `${director.templeCleared} vagues`);
       endT = 0;
       endDelay = DEFEAT_TIME;
@@ -2613,7 +2654,7 @@ async function boot(): Promise<void> {
     // Le palier (run/landing.ts) : Roigada surgit devant l'escalier avec six objets qui flottent ;
     // les trois pris, il lève l'éboulis et l'escalier s'ouvre (landing → done). Tirés chez l'hôte ;
     // en ligne, chacun peut prendre, et ce qui est pris vaut pour toute l'équipe.
-    const offer = drawTowerItems((n) => run.rng.int(n));
+    const offer = drawTowerItems(towerRoll);
     window.setTimeout(() => landing.arrive(offer), 900);
   };
   /**
@@ -4425,6 +4466,7 @@ async function boot(): Promise<void> {
         },
         director,
         shop,
+        landing,
         altar,
         cave,
         pension,

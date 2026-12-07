@@ -188,9 +188,11 @@ export interface Save {
   /**
    * L'épreuve du temple de Lugia (run/room.ts, special `temple`) : la meilleure vague atteinte
    * (vagues vaincues), le nombre d'essais, et les boss d'étage déjà battus (meta/temple.ts) : chacun
-   * ne rejoint la rébellion qu'une fois.
+   * ne rejoint la rébellion qu'une fois. `seen` : les étages déjà atteints, `met` : les gardiens
+   * déjà affrontés (par l'espèce de leur gardien) — depuis que les étages sont tirés au sort à chaque
+   * essai (7 décembre 2026), l'écran de Roigada ne dévoile que ceux-là.
    */
-  temple: { best: number; tries: number; beaten: number[] };
+  temple: { best: number; tries: number; beaten: number[]; seen: number[]; met: number[] };
 }
 
 /** Longueur d'un surnom dans les jeux principaux (12 depuis la 6ᵉ génération). */
@@ -249,7 +251,7 @@ const DEFAULTS: Save = {
   bestRoom: 0,
   evolved: [],
   boonsGot: [],
-  temple: { best: 0, tries: 0, beaten: [] },
+  temple: { best: 0, tries: 0, beaten: [], seen: [], met: [] },
 };
 
 /** La clé du localStorage : net/cloud.ts lit et réécrit la même, pour la sauvegarde en ligne. */
@@ -358,8 +360,16 @@ export function migrate(save: Save): Save {
   {
     const t = (save.temple ?? {}) as Partial<Save['temple']>;
     const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
-    const beaten = Array.isArray(t.beaten) ? [...new Set(t.beaten.filter((x): x is number => Number.isInteger(x)))] : [];
-    save.temple = { best: n(t.best), tries: n(t.tries), beaten };
+    const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is number => Number.isInteger(x)))] : null);
+    const beaten = ids(t.beaten) ?? [];
+    const best = n(t.best);
+    const tries = n(t.tries);
+    // Avant le tirage des étages, leur ordre était fixe (TEMPLE_FLOORS) : le record dit lesquels on a
+    // atteints, et quels gardiens on a affrontés (leur vague, la dixième de l'étage).
+    const order = [144, 145, 146, 250, 249];
+    const seen = ids(t.seen) ?? (tries ? order.filter((_, i) => best >= i * 10) : []);
+    const met = ids(t.met) ?? [...new Set([...beaten, ...order.filter((_, i) => best >= i * 10 + 9)])];
+    save.temple = { best, tries, beaten, seen, met };
   }
   save.evolved = Array.isArray(save.evolved) ? [...new Set(save.evolved.filter((n) => Number.isInteger(n)))] : [];
   return save;

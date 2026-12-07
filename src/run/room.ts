@@ -10,7 +10,7 @@ import { TILE } from '../world/tiles';
 import { REWARD_COLOR, SHOP_COLOR, SPECIALS, type ExitOffer, type Reward, type Run, type SpecialId } from './run';
 import { FAUNA, SWIMMERS, type BiomeId } from '../data/species';
 import { evolutionsOf } from '../data/evolutions';
-import { TEMPLE_FLOORS, TEMPLE_FLOOR_WAVES, TEMPLE_MINIBOSS_WAVE } from '../meta/temple';
+import { TEMPLE_FLOOR_WAVES, TEMPLE_MINIBOSS_WAVE } from '../meta/temple';
 import type { DonorId } from '../combat/boons';
 import { donorBadge, drawRewardIcon, rewardIcon, shopIcon, type Prize } from '../ui/rewardicons';
 import { BIOMES, BIOME_COLOR } from '../world/biomes';
@@ -421,7 +421,8 @@ export class RoomDirector {
     const crowd = crowdOf(this.open);
     if (this.special === 'temple' && enemiesOn) {
       const f = run.templeFloor;
-      const floor = TEMPLE_FLOORS[f];
+      const floor = run.templeFloors[f];
+      this.templeBoss = floor.name;
       // La faune du terrain de l'étage ; le hall du dernier, celle de toute la Ligue.
       const pool = [...new Set(floor.hall ? Object.values(FAUNA).flat() : FAUNA[floor.biome])].filter((id) => !SWIMMERS.has(id));
       const finalOf = (id: number) => {
@@ -440,7 +441,7 @@ export class RoomDirector {
           this.waves.push(wave);
           continue;
         }
-        const n = Math.min(TEMPLE_MAX, 3 + f + Math.floor(w / 2) + Math.floor((run.teamSize - 1) / 2));
+        const n = Math.min(TEMPLE_MAX, 3 + f + Math.floor(w / 2) + Math.floor((run.templeTeam - 1) / 2));
         // Passé le mini-boss, la faune se mêle de formes évoluées.
         const pick = () => (w >= TEMPLE_MINIBOSS_WAVE && this.rng.chance(0.35) ? finalOf(this.rng.pick(pool)) : this.rng.pick(pool));
         const wave: WaveMon[] = Array.from({ length: n }, () => ({ id: pick(), level, role: 'wild' as const }));
@@ -700,8 +701,7 @@ export class RoomDirector {
     // Au temple, chaque vague s'annonce, et toutes les cinq celle du champion.
     if (this.special === 'temple') {
       const n = this.wave + 1;
-      const floor = TEMPLE_FLOORS[this.templeFloor];
-      this.host.toast(n === TEMPLE_FLOOR_WAVES ? floor.name : `Vague ${this.templeFloor * TEMPLE_FLOOR_WAVES + n}`, n === TEMPLE_FLOOR_WAVES ? 'Boss de l’étage' : n === TEMPLE_MINIBOSS_WAVE ? 'Un mini-boss' : undefined);
+      this.host.toast(n === TEMPLE_FLOOR_WAVES ? this.templeBoss : `Vague ${this.templeFloor * TEMPLE_FLOOR_WAVES + n}`, n === TEMPLE_FLOOR_WAVES ? 'Boss de l’étage' : n === TEMPLE_MINIBOSS_WAVE ? 'Un mini-boss' : undefined);
     }
     // Les dresseurs de cette vague : celui qui est déjà à portée lance tout de suite ; les autres
     // marchent vers le joueur et lanceront en arrivant (updateHeld). Le Duel garde son lancer d'emblée.
@@ -856,6 +856,8 @@ export class RoomDirector {
   }
   /** L'étage de la tour en cours (pris à la run au début de la salle). */
   private templeFloor = 0;
+  /** Le nom du gardien de l'étage en cours (les étages sont tirés au sort : Run.templeFloors). */
+  private templeBoss = '';
 
   /** Les dresseurs encore dans la salle, pour le rendu. */
   get trainers(): Trainer[] {
