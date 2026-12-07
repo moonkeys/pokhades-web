@@ -623,6 +623,9 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   world.chest = null;
   world.cave = null;
   world.front = null;
+  // L'escalier bloque ses rangées Y0 à Y0 + 3 : on bute sur sa dernière marche au bord nord de la
+  // rangée Y0 + 4 (retour du 7 décembre 2026 : « que la personne monte la tour elle-même »).
+  world.climb = theme ? { x: cc + 0.5, y: Y0 + 4, half: back + 0.5 } : null;
   world.paving = paving;
   world.spawn = spawn;
   world.hub = { x: cc + 0.5, y: (Y0 + Y1) / 2 };

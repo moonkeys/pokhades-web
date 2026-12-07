@@ -13,6 +13,15 @@ import type { Save } from './save';
 //   • au sommet de chaque étage, un boss — un légendaire jouable — à battre : battu, il rejoint la
 //     rébellion. Plus on monte, plus il est rare. Pas de forme évoluée en récompense (les
 //     légendaires n'évoluent pas), et pas Lugia comme gardien : il est le boss du dernier étage.
+//
+// Retour du 7 décembre 2026 : « quand tu finis un étage, t'as pas les bonus, les dons des
+// Pokémon, ça on s'en fout. Il faut surtout un choix de six objets, t'en choisis que trois pour
+// monter la tour. Et il faut que la personne monte la tour elle-même sur les escaliers, pas qu'on
+// se téléporte dans l'étage suivant. » Plus de don entre deux étages : un palier, six objets de
+// combat tirés au sort (TOWER_ITEMS), trois à prendre, qui valent jusqu'à la sortie de la tour ;
+// puis l'escalier du fond s'ouvre et l'on y monte à pied (run/room.ts, openStairs). Le même jour,
+// « plutôt qu'un menu, Roigada qui apparaît avec un pouf et des objets en flottant » : le palier
+// se joue dans la salle (run/landing.ts), l'escalier bouché d'un éboulis pendant les vagues.
 
 /** Un étage de la tour : son terrain, et le légendaire qui l'attend au sommet. */
 export interface TempleFloor {
@@ -46,6 +55,72 @@ export const TEMPLE_WAVES = TEMPLE_FLOORS.length * TEMPLE_FLOOR_WAVES;
 /** Entre deux étages : part des PV rendus à chacun (les K.O. se relèvent avec elle). */
 export const TEMPLE_REST_HEAL = 0.5;
 
+/**
+ * Les objets du palier (retour du 7 décembre 2026, ci-dessus) : les objets de combat des jeux,
+ * avec leur nom et leur icône d'Essentials. Chacun vaut pour toute l'équipe et jusqu'à la sortie de
+ * la tour ; le même objet repris à un autre palier se cumule. Chaque gain vaut environ la moitié
+ * d'un don de statistique Commun (combat/boons.ts, STAT_BOONS) : trois objets par palier pèsent un
+ * peu plus que l'ancien don, sans l'écraser.
+ */
+export type TowerItemId = 'x-attack' | 'x-sp-atk' | 'x-defense' | 'x-sp-def' | 'x-speed' | 'dire-hit' | 'bright-powder' | 'hp-up' | 'elixir' | 'max-potion' | 'amulet-coin';
+
+/** Ce que touche un objet : une statistique de l'équipe (en points de chance pour critique et esquive). */
+export type TowerStat = 'atk' | 'spAtk' | 'def' | 'spDef' | 'speed' | 'crit' | 'dodge' | 'hp' | 'cooldown';
+
+export interface TowerItem {
+  id: TowerItemId;
+  name: string;
+  /** Icône d'Essentials (Graphics/Items, copiée par scripts/import-assets.ts). */
+  icon: string;
+  desc: string;
+  /** L'étiquette de la carte : la valeur, et sa légende. */
+  value: string;
+  label: string;
+  /** Gain de statistique ; sans lui, l'effet est à part (Potion Max, Pièce Rune : main.ts). */
+  stat?: { apply: TowerStat; gain: number };
+}
+
+export const TOWER_ITEMS: readonly TowerItem[] = [
+  { id: 'x-attack', name: 'Attaque +', icon: 'XATTACK', desc: 'Les attaques physiques de toute l’équipe frappent plus fort.', value: '+10 %', label: 'Attaque', stat: { apply: 'atk', gain: 0.1 } },
+  { id: 'x-sp-atk', name: 'Atq. Spé. +', icon: 'XSPATK', desc: 'Les attaques spéciales de toute l’équipe frappent plus fort.', value: '+10 %', label: 'Atq. Spé.', stat: { apply: 'spAtk', gain: 0.1 } },
+  { id: 'x-defense', name: 'Défense +', icon: 'XDEFENSE', desc: 'Toute l’équipe encaisse mieux les coups physiques.', value: '+10 %', label: 'Défense', stat: { apply: 'def', gain: 0.1 } },
+  { id: 'x-sp-def', name: 'Déf. Spé. +', icon: 'XSPDEF', desc: 'Toute l’équipe encaisse mieux les attaques spéciales.', value: '+10 %', label: 'Déf. Spé.', stat: { apply: 'spDef', gain: 0.1 } },
+  { id: 'x-speed', name: 'Vitesse +', icon: 'XSPEED', desc: 'Toute l’équipe court et attaque plus vite.', value: '+8 %', label: 'Vitesse', stat: { apply: 'speed', gain: 0.08 } },
+  { id: 'dire-hit', name: 'Muscle +', icon: 'DIREHIT', desc: 'Plus de coups critiques pour toute l’équipe.', value: '+5 pts', label: 'Critique', stat: { apply: 'crit', gain: 0.05 } },
+  { id: 'bright-powder', name: 'Poudre Claire', icon: 'BRIGHTPOWDER', desc: 'Les coups ennemis ratent plus souvent toute l’équipe.', value: '+4 pts', label: 'Esquive', stat: { apply: 'dodge', gain: 0.04 } },
+  { id: 'hp-up', name: 'PV Plus', icon: 'HPUP', desc: 'Les PV max de toute l’équipe montent (et ses PV avec).', value: '+10 %', label: 'PV max', stat: { apply: 'hp', gain: 0.1 } },
+  { id: 'elixir', name: 'Élixir', icon: 'ELIXIR', desc: 'Les attaques de toute l’équipe se rechargent plus vite.', value: '−7 %', label: 'Recharge', stat: { apply: 'cooldown', gain: 0.08 } },
+  { id: 'max-potion', name: 'Potion Max', icon: 'MAXPOTION', desc: 'Tout de suite : toute l’équipe reprend tous ses PV, K.O. compris, et guérit de ses statuts.', value: '100 %', label: 'PV' },
+  { id: 'amulet-coin', name: 'Pièce Rune', icon: 'AMULETCOIN', desc: 'Plus de Baies à la sortie de la tour, quelle qu’elle soit.', value: '+25 %', label: 'Baies' },
+];
+/** Le palier : objets proposés, objets à prendre. */
+export const TOWER_ITEM_OFFER = 6;
+export const TOWER_ITEM_PICKS = 3;
+/** Pièce Rune : part de Baies en plus, par pièce prise. */
+export const TOWER_COIN_BONUS = 0.25;
+
+export const towerItem = (id: TowerItemId): TowerItem => TOWER_ITEMS.find((i) => i.id === id)!;
+
+/** Les six objets d'un palier, tous différents (`int(n)` : un entier de 0 à n − 1). */
+export function drawTowerItems(int: (n: number) => number): TowerItem[] {
+  const pool = [...TOWER_ITEMS];
+  const out: TowerItem[] = [];
+  while (out.length < TOWER_ITEM_OFFER && pool.length) out.push(pool.splice(int(pool.length), 1)[0]);
+  return out;
+}
+
+/** Ce qu'un objet de statistique change chez un Pokémon de l'équipe (combat/pokemon.ts, `mult`). */
+export function applyTowerItem(mon: { mult: Record<Exclude<TowerStat, 'hp'>, number>; boostMaxHp(f: number): void; movesVersion: number }, it: TowerItem): void {
+  const s = it.stat;
+  if (!s) return;
+  if (s.apply === 'hp') mon.boostMaxHp(1 + s.gain);
+  else if (s.apply === 'crit' || s.apply === 'dodge') mon.mult[s.apply] += s.gain;
+  // La cadence : un temps de recharge plus court (le même calcul que les dons, BoonHooks.syncStats).
+  else if (s.apply === 'cooldown') mon.mult.cooldown /= 1 + s.gain;
+  else mon.mult[s.apply] *= 1 + s.gain;
+  mon.movesVersion++;
+}
+
 /** Baies par vague vaincue, à chaque essai. */
 export const TEMPLE_BAIES_PER_WAVE = 12;
 /** Un Éclat de Champion par palier de vagues franchi pour la première fois (record battu). */
@@ -58,11 +133,11 @@ export interface TempleReward {
   record: boolean;
 }
 
-/** Ce que rapporte un essai qui a vaincu `cleared` vagues, d'après le record d'avant. */
-export function templeReward(save: Save, cleared: number): TempleReward {
+/** Ce que rapporte un essai qui a vaincu `cleared` vagues, d'après le record d'avant ; `coins` : Pièces Rune prises. */
+export function templeReward(save: Save, cleared: number, coins = 0): TempleReward {
   const best = save.temple.best;
   return {
-    baies: TEMPLE_BAIES_PER_WAVE * cleared,
+    baies: Math.round(TEMPLE_BAIES_PER_WAVE * cleared * (1 + TOWER_COIN_BONUS * coins)),
     shards: Math.max(0, Math.floor(cleared / TEMPLE_SHARD_STEP) - Math.floor(best / TEMPLE_SHARD_STEP)),
     record: cleared > best,
   };

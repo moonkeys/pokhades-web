@@ -134,6 +134,63 @@ const SCENES = [
       pokhades.wild.length = 0;`,
     wait: 300,
   })),
+  // Le palier de la tour (retour du 7 décembre 2026 : « que Roigada apparaisse avec un pouf, des
+  // objets en flottant, plutôt qu'un menu », « l'escalier bloqué pendant les vagues ») : la fin
+  // d'étage est forcée (dernière vague, sauvages ôtés). tour-palier : Roigada, sa bulle, les six
+  // objets et la fiche de l'un d'eux ; tour-escalier : trois objets pris, l'éboulis levé, l'escalier
+  // ouvert. On attend d'abord que la salle tourne vraiment : à froid (première scène, Chrome neuf),
+  // la page chargeait encore ses planches et la boucle restait figée plusieurs secondes sur l'intro.
+  ...[
+    { name: 'tour-palier', floor: 1, biome: 'prairie', take: [] },
+    { name: 'tour-escalier', floor: 2, biome: 'volcan', take: [0, 2, 5] },
+  ].map((s) => ({
+    name: s.name,
+    path: '/?debug',
+    save: SAVE,
+    css: '.run-title { display: none !important; }',
+    run: `
+      await until(() => window.pokhades);
+      pokhades.newRun(true);
+      await until(() => pokhades.mode === 'run' && pokhades.world);
+      pokhades.run.templeFloor = ${s.floor};
+      pokhades.run.templeBiome = ${JSON.stringify(s.biome)};
+      pokhades.goto(0, 'temple');
+      const clear = setInterval(() => (pokhades.wild.length = 0), 50);
+      const d = pokhades.director;
+      await until(() => d.phase === 'waves', 60000);
+      d.wave = d.waves.length - 1;
+      d.pending = [];
+      d.t = 0;
+      await until(() => d.phase === 'open', 60000);
+      const p = pokhades.player;
+      const c = pokhades.world.climb;
+      const put = (x, y) => { p.x = p.prevX = x; p.y = p.prevY = y; };
+      // Les objets en arc devant l'escalier (run/landing.ts, arrive) : le i-ème, de gauche à droite.
+      const item = (i) => put(c.x + (i - 2.5) * 1.35, c.y + 3.9 - Math.abs(i - 2.5) * 0.35);
+      put(c.x + 2.4, c.y + 3.9);
+      await sleep(2600);
+      const press = async () => {
+        dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }));
+        await sleep(80);
+        dispatchEvent(new KeyboardEvent('keyup', { key: 'e', code: 'KeyE', bubbles: true }));
+        await sleep(350);
+      };
+      for (const i of ${JSON.stringify(s.take)}) {
+        item(i);
+        await sleep(250);
+        await press();
+      }
+      if (${s.take.length > 0}) {
+        put(c.x - 1, c.y + 5);
+        await until(() => document.querySelector('.room-biome'), 15000);
+        await sleep(2200);
+      } else {
+        item(3);
+        await sleep(600);
+      }
+      clearInterval(clear);`,
+    wait: 300,
+  })),
   {
     // Contrôle : le HUD de run et ses icônes (notifications de météo, de pacte, de Nuzlocke, d'exploit,
     // de Baies et de Route Victoire ; chrono du Défi ; as du champion ; jauge d'ultime d'Électhor).

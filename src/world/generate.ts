@@ -179,6 +179,12 @@ export interface WorldMap {
   chest?: { x: number; y: number; guard: 'cut' | 'rock-smash' | 'strength' | null } | null;
   /** Ligne de front (layouts.ts) : les deux bouts du couloir, où surgissent les vagues. */
   front: { near: { x: number; y: number }; far: { x: number; y: number } } | null;
+  /**
+   * Tour du temple (world/arena.ts, decorateTemple) : le pied de l'escalier vers l'étage suivant,
+   * où l'on monte à pied une fois l'étage vaincu (run/room.ts, openStairs) — `x` son milieu, `y` le
+   * bord de sa dernière marche, `half` sa demi-largeur, en cases. Rien au dernier étage.
+   */
+  climb?: { x: number; y: number; half: number } | null;
   /** Forme de la salle (layouts.ts) ; null en boutique et au Repaire. */
   layout: LayoutId | null;
   /** Son nom, pour le panneau de test. */

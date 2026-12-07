@@ -40,6 +40,39 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-07-tour-palier',
+    date: '7 décembre 2026',
+    title: 'Le palier de Roigada',
+    sections: [
+      {
+        title: 'Entre deux étages',
+        items: [
+          'Pendant les vagues, un éboulis bouche l’escalier : on ne monte qu’une fois l’étage vaincu.',
+          'L’étage vaincu, Roigada surgit dans un nuage de fumée, avec six objets qui flottent devant l’escalier. Approche-toi : il te parle.',
+          'Prends-en trois avec E : Attaque +, Défense +, Vitesse +, Muscle +, Poudre Claire, PV Plus, Élixir, Potion Max, Pièce Rune… Ils valent pour toute l’équipe jusqu’à la sortie de la tour, et se cumulent d’un palier à l’autre. Plus de don entre deux étages.',
+          'Le troisième pris, Roigada soulève l’éboulis par la pensée et l’escalier s’allume : monte-le à pied. Le terrain d’au-dessus, tu ne le découvres qu’en haut.',
+        ],
+        images: [
+          { src: '/game/patchnotes/tour-palier.webp', caption: 'Roigada et ses six objets, au pied de l’escalier bouché', kind: 'shot' },
+          { src: '/game/patchnotes/tour-escalier.webp', caption: 'Trois objets pris : l’escalier est libre', kind: 'shot' },
+          { src: '/game/assets/essentials/items/XATTACK.png', caption: 'Attaque +', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/XSPEED.png', caption: 'Vitesse +', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/DIREHIT.png', caption: 'Muscle +', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/BRIGHTPOWDER.png', caption: 'Poudre Claire', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/ELIXIR.png', caption: 'Élixir', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/AMULETCOIN.png', caption: 'Pièce Rune', kind: 'icon', pixel: true },
+        ],
+      },
+      {
+        title: 'Chez Roigada',
+        items: [
+          'Son écran va à l’essentiel : la tour en trois lignes et l’entrée, puis un onglet « Ce qu’on y combat ».',
+          'Les étages qu’on n’a pas encore atteints restent des points d’interrogation : à toi la surprise.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-07-tour-etages',
     date: '7 décembre 2026',
     title: 'La tour, étage par étage',

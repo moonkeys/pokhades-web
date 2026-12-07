@@ -1285,6 +1285,9 @@ export class Renderer {
       b.globalCompositeOperation = 'source-over';
     }
 
+    // L'escalier ouvert de la tour du temple (run/room.ts) : lui aussi luit après l'assombrissement.
+    director.drawLight(b, camX, camY, k, time);
+
     // Feux de camp (le Repaire) : un grand halo orangé qui palpite, la place s'éclaire autour.
     if (world.fires?.length) {
       b.globalCompositeOperation = 'lighter';
