@@ -1,6 +1,6 @@
 import { donorIcon, essIcon, iconText, isEssIcon, shinyMark } from './essicon';
 import { setArt } from '../assets/pmd';
-import { TEMPLE_BAIES_PER_WAVE, TEMPLE_FLOORS, TEMPLE_FLOOR_WAVES, TEMPLE_MINIBOSS_WAVE, TEMPLE_SHARD_STEP } from '../meta/temple';
+import { TEMPLE_BAIES_PER_WAVE, TEMPLE_FLOORS, TEMPLE_FLOOR_WAVES, TEMPLE_SHARD_STEP } from '../meta/temple';
 import { loadMove, type Move } from '../combat/moves';
 import { sfx } from '../audio/audio';
 import { fetchJson } from '../assets/json';
@@ -280,6 +280,8 @@ export class CampScreen {
   private selId = 0;
   /** Poste de Porygon : l'équipe ou le Pokédex. */
   private teamTab: 'team' | 'dex' = 'team';
+  /** Roigada : la tour (l'entrée), ou ce qu'on y combat. */
+  private templeTab: 'tower' | 'foes' = 'tower';
   /** Pokédex : le filtre (onglets de PokedexScreen) et l'espèce dont on lit la fiche. */
   private dexFilter: DexFilter = 'all';
   private dexId = 0;
@@ -364,6 +366,7 @@ export class CampScreen {
     this.onClose = onClose;
     this.selId = ctx.save.team[0];
     this.teamTab = 'team';
+    this.templeTab = 'tower';
     this.sending = null;
     this.modal = null;
     this.navIndex = -1;
@@ -2138,41 +2141,34 @@ export class CampScreen {
    * les deux prochains à faire seulement (retour de test : « le carnet est trop chargé »).
    */
   /**
-   * Roigada, gardien de la tour du temple (meta/temple.ts) : le record, les cinq étages — leur
-   * terrain et le légendaire qui attend au sommet, en silhouette tant qu'il n'est pas battu —, ce
-   * que rapporte la tour, et l'entrée.
+   * Roigada, gardien de la tour du temple (meta/temple.ts). Retour du 7 décembre 2026 : « simplifier
+   * l'interface de Roigada avant de rentrer dans la tour : juste rentrer, une explication très vite
+   * fait, et un onglet pour dire ce qu'on combat. Il faut pas savoir le nom d'étage à l'avance,
+   * c'est quand on atteint un étage qu'on sait ; après on sait juste ce qu'on a eu. Comme ça il y a
+   * la surprise. » Deux onglets : la tour (trois lignes et l'entrée), et ce qu'on y combat — les
+   * étages déjà atteints seulement, leur gardien une fois vu ; les autres restent des « ? ».
    */
   private renderTemple(main: HTMLElement, ctx: CampCtx): void {
-    const save = ctx.save;
-    const t = save.temple;
-    el('p', 'cs-quote', main, t.tries ? '« Tu reviens. Les pierres se souviennent de ta dernière chute. »' : '« Cinq étages, cinq terrains. Au sommet de chacun, un gardien plus ancien que la Ligue. Bats-le, et il te suivra. »');
-    const rec = el('div', 'cs-records', main);
-    for (const [v, label] of [
-      [t.best ? String(t.best) : '—', t.best > 1 ? 'vagues, record' : 'vague, record'],
-      [`${Math.min(TEMPLE_FLOORS.length, Math.floor(t.best / TEMPLE_FLOOR_WAVES))} / ${TEMPLE_FLOORS.length}`, 'étages'],
-      [String(t.tries), t.tries > 1 ? 'essais' : 'essai'],
+    const t = ctx.save.temple;
+    el('p', 'cs-quote', main, t.tries ? '« Tu reviens. Les pierres se souviennent de ta dernière chute. »' : '« Cinq étages. Ce qui t’attend en haut de chacun, tu le verras en y montant. »');
+    const tabs = el('div', 'cs-tabs', main);
+    for (const [id, label] of [
+      ['tower', 'La tour'],
+      ['foes', 'Ce qu’on y combat'],
     ] as const) {
-      const cell = el('div', 'da-paper', rec);
-      el('b', '', cell, v);
-      el('small', '', cell, label);
+      const b = el('button', this.templeTab === id ? 'sel' : '', tabs, label);
+      b.addEventListener('click', () => {
+        this.templeTab = id;
+        void this.render();
+      });
     }
-    // Les étages, du premier au dernier : terrain, vagues, et leur boss (battu ou à battre).
-    const floors = el('div', 'cs-temple-floors', main);
-    TEMPLE_FLOORS.forEach((f, i) => {
-      const beaten = t.beaten.includes(f.boss);
-      const row = el('div', `cs-temple-floor da-paper${beaten ? ' done' : ''}`, floors);
-      art(f.boss, row, beaten ? '' : 'shadow');
-      const txt = el('div', '', row);
-      el('b', '', txt, `Étage ${i + 1} · ${f.hall ? 'le hall du temple' : BIOMES[f.biome].name}`);
-      el('small', 'cs-info', txt, `Vagues ${i * TEMPLE_FLOOR_WAVES + 1} à ${(i + 1) * TEMPLE_FLOOR_WAVES} · ${beaten ? `${f.name} a rejoint la rébellion` : `au sommet, ${beaten || t.best >= (i + 1) * TEMPLE_FLOOR_WAVES ? f.name : '???'} à battre`}`);
-    });
+    if (this.templeTab === 'foes') return this.renderTempleFoes(main, ctx);
     const card = el('div', 'cs-card da-paper cs-temple', main);
     el('div', 'cs-head', card).append(el('b', '', undefined, 'La tour'));
-    el('small', 'cs-info', card, `Ton équipe du Repaire contre dix vagues par étage, de plus en plus fortes. À la ${TEMPLE_MINIBOSS_WAVE}ᵉ, un mini-boss évolué ; à la dixième, le gardien de l’étage. Entre deux étages : de quoi te soigner et un don, puis l’escalier vers un autre terrain. Pas de porte : on sort en tombant.`);
-    el('div', 'cs-label', card, 'Ce qu’elle rapporte');
-    el('small', 'cs-info', card, `${TEMPLE_BAIES_PER_WAVE} Baies par vague vaincue, à chaque essai.`);
-    el('small', 'cs-info', card, `Un Éclat de Champion par palier de ${TEMPLE_SHARD_STEP} vagues franchi pour la première fois.`);
-    el('small', 'cs-info', card, 'Chaque gardien d’étage battu pour la première fois rejoint la rébellion.');
+    el('small', 'cs-info', card, `${TEMPLE_FLOORS.length} étages de ${TEMPLE_FLOOR_WAVES} vagues, avec ton équipe du Repaire. Pas de porte : on en sort en tombant.`);
+    el('small', 'cs-info', card, 'Au sommet de chaque étage, un gardien : bats-le, il rejoint la rébellion.');
+    el('small', 'cs-info', card, 'Entre deux étages, Roigada te soigne et t’offre trois objets ; puis tu montes l’escalier.');
+    el('small', 'cs-info', card, `Record : ${t.best ? `${t.best} vague${t.best > 1 ? 's' : ''}` : 'aucun'} · ${TEMPLE_BAIES_PER_WAVE} Baies par vague, un Éclat tous les ${TEMPLE_SHARD_STEP} vagues de record.`);
     const why = ctx.temple.blocked();
     const go = el('button', 'cs-net-btn', card, why ?? 'Entrer dans la tour') as HTMLButtonElement;
     go.disabled = !!why;
@@ -2181,6 +2177,32 @@ export class CampScreen {
       sfx('confirm');
       this.close();
       ctx.temple.start();
+    });
+  }
+
+  /**
+   * Ce qu'on combat dans la tour : un étage par ligne. Un étage n'est dévoilé (son terrain, ses
+   * vagues) qu'une fois atteint ; son gardien, qu'une fois sa dixième vague atteinte — en couleur
+   * une fois battu. Le reste : un point d'interrogation.
+   */
+  private renderTempleFoes(main: HTMLElement, ctx: CampCtx): void {
+    const t = ctx.save.temple;
+    const floors = el('div', 'cs-temple-floors', main);
+    TEMPLE_FLOORS.forEach((f, i) => {
+      const reached = t.tries > 0 && t.best >= i * TEMPLE_FLOOR_WAVES;
+      const beaten = t.beaten.includes(f.boss);
+      const seen = beaten || t.best >= (i + 1) * TEMPLE_FLOOR_WAVES - 1;
+      const row = el('div', `cs-temple-floor da-paper${beaten ? ' done' : ''}${reached ? '' : ' unknown'}`, floors);
+      if (seen) art(f.boss, row, beaten ? '' : 'shadow');
+      else el('div', 'cs-temple-q', row, '?');
+      const txt = el('div', '', row);
+      if (!reached) {
+        el('b', '', txt, `Étage ${i + 1} · ???`);
+        el('small', 'cs-info', txt, 'Pas encore atteint : monte pour le découvrir.');
+        return;
+      }
+      el('b', '', txt, `Étage ${i + 1} · ${f.hall ? 'le hall du temple' : BIOMES[f.biome].name}`);
+      el('small', 'cs-info', txt, `Vagues ${i * TEMPLE_FLOOR_WAVES + 1} à ${(i + 1) * TEMPLE_FLOOR_WAVES} · ${beaten ? `${f.name} a rejoint la rébellion` : seen ? `au sommet, ${f.name} à battre` : 'au sommet, un gardien encore inconnu'}`);
     });
   }
 

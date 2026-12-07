@@ -1622,7 +1622,8 @@ tipis du hameau, c'est juste des arbres ».
   rébellion (recrue chez Dracolosse ; `Save.temple.beaten`). Drattak n'est plus une récompense.
 - **Le palier** (`main.ts`, `templeFloorDone`) : entre deux étages, la moitié des PV pour chacun (les
   K.O. se relèvent avec), un don à choisir (`director.grant('boon')`), puis l'escalier : l'étage
-  suivant sur son terrain (`Run.templeBiome`). Les dons restent jusqu'à la fin de la tour.
+  suivant sur son terrain (`Run.templeBiome`). Les dons restent jusqu'à la fin de la tour. (Remplacé
+  le 7 décembre 2026 par Roigada et ses objets, plus bas.)
 - **Hameau du lac** : trois tipis au lieu des huttes moussues, dont le toit vert passait pour des arbres.
 
 **Les étages habillés (7 décembre 2026).** Retour : « là, on change vraiment de biome, mais j'ai
@@ -1663,6 +1664,55 @@ de torches, mêmes statues à l'entrée, habillé aux couleurs de l'étage (`TOW
   en ligne bâtissent la même salle (un invité d'avant voit le hall à tous les étages).
 - **Captures** : `node scripts/shoot.mjs tour-glace tour-prairie tour-volcan tour-automne` (et
   `tour-hall`, contrôle).
+
+**Le palier de Roigada et l'escalier à monter (7 décembre 2026).** Trois retours du même jour.
+« Quand tu finis un étage, t'as pas les bonus, les dons des Pokémon, ça on s'en fout. Il faut un
+choix de six objets, t'en choisis que trois pour monter la tour. Et il faut que la personne monte
+la tour elle-même sur les escaliers, pas qu'on se téléporte. » Puis, après un premier essai sur un
+écran de cartes : « je veux que Roigada apparaisse avec un pouf, de la fumée, genre t'as réussi, un
+petit texte en bulle quand tu te rapproches, et des objets qui sont en flottant ; plutôt qu'avoir un
+menu, c'est moins vivant. Et un truc pour pas que la personne monte l'escalier pendant les vagues :
+détruit, réparé, bloqué. » Et pour l'écran de Roigada au Repaire : « juste rentrer dans la tour,
+une explication très vite fait, un onglet pour dire ce qu'on combat ; il faut pas savoir le nom
+d'étage à l'avance, c'est quand on l'atteint qu'on sait. Comme ça il y a la surprise. » Et, sur
+la première version : « Roigada et ses objets, au centre de la tour ; un symbole Poké Ball sur
+chaque étage, comme dans toutes les arènes ; l'escalier, qu'on puisse monter normal. »
+
+- **L'éboulis** (`run/landing.ts`, `TowerLanding.start`) : pendant les vagues, des rochers bruns
+  bouchent le pied de l'escalier (les marches étaient déjà bloquées ; l'éboulis dit pourquoi). Ils
+  se trient devant l'escalier, sinon son dessin les recouvre.
+- **Roigada surgit** (`arrive`) : l'étage vaincu (et le soin de moitié, comme avant), Roigada
+  apparaît dans trois nuages au centre de l'étage, debout sur l'emblème Poké Ball (`fx.poof`, relayé
+  aux invités) ; six objets apparaissent un à un en éventail devant lui et flottent comme les
+  articles du marchand (`run/merchant.ts`). Approché, il parle dans une bulle de bande dessinée
+  (`.shop-bubble`).
+- **Les objets** (`meta/temple.ts`, `TOWER_ITEMS`) : les objets de combat des jeux avec leur icône
+  d'Essentials — Attaque +, Atq. Spé. +, Défense +, Déf. Spé. + (+10 %), Vitesse + (+8 %), Muscle +
+  (+5 pts de critique), Poudre Claire (+4 pts d'esquive), PV Plus (+10 % de PV max), Élixir
+  (recharge −7 %), Potion Max (tout de suite : PV pleins, K.O. relevés, statuts soignés), Pièce Rune
+  (+25 % de Baies à la sortie). Six tirés au sort, tous différents ; on s'approche, la fiche
+  s'affiche, [E] le prend, pour toute l'équipe et jusqu'à la sortie de la tour ; repris à un autre
+  palier, il se cumule (`applyTowerItem`, `main.ts`, `takeTowerItem`). Chaque gain vaut à peu près la
+  moitié d'un don de statistique Commun. Plus de don entre deux étages.
+- **L'escalier s'ouvre** : au troisième objet, les autres s'évanouissent, Roigada lève l'éboulis par
+  la pensée (les pierres montent en tremblant, nimbées de rose, et partent en fumée), puis
+  `RoomDirector.openStairs` : une lueur chaude au pied des marches et des particules qui montent
+  (`drawOverlay`, et `drawLight` après l'assombrissement de la salle, sinon elle s'y perdait),
+  l'étiquette « ↑ Étage N ». La rampe (les trois cases du milieu) se débloque et on la gravit
+  (l'escalier se trie par son haut, `WorldObject.sortY` : qui le monte est dessiné dessus) ; en haut
+  des marches, écran noir, l'étage suivant (`RoomHost.climb`), et son terrain annoncé à l'arrivée. Le terrain d'au-dessus n'est dit nulle part
+  avant : même lumière à tous les étages, pas de nom sur l'étiquette.
+- **L'écran de Roigada** (`ui/campscreen.ts`, `renderTemple`) : deux onglets. « La tour » : trois
+  lignes, le record, l'entrée. « Ce qu'on y combat » : un étage par ligne, dévoilé (terrain, vagues)
+  seulement une fois atteint, son gardien une fois sa dixième vague atteinte (en couleur une fois
+  battu) ; le reste, un point d'interrogation. La fiche du lexique ne nomme plus les terrains.
+- **L'emblème Poké Ball** des arènes (`ARENA_BALL`) au sol, au centre de chaque étage (« comme il y a
+  dans toutes les arènes ») : posé en trois couches, l'emblème étant fait translucide pour l'herbe.
+- **En ligne** : l'hôte tient le palier ; un invité prend aussi un objet avec [E] (`asGuest`, son
+  invite lui est envoyée). L'invité bâtit sa salle chez lui et y garde la rampe bloquée : c'est
+  l'hôte (ou qui la gravit chez lui) qui fait monter toute l'équipe. Pas encore essayé à deux onglets.
+- **Captures** : `node scripts/shoot.mjs tour-palier tour-escalier` (la scène attend que la salle
+  tourne : à froid, Chrome sans écran restait figé plusieurs secondes sur l'intro).
 
 ## Repaire agrandi, temple redécoré, tableau de bord (27 novembre 2026)
 

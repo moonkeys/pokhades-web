@@ -26,6 +26,7 @@ import { gruntSpecies, gruntSprites } from '../src/data/grunts.ts';
 import { trainerSprites } from '../src/data/trainers.ts';
 import { DONOR_SPECIES, EVOLVED_SPECIES, FAUNA, MERC_SPECIES, PLAYER_SPECIES, QUEST_SPECIES, STARTER_IDS, allSpecies } from '../src/data/species.ts';
 import { CANDY, HELD_ITEMS, RESOURCES, SHARDS, TMS, UPGRADES } from '../src/meta/catalog.ts';
+import { TOWER_ITEMS } from '../src/meta/temple.ts';
 import bestiary from '../src/data/bestiary.json' with { type: 'json' };
 import { ANIM_FILES, CRIES_DIR, essentialsName, MUSIC, SOUNDS, cryPath, servedPath } from '../src/audio/sounds.ts';
 import { cacheDir, fetchRemote } from './remote.ts';
@@ -176,7 +177,8 @@ for (const f of ['POTION', 'SUPERPOTION', 'HYPERPOTION', 'MAXPOTION', 'REVIVE', 
 }
 // Repaire : les CT (une icône par type), les objets tenus et les améliorations (src/meta/catalog.ts).
 const TYPES = ['NORMAL', 'FIRE', 'WATER', 'ELECTRIC', 'GRASS', 'ICE', 'FIGHTING', 'POISON', 'GROUND', 'FLYING', 'PSYCHIC', 'BUG', 'ROCK', 'GHOST', 'DRAGON', 'DARK', 'STEEL', 'FAIRY'];
-for (const f of [...TYPES.map((t) => `machine_${t}`), ...HELD_ITEMS.map((i) => i.icon), ...UPGRADES.map((u) => u.icon), CANDY.icon, SHARDS.icon]) {
+// Le palier de la tour du temple (meta/temple.ts, TOWER_ITEMS) : Attaque +, PV Plus, Pièce Rune…
+for (const f of [...TYPES.map((t) => `machine_${t}`), ...HELD_ITEMS.map((i) => i.icon), ...UPGRADES.map((u) => u.icon), ...TOWER_ITEMS.map((i) => i.icon), CANDY.icon, SHARDS.icon]) {
   renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);
 }
 // L'artisanat (src/meta/crafting.ts) : sachets de graines, plantes du potager, matériaux de biome

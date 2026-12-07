@@ -61,6 +61,7 @@ import { Hazards } from './run/hazards';
 import { CaveDirector } from './run/cave';
 import { ChestSite } from './run/chests';
 import { Merchant } from './run/merchant';
+import { TowerLanding } from './run/landing';
 import { SPRING_HEAL, SPRING_NPC, Spring } from './run/spring';
 import { Altar } from './run/altar';
 import { Dojo } from './run/dojo';
@@ -69,7 +70,7 @@ import { Residents } from './run/residents';
 import { MAX_ERRANDS, ROOM_AT, claimErrand, errandDone, errandEvent, errandOf, rewardLines, rewardOf, rollErrand } from './meta/errands';
 import { INTIMIDATE, INTIMIDATE_MULT, INTIMIDATE_RANGE, INTIMIDATE_TIME, WEATHER_ABILITIES } from './data/abilities';
 import { evolveMove, rollSkillOffer, upgradeMove, type SkillOffer } from './run/rewards';
-import { TEMPLE_FLOORS, TEMPLE_REST_HEAL, claimFloorBoss, noteTemple, templeReward } from './meta/temple';
+import { TEMPLE_FLOORS, TEMPLE_REST_HEAL, applyTowerItem, claimFloorBoss, drawTowerItems, noteTemple, templeReward, type TowerItem, type TowerItemId } from './meta/temple';
 import { COMBATS_PER_ACT, CURSES, LEAGUE_MASTER, ROOMS_PER_ACT, Run } from './run/run';
 import { Hud } from './ui/hud';
 import { loadOptions, saveOptions, type Options } from './ui/options';
@@ -482,6 +483,22 @@ async function boot(): Promise<void> {
       director.grant('boon');
     },
   });
+  /** La lumière de l'escalier ouvert de la tour, la même à tous les étages. */
+  const TOWER_LIGHT = '#ffd98a';
+  // Le palier de la tour (run/landing.ts) : Roigada et ses objets flottants, l'éboulis de l'escalier.
+  const landing = new TowerLanding(document.body, fx, atlas, {
+    message: (text) => runHud.message(text),
+    had: () => towerItems,
+    take: (it) => takeTowerItem(it),
+    done: () => {
+      const f = run.templeFloor;
+      if (!TEMPLE_FLOORS[f + 1]) return;
+      // Le terrain d'au-dessus reste une surprise (retour du 7 décembre 2026 : « il faut pas savoir
+      // le nom d'étage à l'avance ») : l'escalier luit d'une lumière chaude, pas de la couleur du
+      // biome, et son étiquette ne dit que le numéro. On le découvre en haut (climb, announce).
+      director.openStairs(world, `Étage ${f + 2}`, TOWER_LIGHT);
+    },
+  });
   // Autel maudit (salle spéciale, run/altar.ts) : un pacte, un don d'un cran plus rare contre une malédiction.
   const altar = new Altar(document.body, fx, {
     pact: (curse) => {
@@ -877,6 +894,8 @@ async function boot(): Promise<void> {
   let templeRun = false;
   /** Le légendaire de l'étage en cours de la tour est tombé chromatique (meta/shiny.ts) : il rejoint avec l'étage. */
   let templeShiny = false;
+  /** Les objets pris aux paliers de la tour pendant cet essai (meta/temple.ts) : les cumuls, les Pièces Rune. */
+  let towerItems: TowerItemId[] = [];
   let run = newRunState();
   /** Au Repaire entre deux runs, ou en run. */
   let mode: 'camp' | 'run' = 'camp';
@@ -1556,8 +1575,11 @@ async function boot(): Promise<void> {
     if (run.isShop() && net.role !== 'client') payMercs();
     if (run.isShop()) shop.start(world, run, run.rng);
     merchant.clear();
+    landing.clear();
     // Son propre tirage, tiré de la graine de la salle : parier ou non ne change pas les portes suivantes.
     if (run.special === 'merchant') merchant.start(world, run, new Rng(run.mapSeed ^ 0x4d656f77));
+    // Tour du temple : l'éboulis qui bouche l'escalier pendant les vagues (run/landing.ts).
+    if (run.special === 'temple') landing.start(world);
     spring.clear();
     if (run.special === 'spring') spring.start(world);
     altar.clear();
@@ -1712,6 +1734,7 @@ async function boot(): Promise<void> {
     mode = 'run';
     templeRun = temple;
     templeShiny = false;
+    towerItems = [];
     camp.clear();
     campScreen.close();
     cave.clear();
@@ -1806,6 +1829,7 @@ async function boot(): Promise<void> {
     wild = [];
     shop.clear();
     merchant.clear();
+    landing.clear();
     spring.clear();
     altar.clear();
     dojo.clear();
@@ -2422,6 +2446,15 @@ async function boot(): Promise<void> {
       }
     }),
     enterCave: () => enterCave(),
+    // Tour du temple : en haut de l'escalier, l'étage suivant (templeFloorDone l'a ouvert).
+    climb: () => {
+      const f = run.templeFloor + 1;
+      run.templeFloor = f;
+      run.templeBiome = TEMPLE_FLOORS[f].biome;
+      input.flush();
+      loadRoom(false);
+      runHud.announce(`Étage ${f + 1}`, '#9fc4e8', floorPlace(f));
+    },
     setTimer: (seconds, goal) => runHud.setTimer(seconds, goal),
     // Défi raté : les sauvages encore debout s'enfuient dans un nuage.
     dismissEnemies: () => {
@@ -2534,11 +2567,16 @@ async function boot(): Promise<void> {
     runHud.toast('Défaite…', `${run.room} salle${run.room > 1 ? 's' : ''} traversée${run.room > 1 ? 's' : ''}`);
     earn(BAIES.defeat(run.room));
   };
+  /** Le lieu d'un étage de la tour : son terrain, ou le hall de Lugia au dernier (plutôt que « Village »). */
+  const floorPlace = (f: number) => (TEMPLE_FLOORS[f].hall ? 'Hall de Lugia' : BIOMES[TEMPLE_FLOORS[f].biome].name);
   /**
    * Un étage de la tour vaincu. Son boss, battu pour la première fois, rejoint la rébellion (recrue
-   * chez Dracolosse). Puis le palier, comme entre deux salles de Hades : chacun reprend la moitié
-   * de ses PV (les K.O. se relèvent avec), un don à choisir, et l'escalier : l'étage suivant, sur
-   * un autre terrain. Le dernier étage vaincu, la tour l'est.
+   * chez Dracolosse). Puis le palier : chacun reprend la moitié de ses PV (les K.O. se relèvent
+   * avec), Roigada surgit avec six objets, trois à prendre (retour du 7 décembre 2026 : « pas les
+   * dons des Pokémon, ça on s'en fout ; un choix de six objets, t'en choisis que trois », puis
+   * « plutôt qu'avoir un menu, des objets en flottant »), et l'escalier du fond s'ouvre : on y
+   * monte à pied (« pas qu'on se téléporte directement dans l'étage suivant »), vers un autre
+   * terrain, qu'on ne découvre qu'en haut. Le dernier étage vaincu, la tour l'est.
    */
   const templeFloorDone = () => {
     const f = run.templeFloor;
@@ -2571,17 +2609,34 @@ async function boot(): Promise<void> {
       mon.hp = Math.min(mon.maxHp, mon.hp + Math.round(mon.maxHp * TEMPLE_REST_HEAL));
       fx.attackAnim('fx_heal', m.x, m.y, undefined, true);
     }
-    runHud.toast(`Étage ${f + 1} vaincu`, 'Soin et un don');
-    // Le don du palier (l'écran de choix des dons) ; l'escalier ensuite, quel que soit le choix.
-    window.setTimeout(() => {
-      director.grant('boon', () => {
-        input.flush();
-        run.templeFloor = f + 1;
-        run.templeBiome = TEMPLE_FLOORS[f + 1].biome;
-        loadRoom(false);
-        runHud.announce(`Étage ${f + 2}`, '#9fc4e8', BIOMES[run.biome].name);
-      });
-    }, 1200);
+    runHud.toast(`Étage ${f + 1} vaincu`, 'Roigada t’attend');
+    // Le palier (run/landing.ts) : Roigada surgit devant l'escalier avec six objets qui flottent ;
+    // les trois pris, il lève l'éboulis et l'escalier s'ouvre (landing → done). Tirés chez l'hôte ;
+    // en ligne, chacun peut prendre, et ce qui est pris vaut pour toute l'équipe.
+    const offer = drawTowerItems((n) => run.rng.int(n));
+    window.setTimeout(() => landing.arrive(offer), 900);
+  };
+  /**
+   * Un objet du palier pris (meta/temple.ts) : pour toute l'équipe (pas les mercenaires de run, il
+   * n'y en a pas dans la tour), jusqu'à la sortie de la tour. La Potion Max agit tout de suite.
+   */
+  const takeTowerItem = (it: TowerItem) => {
+    towerItems.push(it.id);
+    if (it.id === 'max-potion') {
+      for (const m of team) {
+        const mon = m.pokemon;
+        if (!mon || m.runAlly) continue;
+        if (m.deathT >= 0) {
+          m.getUp();
+          fx.ballSend(m.x, m.y);
+        }
+        mon.status = null;
+        mon.hp = mon.maxHp;
+        fx.attackAnim('fx_heal', m.x, m.y, undefined, true);
+      }
+    }
+    for (const m of team) if (m.pokemon && !m.runAlly) applyTowerItem(m.pokemon, it);
+    runHud.message(`Pris : ${it.name} (${it.label} ${it.value}), pour toute l’équipe`);
   };
 
   /**
@@ -2590,7 +2645,7 @@ async function boot(): Promise<void> {
    */
   const finishTemple = () => {
     const cleared = director.templeCleared;
-    const got = templeReward(save, cleared);
+    const got = templeReward(save, cleared, towerItems.filter((id) => id === 'amulet-coin').length);
     noteTemple(save, cleared);
     if (got.baies) save.baies += got.baies;
     if (got.shards) save.shards += got.shards;
@@ -2771,7 +2826,7 @@ async function boot(): Promise<void> {
     // Les Pokémon de la boutique ne se laissent pas pousser : l'équipe les contourne.
     for (const a of team) {
       if (a.deathT >= 0) continue;
-      for (const n of [...shop.npcs, ...merchant.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs]) {
+      for (const n of [...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs]) {
         const dx = a.x - n.x;
         const dy = a.y - n.y;
         const d = Math.hypot(dx, dy);
@@ -3265,6 +3320,7 @@ async function boot(): Promise<void> {
     ...[...(trainer ? [trainer] : []), ...(mode === 'run' && outside() ? director.trainers : [])].map((t) => ({ y: t.y * TILE, draw: t.draw.bind(t) })),
     ...shop.extras(time),
     ...merchant.extras(time),
+    ...landing.extras(time),
     ...altar.extras(time),
     ...spring.extras(time),
     ...cave.extras(),
@@ -3288,6 +3344,7 @@ async function boot(): Promise<void> {
     director.placeLabels(fake);
     shop.placeLabels(fake);
     merchant.placeLabels(fake);
+    landing.placeLabels(fake);
     const out: { h: string; x: number; y: number; s?: number }[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('.room-labels:not(.net-labels) > *')) {
       if (el.offsetParent === null) continue;
@@ -3603,7 +3660,7 @@ async function boot(): Promise<void> {
       }),
       ...wild.map((a) => snapActor(a, netIds.of(a), false)),
       // Les figurants : le vendeur et les mercenaires de la boutique, Miaouss, les prisonniers de grotte.
-      ...[...shop.npcs, ...merchant.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...cave.npcs].map((a) => snapActor(a, netIds.of(a), false, true)),
+      ...[...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...cave.npcs].map((a) => snapActor(a, netIds.of(a), false, true)),
     ];
     net.broadcast({
       t: 'snap',
@@ -3742,6 +3799,7 @@ async function boot(): Promise<void> {
     statSheet.close?.();
     shop.clear();
     merchant.clear();
+    landing.clear();
     spring.clear();
     altar.clear();
     dojo.clear();
@@ -4167,8 +4225,9 @@ async function boot(): Promise<void> {
           altar.update(0, s, m, Math.random);
           dojo.update(0, s, m, Math.random);
           pension.update(0, s, m, Math.random);
+          landing.update(0, s, m);
         });
-        sendPrompt(m, [chests, shop, spring, altar, dojo, pension].map((x) => x.promptHtml()).join(''));
+        sendPrompt(m, [chests, shop, spring, altar, dojo, pension, landing].map((x) => x.promptHtml()).join(''));
       }
     }
     if (outside()) berries.update(dt, player, level(save, 'magnet') > 0);
@@ -4178,6 +4237,8 @@ async function boot(): Promise<void> {
     shop.update(dt, sample, player, world);
     if (outside()) merchant.update(dt, sample, player);
     else merchant.hide();
+    if (outside()) landing.update(dt, sample, player);
+    else landing.hide();
     // Les habitants des salles calmes d'abord : [E] près de l'un d'eux lui parle, la salle ne le reprend pas.
     const talked = outside() && residents.update(dt, world, player, sample, Math.random);
     if (!outside()) residents.hide();
@@ -4192,7 +4253,7 @@ async function boot(): Promise<void> {
     // Les Pokémon des places (boutique, salles spéciales, prisonniers de grotte) : leur pose « Idle »
     // ne bouclait pas (retour de test du 16 novembre 2026 : « on dirait qu'ils sont juste fixes »).
     // Ils se tournent vers toi quand tu approches, s'ils ne sont pas en pleine action.
-    for (const n of [...shop.npcs, ...merchant.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...cave.npcs]) {
+    for (const n of [...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...cave.npcs]) {
       n.tickTimers(dt);
       n.animT += dt;
       const near = Math.hypot(player.x - n.x, player.y - n.y) < 4;
@@ -4295,7 +4356,7 @@ async function boot(): Promise<void> {
     const extras = [...runExtras(), ...camp.extras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
-    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
+    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
     document.body.classList.toggle('modal', paused());
@@ -4307,6 +4368,7 @@ async function boot(): Promise<void> {
     director.placeLabels(proj);
     shop.placeLabels(proj);
     merchant.placeLabels(proj);
+    landing.placeLabels(proj);
     spring.placeLabels(proj);
     altar.placeLabels(proj);
     dojo.placeLabels(proj);

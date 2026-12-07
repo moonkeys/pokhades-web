@@ -243,6 +243,8 @@ export interface RoomHost {
   claimShards(): void;
   /** On s'engage dans la bouche d'une grotte, pendant que l'écran est noir (cf. CaveDirector). */
   enterCave(): void;
+  /** Tour du temple : on a monté l'escalier ouvert (openStairs) ; l'écran est noir, l'étage suivant se charge. */
+  climb(): void;
   /** Chrono du Défi, en secondes (null : on le masque). */
   setTimer(seconds: number | null, goal?: string): void;
   /** Défi raté : les sauvages encore debout s'enfuient. */
@@ -314,6 +316,9 @@ export class RoomDirector {
   private caveLabel: HTMLElement | null = null;
   private caveAt: { x: number; y: number } | null = null;
   private toCave = false;
+  /** Tour du temple : l'escalier vers l'étage suivant, une fois ouvert (openStairs), et son étiquette. */
+  private stairs: { x: number; y: number; half: number; color: string; label: HTMLElement } | null = null;
+  private toStairs = false;
   /** Salle spéciale en cours, temps restant du Défi, Défi raté. */
   private special: SpecialId | null = null;
   /** Salle sans ennemis, portes ouvertes d'emblée : le marchand, la Source, l'Autel, le Dojo, la Pension. */
@@ -489,7 +494,8 @@ export class RoomDirector {
     this.total = this.waves.reduce((s, w) => s + w.length, 0);
     // Portes fermées dès l'arrivée : autant que la carte en offre, une seule autour de la boutique et du boss.
     // Chaque offre dit sur quelle sortie elle s'ouvre (Run.pickExits : les routes du côté de leur biome).
-    // Le temple n'a pas de porte : on n'en sort qu'en tombant (ou en venant à bout de toutes les vagues).
+    // Le temple n'a pas de porte : on n'en sort qu'en tombant (ou en venant à bout de toutes les
+    // vagues) ; on y monte par l'escalier du fond, une fois l'étage vaincu (openStairs).
     const offers = this.special === 'temple' ? [] : run.offers(run.exitCount(world.exits.length), world.exits.map((e) => e.side));
     // Devant le boss, la porte n'annonce que lui : pas d'icône de récompense.
     this.doors = offers.map((offer, i) => ({
@@ -664,6 +670,12 @@ export class RoomDirector {
           this.toCave = false;
           this.phase = 'open';
           this.host.enterCave();
+          break;
+        }
+        // Écran noir en haut de l'escalier de la tour : l'étage suivant (climb rappelle start()).
+        if (this.fade >= 1 && this.toStairs) {
+          this.toStairs = false;
+          this.host.climb();
           break;
         }
         // Écran noir : on change de salle (nextRoom rappelle start(), qui repasse en 'intro').
@@ -890,6 +902,33 @@ export class RoomDirector {
     this.incoming = null;
   }
 
+  /**
+   * Tour du temple : l'étage vaincu et ses objets pris (run/landing.ts, l'éboulis levé), l'escalier du
+   * fond s'ouvre (retour du 7 décembre 2026 : « il faut que la personne monte la tour elle-même sur
+   * les escaliers, pas qu'on se téléporte directement dans l'étage suivant »). Une lueur à son pied,
+   * une étiquette au-dessus ; on y monte à pied (updateOpen), en ligne n'importe qui de l'équipe.
+   */
+  openStairs(world: WorldMap, next: string, color: string): void {
+    const c = world.climb;
+    if (!c || this.stairs) return;
+    // Comme une porte de route (biomeLabel) : l'étage en grand, à la couleur de la lueur.
+    const label = this.label('', color);
+    label.classList.add('open', 'route');
+    const name = document.createElement('span');
+    name.className = 'room-biome';
+    name.textContent = `↑ ${next}`;
+    name.style.setProperty('--b', color);
+    label.prepend(name);
+    this.stairs = { ...c, color, label };
+    // La rampe se débloque (les trois cases du milieu, entre les rambardes) : on la gravit à pied
+    // (retour du 7 décembre 2026 : « qu'on puisse monter normal »). Les invités en ligne bâtissent
+    // leur salle chez eux : ils la gardent bloquée (l'hôte, lui, fait monter toute l'équipe).
+    const cx = Math.floor(c.x);
+    for (let y = Math.floor(c.y) - 4; y < Math.floor(c.y); y++) for (let x = cx - 1; x <= cx + 1; x++) world.blocked[y * world.w + x] = 0;
+    sfx('doorOpen');
+    this.host.message('L’escalier est ouvert : monte à l’étage suivant');
+  }
+
   private openDoors(): void {
     this.phase = 'open';
     sfx('doorOpen');
@@ -950,6 +989,14 @@ export class RoomDirector {
     const cave = world.cave;
     if (cave && !cave.used && everyone.some((a) => Math.abs(a.x - (cave.x + 0.5)) < 0.9 && a.y < cave.y + 1.75)) {
       this.toCave = true;
+      this.phase = 'fadeOut';
+      sfx('doorEnter');
+      return;
+    }
+    // L'escalier de la tour : on le gravit, et l'écran passe au noir vers le haut des marches.
+    const st = this.stairs;
+    if (st && everyone.some((a) => Math.abs(a.x - st.x) < st.half && a.y < st.y - 2.4)) {
+      this.toStairs = true;
       this.phase = 'fadeOut';
       sfx('doorEnter');
       return;
@@ -1136,6 +1183,8 @@ export class RoomDirector {
     this.layer.hidden = false;
     this.caveLabel = null;
     this.pedestal = null;
+    this.stairs = null;
+    this.toStairs = false;
     this.doors = [];
     this.incoming = null;
   }
@@ -1268,6 +1317,31 @@ export class RoomDirector {
       }
     }
 
+    // L'escalier ouvert de la tour : la lueur d'une porte ouverte au pied des marches, et des
+    // particules qui montent le long de l'escalier.
+    const st = this.stairs;
+    if (st) {
+      const cx = sx(st.x);
+      const cy = sy(st.y);
+      const rx = (st.half + 0.6) * TILE * k;
+      const ry = 1.1 * TILE * k * 0.6;
+      b.globalCompositeOperation = 'lighter';
+      const g = b.createRadialGradient(cx, cy, 0, cx, cy, rx);
+      g.addColorStop(0, withAlpha(st.color, 0.55 + 0.15 * Math.sin(time * 3)));
+      g.addColorStop(1, withAlpha(st.color, 0));
+      b.fillStyle = g;
+      b.beginPath();
+      b.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      b.fill();
+      for (let i = 0; i < 26; i++) {
+        const ph = (time * 0.25 + i * 0.137) % 1;
+        const ox = (((i * 0.618) % 1) - 0.5) * 2 * st.half;
+        b.fillStyle = withAlpha(st.color, 1 - ph);
+        b.fillRect(sx(st.x + ox), cy - Math.round(ph * 4 * TILE * k), 2 * k, 2 * k);
+      }
+      b.globalCompositeOperation = 'source-over';
+    }
+
     const p = this.pedestal;
     if (p) {
       // L'icône de la récompense flotte au-dessus de son ombre (src/ui/rewardicons.ts).
@@ -1291,6 +1365,37 @@ export class RoomDirector {
     }
   }
 
+  /**
+   * Après l'étalonnage de la salle, avec les torches (renderer.ts) : l'escalier ouvert de la tour
+   * luit dans la pénombre de l'étage. La lueur de drawOverlay, passée sous l'assombrissement, s'y
+   * voyait à peine. (L'invité en ligne n'a que celle-là : drawOverlay seul lui est rejoué.)
+   */
+  drawLight(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, time: number): void {
+    const st = this.stairs;
+    if (!st) return;
+    const cx = (st.x * TILE - camX) * k;
+    const foot = (st.y * TILE - camY) * k;
+    const pulse = 0.85 + 0.15 * Math.sin(time * 3);
+    b.globalCompositeOperation = 'lighter';
+    // Les marches, éclairées d'en bas.
+    const w = (st.half + 0.2) * TILE * k;
+    const up = b.createLinearGradient(0, foot, 0, foot - 4 * TILE * k);
+    up.addColorStop(0, withAlpha(st.color, 0.3 * pulse));
+    up.addColorStop(1, withAlpha(st.color, 0));
+    b.fillStyle = up;
+    b.fillRect(cx - w, foot - 4 * TILE * k, w * 2, 4 * TILE * k);
+    // La flaque de lumière à leur pied.
+    const r = (st.half + 1.5) * TILE * k;
+    const g = b.createRadialGradient(cx, foot, 0, cx, foot, r);
+    g.addColorStop(0, withAlpha(st.color, 0.4 * pulse));
+    g.addColorStop(1, withAlpha(st.color, 0));
+    b.fillStyle = g;
+    b.beginPath();
+    b.ellipse(cx, foot, r, r * 0.5, 0, 0, Math.PI * 2);
+    b.fill();
+    b.globalCompositeOperation = 'source-over';
+  }
+
   /** Étiquettes HTML des portes ouvertes et de la récompense, recalées sur la caméra. */
   placeLabels(proj: Projector): void {
     for (const d of this.doors) {
@@ -1312,6 +1417,12 @@ export class RoomDirector {
       const c = this.caveAt;
       const p = proj.toCss(c.x + 0.5, c.y - 1.4);
       this.caveLabel.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+    }
+    if (this.stairs) {
+      // En haut des marches (quatre rangées au-dessus du pied) : sous le bord haut de l'écran, au-dessus
+      // de qui les gravit.
+      const p = proj.toCss(this.stairs.x, this.stairs.y - 3.6);
+      this.stairs.label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     }
     if (this.pedestal) {
       const p = proj.toCss(this.pedestal.x, this.pedestal.y - 2.2);

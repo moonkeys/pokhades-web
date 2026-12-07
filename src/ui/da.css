@@ -6209,3 +6209,18 @@ img.ess-ico.shiny-inline {
 .has-shiny > .cs-new {
   left: max(14px, calc(1.5 * var(--u)));
 }
+
+/* La tour, onglet « Ce qu'on y combat » (campscreen.ts, renderTempleFoes ; retour du 7 décembre
+   2026 : la surprise) : un étage pas encore atteint n'a qu'un point d'interrogation, et pâlit. */
+.cs-temple-q {
+  display: grid;
+  place-items: center;
+  width: calc(4.4 * var(--u));
+  height: calc(4.4 * var(--u));
+  font-family: var(--head);
+  font-size: calc(2.6 * var(--u));
+  color: rgba(20, 16, 14, 0.45);
+}
+.cs-temple-floor.unknown {
+  opacity: 0.7;
+}

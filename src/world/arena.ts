@@ -433,6 +433,9 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   // (5 cases de large), ou au dernier étage l'autel, la façade du temple (7 cases).
   const back = theme ? 2 : 3;
   place(theme ? TOWER.stairs : CAMP_PROPS.ruins, cc * TILE + TILE / 2, cc - back, cc + back, Y0 + 3);
+  // L'escalier se gravit (retour du 7 décembre 2026 : « qu'on puisse monter normal ») : trié par son
+  // haut, comme un sol, celui qui y monte est dessiné dessus.
+  if (theme) objects[objects.length - 1].sortY = Y0 * TILE;
   for (let y = Y0; y < Y0 + 3; y++) for (let x = cc - back; x <= cc + back; x++) blocked[idx(x, y)] = 1;
   // Les colonnades : une statue toutes les 5 rangées sur chaque flanc, une torche entre deux.
   const statues: number[] = [];
@@ -605,6 +608,15 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   // ailleurs, le « chemin », pour qu'on n'y glisse pas.
   world.patch.set(ice);
   world.face.fill(0);
+  // L'emblème Poké Ball des arènes au sol, au centre de chaque étage (retour du 7 décembre 2026 :
+  // « un symbole Poké Ball sur chaque étage, comme il y a dans toutes les arènes ») : là où se battent
+  // les vagues, et où Roigada apparaît, l'étage vaincu (run/landing.ts). L'emblème est translucide
+  // (un tiers d'opacité, fait pour l'herbe des arènes) : sur les dallages de la tour, glace comprise,
+  // il disparaissait ; posé trois fois, il se lit sans trancher sur le sol.
+  const hy = Math.floor((Y0 + Y1) / 2);
+  for (let k = 0; k < 3; k++)
+    for (let r = 0; r < ARENA_BALL.h; r++)
+      for (let col = 0; col < ARENA_BALL.w; col++) decals.push({ tile: [ARENA_BALL.tile[0] + col, ARENA_BALL.tile[1] + r], x: cc - 1 + col, y: hy - 2 + r });
   world.path.set(walk.map((v, i) => (v && !beds[i] && !snow[i] && !ice[i] && !water[i] ? 1 : 0)));
   world.inside.set(walk);
   world.blocked.set(blocked);
@@ -623,6 +635,10 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   world.chest = null;
   world.cave = null;
   world.front = null;
+  // L'escalier bloque ses rangées Y0 à Y0 + 3 tant que l'étage n'est pas vaincu ; ouvert, sa rampe
+  // (les trois cases du milieu) se débloque et se gravit (run/room.ts, openStairs ; retour du
+  // 7 décembre 2026 : « que la personne monte la tour elle-même », puis « qu'on puisse monter normal »).
+  world.climb = theme ? { x: cc + 0.5, y: Y0 + 4, half: back + 0.5 } : null;
   world.paving = paving;
   world.spawn = spawn;
   world.hub = { x: cc + 0.5, y: (Y0 + Y1) / 2 };

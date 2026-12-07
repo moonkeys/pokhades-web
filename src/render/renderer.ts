@@ -924,7 +924,7 @@ export class Renderer {
       const [, , w, h] = o.sprite.rect;
       const top = o.y - o.sprite.foot;
       if (o.x + w / 2 < camX || o.x - w / 2 > camX + this.viewW || top > camY + this.viewH || top + h < camY) continue;
-      items.push({ y: o.y, obj: o });
+      items.push({ y: o.sortY ?? o.y, obj: o });
     }
     for (const p of placed) items.push({ y: p.y, actor: p });
     for (const e of extras) items.push({ y: e.y, extra: e });
@@ -1284,6 +1284,9 @@ export class Renderer {
       }
       b.globalCompositeOperation = 'source-over';
     }
+
+    // L'escalier ouvert de la tour du temple (run/room.ts) : lui aussi luit après l'assombrissement.
+    director.drawLight(b, camX, camY, k, time);
 
     // Feux de camp (le Repaire) : un grand halo orangé qui palpite, la place s'éclaire autour.
     if (world.fires?.length) {
