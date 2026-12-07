@@ -1028,7 +1028,8 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   l'escalier à monter ») : plus de don entre deux étages ; un éboulis bouche
   l'escalier pendant les vagues, Roigada surgit en fumée au centre (sur
   l'emblème Poké Ball, nouveau à chaque étage) avec six objets qui flottent,
-  trois à prendre avec [E], puis il lève l'éboulis et l'on gravit la rampe ; le terrain d'au-dessus reste une surprise, et l'écran de Roigada
+  trois à prendre avec [E], puis il lève l'éboulis et l'on gravit l'escalier
+  qui monte vers le nord, hors de la salle ; le terrain d'au-dessus reste une surprise, et l'écran de Roigada
   n'a plus que deux onglets. À juger en jeu : l'équilibre des objets (chacun
   ≈ un demi-don Commun, trois par palier) ; la Potion Max trop forte ou
   trop faible selon l'état de l'équipe. À tester à deux onglets : un invité

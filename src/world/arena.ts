@@ -429,14 +429,16 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
     objects.push({ sprite: sp, x: px, y: (cy + 1) * TILE - 1, fades: false });
     for (let x = cx0; x <= cx1; x++) blocked[idx(x, cy)] = 1;
   };
-  // Le fond, qui ferme la salle au nord sur toute sa hauteur : l'escalier vers l'étage d'au-dessus
-  // (5 cases de large), ou au dernier étage l'autel, la façade du temple (7 cases).
-  const back = theme ? 2 : 3;
-  place(theme ? TOWER.stairs : CAMP_PROPS.ruins, cc * TILE + TILE / 2, cc - back, cc + back, Y0 + 3);
-  // L'escalier se gravit (retour du 7 décembre 2026 : « qu'on puisse monter normal ») : trié par son
-  // haut, comme un sol, celui qui y monte est dessiné dessus.
-  if (theme) objects[objects.length - 1].sortY = Y0 * TILE;
-  for (let y = Y0; y < Y0 + 3; y++) for (let x = cc - back; x <= cc + back; x++) blocked[idx(x, y)] = 1;
+  // Le fond du dernier étage : l'autel, la façade du temple (7 cases). Aux autres, rien dans la
+  // salle : l'escalier part du bord nord et monte vers le nord, hors de la salle, dans le noir
+  // (run/landing.ts le dessine ; retour du 7 décembre 2026 : « pas juste passer à travers
+  // l'escalier et se téléporter, c'est bizarre ; des escaliers classiques, à l'extérieur de la map,
+  // qui montent vers l'étage suivant »). L'escalier d'Essentials posé dans la salle (TOWER.stairs) se
+  // lisait comme un décor qu'on traversait.
+  if (!theme) {
+    place(CAMP_PROPS.ruins, cc * TILE + TILE / 2, cc - 3, cc + 3, Y0 + 3);
+    for (let y = Y0; y < Y0 + 3; y++) for (let x = cc - 3; x <= cc + 3; x++) blocked[idx(x, y)] = 1;
+  }
   // Les colonnades : une statue toutes les 5 rangées sur chaque flanc, une torche entre deux.
   const statues: number[] = [];
   for (let y = Y0 + 4; y <= Y1 - 2; y += 5) {
@@ -635,10 +637,10 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   world.chest = null;
   world.cave = null;
   world.front = null;
-  // L'escalier bloque ses rangées Y0 à Y0 + 3 tant que l'étage n'est pas vaincu ; ouvert, sa rampe
-  // (les trois cases du milieu) se débloque et se gravit (run/room.ts, openStairs ; retour du
-  // 7 décembre 2026 : « que la personne monte la tour elle-même », puis « qu'on puisse monter normal »).
-  world.climb = theme ? { x: cc + 0.5, y: Y0 + 4, half: back + 0.5 } : null;
+  // L'escalier : trois cases de large, du bord nord de la salle (Y0) au bord de la carte, hors de la
+  // salle (bloqué comme tout le noir) ; ouvert, il se débloque et se gravit (run/room.ts,
+  // openStairs ; retour du 7 décembre 2026 : « que la personne monte la tour elle-même »).
+  world.climb = theme ? { x: cc + 0.5, y: Y0, half: 1.5 } : null;
   world.paving = paving;
   world.spawn = spawn;
   world.hub = { x: cc + 0.5, y: (Y0 + Y1) / 2 };

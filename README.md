@@ -1676,11 +1676,17 @@ détruit, réparé, bloqué. » Et pour l'écran de Roigada au Repaire : « just
 une explication très vite fait, un onglet pour dire ce qu'on combat ; il faut pas savoir le nom
 d'étage à l'avance, c'est quand on l'atteint qu'on sait. Comme ça il y a la surprise. » Et, sur
 la première version : « Roigada et ses objets, au centre de la tour ; un symbole Poké Ball sur
-chaque étage, comme dans toutes les arènes ; l'escalier, qu'on puisse monter normal. »
+chaque étage, comme dans toutes les arènes ; l'escalier, qu'on puisse monter normal », puis
+« des escaliers classiques, à l'extérieur de la map, qui montent vers l'étage suivant ».
 
-- **L'éboulis** (`run/landing.ts`, `TowerLanding.start`) : pendant les vagues, des rochers bruns
-  bouchent le pied de l'escalier (les marches étaient déjà bloquées ; l'éboulis dit pourquoi). Ils
-  se trient devant l'escalier, sinon son dessin les recouvre.
+- **L'escalier** (`run/landing.ts`, `drawSteps` ; `WorldMap.climb`) : un escalier droit de trois
+  cases, qui part du bord nord de la salle et monte vers le nord, hors de la salle, jusqu'au bord de
+  la carte : des marches de pierre grise entre deux joues, qui se perdent dans le noir en montant.
+  Il remplace l'escalier d'Essentials posé dans la salle, qu'on avait l'air de traverser (« pas juste
+  passer à travers l'escalier et se téléporter, c'est bizarre ; des escaliers classiques, à
+  l'extérieur de la map, qui montent vers l'étage suivant »). Le hall de Lugia garde son autel.
+- **L'éboulis** (`TowerLanding.start`) : pendant les vagues, des rochers bruns bouchent le bas de
+  l'escalier (ses cases, hors de la salle, sont bloquées ; l'éboulis dit pourquoi).
 - **Roigada surgit** (`arrive`) : l'étage vaincu (et le soin de moitié, comme avant), Roigada
   apparaît dans trois nuages au centre de l'étage, debout sur l'emblème Poké Ball (`fx.poof`, relayé
   aux invités) ; six objets apparaissent un à un en éventail devant lui et flottent comme les
@@ -1698,9 +1704,8 @@ chaque étage, comme dans toutes les arènes ; l'escalier, qu'on puisse monter n
   la pensée (les pierres montent en tremblant, nimbées de rose, et partent en fumée), puis
   `RoomDirector.openStairs` : une lueur chaude au pied des marches et des particules qui montent
   (`drawOverlay`, et `drawLight` après l'assombrissement de la salle, sinon elle s'y perdait),
-  l'étiquette « ↑ Étage N ». La rampe (les trois cases du milieu) se débloque et on la gravit
-  (l'escalier se trie par son haut, `WorldObject.sortY` : qui le monte est dessiné dessus) ; en haut
-  des marches, écran noir, l'étage suivant (`RoomHost.climb`), et son terrain annoncé à l'arrivée. Le terrain d'au-dessus n'est dit nulle part
+  l'étiquette « ↑ Étage N ». Ses cases se débloquent et on le gravit vers le nord ; en haut des
+  marches, écran noir, l'étage suivant (`RoomHost.climb`), et son terrain annoncé à l'arrivée. Le terrain d'au-dessus n'est dit nulle part
   avant : même lumière à tous les étages, pas de nom sur l'étiquette.
 - **L'écran de Roigada** (`ui/campscreen.ts`, `renderTemple`) : deux onglets. « La tour » : trois
   lignes, le record, l'entrée. « Ce qu'on y combat » : un étage par ligne, dévoilé (terrain, vagues)
@@ -1709,9 +1714,9 @@ chaque étage, comme dans toutes les arènes ; l'escalier, qu'on puisse monter n
 - **L'emblème Poké Ball** des arènes (`ARENA_BALL`) au sol, au centre de chaque étage (« comme il y a
   dans toutes les arènes ») : posé en trois couches, l'emblème étant fait translucide pour l'herbe.
 - **En ligne** : l'hôte tient le palier ; un invité prend aussi un objet avec [E] (`asGuest`, son
-  invite lui est envoyée). L'invité bâtit sa salle chez lui et y garde la rampe bloquée : c'est
+  invite lui est envoyée). L'invité bâtit sa salle chez lui et y garde l'escalier bloqué : c'est
   l'hôte (ou qui la gravit chez lui) qui fait monter toute l'équipe. Pas encore essayé à deux onglets.
-- **Captures** : `node scripts/shoot.mjs tour-palier tour-escalier` (la scène attend que la salle
+- **Captures** : `node scripts/shoot.mjs tour-palier tour-escalier tour-escalier-nord` (la scène attend que la salle
   tourne : à froid, Chrome sans écran restait figé plusieurs secondes sur l'intro).
 
 ## Repaire agrandi, temple redécoré, tableau de bord (27 novembre 2026)

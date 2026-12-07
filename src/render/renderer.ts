@@ -924,7 +924,7 @@ export class Renderer {
       const [, , w, h] = o.sprite.rect;
       const top = o.y - o.sprite.foot;
       if (o.x + w / 2 < camX || o.x - w / 2 > camX + this.viewW || top > camY + this.viewH || top + h < camY) continue;
-      items.push({ y: o.sortY ?? o.y, obj: o });
+      items.push({ y: o.y, obj: o });
     }
     for (const p of placed) items.push({ y: p.y, actor: p });
     for (const e of extras) items.push({ y: e.y, extra: e });

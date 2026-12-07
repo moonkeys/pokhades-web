@@ -143,6 +143,8 @@ const SCENES = [
   ...[
     { name: 'tour-palier', floor: 1, biome: 'prairie', take: [] },
     { name: 'tour-escalier', floor: 2, biome: 'volcan', take: [0, 2, 5] },
+    // Le même, l'escalier droit qui sort de la salle vers le nord (note « Un vrai escalier »).
+    { name: 'tour-escalier-nord', floor: 2, biome: 'volcan', take: [0, 2, 5] },
   ].map((s) => ({
     name: s.name,
     path: '/?debug',
