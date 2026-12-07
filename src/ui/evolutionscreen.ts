@@ -1,3 +1,5 @@
+import { setArt } from '../assets/pmd';
+import { shinyMark } from './essicon';
 import { typeColor } from '../render/combatfx';
 import { species } from './campscreen';
 import { typePill } from './hud';
@@ -21,6 +23,8 @@ export interface EvolvingMon {
   id: number;
   name: string;
   level: number;
+  /** Chromatique (meta/shiny.ts) : il le reste, quelle que soit la forme choisie. */
+  shiny?: boolean;
 }
 
 const COLS = 4;
@@ -70,7 +74,7 @@ export class EvolutionScreen {
 
     const who = el('div', 'evo-from', page);
     const art = el('img', 'art', who) as HTMLImageElement;
-    art.src = `/game/artwork/${from.id}.png`;
+    setArt(art, from.id, from.shiny);
     art.alt = '';
     art.draggable = false;
     const txt = el('div', '', who);
@@ -81,9 +85,10 @@ export class EvolutionScreen {
     this.cards = ids.map((id, i) => {
       const card = el('button', 'starter-card da-paper', grid);
       const img = el('img', 'art', card) as HTMLImageElement;
-      img.src = `/game/artwork/${id}.png`;
+      setArt(img, id, from.shiny);
       img.alt = '';
       img.draggable = false;
+      if (from.shiny) shinyMark(card);
       const nm = el('b', 'nm', card, `#${id}`);
       const types = el('div', 'types', card);
       void species(id).then((d) => {

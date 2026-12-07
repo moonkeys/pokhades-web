@@ -1,4 +1,5 @@
-import { essIcon, type EssIconKind } from './essicon';
+import { essIcon, shinyMark, type EssIconKind } from './essicon';
+import { setArt } from '../assets/pmd';
 import { RESOURCES, RESOURCE_IDS, SHARDS, type ResourceId } from '../meta/catalog';
 import { resIcon } from './resicon';
 import { curve, spray } from './spray';
@@ -32,6 +33,8 @@ export interface Notice {
   title?: string;
   text: string;
   art?: number;
+  /** L'illustration chromatique de `art` (meta/shiny.ts), marquée d'un éclat. */
+  shiny?: boolean;
   /** Icône d'Essentials (ui/essicon.ts) ; sans icône ni image, l'Étoile (exploits, nouvelles). */
   icon?: EssIconKind;
   /** Couleur du bord. */
@@ -242,8 +245,9 @@ export class RunHud {
       img.alt = '';
     } else if (n.art) {
       const img = el('img', '', ico) as HTMLImageElement;
-      img.src = `/game/artwork/${n.art}.png`;
+      setArt(img, n.art, n.shiny);
       img.alt = '';
+      if (n.shiny) shinyMark(ico);
     } else essIcon(n.icon ?? 'feat', ico);
     const body = el('div', '', card);
     if (n.title) el('b', '', body, n.title);

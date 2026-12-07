@@ -9,7 +9,7 @@ import '@fontsource/bangers';
 import { audio, cry, sfx } from './audio/audio';
 import { MUSIC, type MusicId } from './audio/sounds';
 import { buildAtlas } from './assets/atlas';
-import { PLAYER_ACTIONS, WILD_ACTIONS, loadImage, loadInfo, loadSheet } from './assets/pmd';
+import { PLAYER_ACTIONS, WILD_ACTIONS, artUrl, loadImage, loadInfo, loadSheet } from './assets/pmd';
 import { sheetIdOf } from './data/forms';
 import { megaById, megaFormsOf, type MegaForm } from './data/megas';
 import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, MASTER_DEFEAT, type Champion } from './data/champions';
@@ -19,7 +19,8 @@ import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from 
 import { CampScreen, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
-import { addMon, capacity, exile, grantAlly, grantChampion, isFull, level, loadSave, markSeen, onSaveWritten, monName, ownedSpecies, ownsSpecies, recordDefeat, resetSave, roster, speciesOf, startLevel, welcomeMon, writeSave } from './meta/save';
+import { addMon, capacity, exile, grantAlly, grantChampion, isFull, isShiny, level, loadSave, markSeen, onSaveWritten, monName, ownedSpecies, ownsSpecies, recordDefeat, resetSave, roster, shinyRecruit, speciesOf, startLevel, welcomeMon, writeSave } from './meta/save';
+import { baseOf, canBeShiny, rollShiny } from './meta/shiny';
 import { applyTraits, natureText } from './meta/mons';
 import { quest, questEvent, type QuestEvent, contractEvent, contractText } from './meta/quests';
 import { leagueOpen, noteBoon, readyFeats } from './meta/feats';
@@ -387,10 +388,25 @@ async function boot(): Promise<void> {
   const campScreen = new CampScreen(document.body);
   const netBadge = new NetBadge(document.body);
   combat.notify = (text) => runHud.message(text);
-  /** Une espèce vient d'être débloquée : on la salue (CombatArena, « ★ X rejoint la rébellion ! »). */
-  const welcome = (id: number) => {
+  /**
+   * Un chromatique vaincu (meta/shiny.ts) : sa forme de base `species` attend au Repaire, chromatique,
+   * sans jauge à remplir. En ligne, l'hôte l'envoie aussi à chacun de ses invités (message `shiny`),
+   * qui le reçoivent dans leur propre sauvegarde par la même fonction (décidé le 7 décembre 2026 :
+   * « chacun le sien » ; avant, l'invité voyait le chromatique mais n'en gardait rien).
+   */
+  const grantShiny = (species: number, origin: string) => {
+    shinyRecruit(save, species, origin);
+    writeSave(save);
+    if (net.role === 'host' && net.inRun) net.broadcast({ t: 'shiny', species, origin });
     sfx('pkmnGet', -4);
-    void loadInfo(id).then((i) => runHud.notify({ title: 'Débloqué', text: `${i.name} rejoint la rébellion !`, art: id, color: 'var(--yel)' }));
+    void loadInfo(species).then((i) =>
+      runHud.notify({ title: origin === 'temple' ? `${i.name} chromatique !` : 'Un chromatique !', text: `${i.name} chromatique veut rejoindre la rébellion : Dracolosse te le présentera au Repaire.`, art: species, shiny: true, color: '#ffe680' }),
+    );
+  };
+  /** Une espèce vient d'être débloquée : on la salue (CombatArena, « ★ X rejoint la rébellion ! »). */
+  const welcome = (id: number, shiny = false, title = 'Débloqué') => {
+    sfx('pkmnGet', -4);
+    void loadInfo(id).then((i) => runHud.notify({ title, text: `${i.name}${shiny ? ' chromatique' : ''} rejoint la rébellion !`, art: id, shiny, color: 'var(--yel)' }));
   };
   // Chaque ennemi tombé en run compte pour son espèce, qui l'achève importe peu
   // (GameManager.record_defeat) ; le dixième d'une forme de base la débloque.
@@ -402,6 +418,11 @@ async function boot(): Promise<void> {
       sfx('pkmnGet', -4);
       void loadInfo(e.speciesId).then((i) => runHud.notify({ title: 'Une recrue !', text: `${i.name} veut rejoindre la rébellion : il t’attend au Repaire.`, art: e.speciesId, color: 'var(--yel)' }));
     }
+    // Un chromatique vaincu (meta/shiny.ts) : sa forme de base attend au Repaire, chromatique, sans
+    // jauge à remplir. Le légendaire chromatique du temple, lui, rejoint à la fin de son étage
+    // (templeFloorDone) : vaincu ici, il n'a pas encore « gagné » l'étage.
+    if (e.shiny && e.role === 'wild') grantShiny(baseOf(e.speciesId), run.biome);
+    if (e.shiny && e.role === 'boss' && templeRun) templeShiny = true;
     questProgress({ kind: 'kill', types: e.pokemon?.types ?? [], weather: weatherNow() });
   };
   /**
@@ -515,7 +536,7 @@ async function boot(): Promise<void> {
     const points = members.length * PENSION_LEVELS + 1 + run.act;
     const price = PENSION_LEVEL_PRICE * (run.act + 1);
     trainScreen.show(
-      members.map(({ m, i }) => ({ key: i, species: m.speciesId, name: m.pokemon!.name, level: m.pokemon!.level })),
+      members.map(({ m, i }) => ({ key: i, species: m.speciesId, name: m.pokemon!.name, level: m.pokemon!.level, shiny: m.shiny })),
       points,
       (alloc) => {
         let total = 0;
@@ -547,11 +568,11 @@ async function boot(): Promise<void> {
     );
   };
   const pensionSwap = (done: (ok: boolean | null) => void) => {
-    const outs = homeMembers().map(({ m, i }) => ({ key: i, species: m.speciesId, name: m.pokemon!.name, level: m.pokemon!.level, ko: m.deathT >= 0 || m.pokemon!.fainted }));
+    const outs = homeMembers().map(({ m, i }) => ({ key: i, species: m.speciesId, name: m.pokemon!.name, level: m.pokemon!.level, ko: m.deathT >= 0 || m.pokemon!.fainted, shiny: m.shiny }));
     const inTeam = new Set(team.map((m) => m.baseId));
     const ins = roster(save)
       .filter((uid) => !inTeam.has(uid) && !save.team.includes(uid) && !busy(save, uid))
-      .map((uid) => ({ key: uid, species: speciesOf(save, uid), name: monName(save, uid, '…'), level: startLevel(save, uid, BASE_TEAM_LEVEL) }));
+      .map((uid) => ({ key: uid, species: speciesOf(save, uid), name: monName(save, uid, '…'), level: startLevel(save, uid, BASE_TEAM_LEVEL), shiny: isShiny(save, uid) }));
     if (net.inRun || !outs.length || !ins.length) return done(false);
     // Les noms des libérés sans surnom : ceux de leur espèce, chargés avant d'ouvrir l'écran.
     void Promise.all(ins.map(async (e) => (e.name === '…' ? { ...e, name: (await loadInfo(e.species)).name } : e))).then((named) =>
@@ -575,7 +596,7 @@ async function boot(): Promise<void> {
           writeSave(save);
           fx.ballSend(m.x, m.y);
           cry(m.speciesId, -4);
-          runHud.notify({ title: 'Échange', text: `${old.pokemon?.name ?? '?'} rentre au Repaire ; ${named.find((e) => e.key === uid)?.name ?? '?'} rejoint l’équipe.`, art: m.speciesId });
+          runHud.notify({ title: 'Échange', text: `${old.pokemon?.name ?? '?'} rentre au Repaire ; ${named.find((e) => e.key === uid)?.name ?? '?'} rejoint l’équipe.`, art: m.speciesId, shiny: m.shiny });
           done(true);
         },
         () => done(null),
@@ -679,7 +700,7 @@ async function boot(): Promise<void> {
     const choices = m.remote || m.runAlly ? [] : evolutionChoices(mon.id, mon.level);
     if (choices.length) {
       evolving.add(m);
-      evolutionScreen.show({ id: mon.id, name: mon.name, level: mon.level }, choices, (picked) => {
+      evolutionScreen.show({ id: mon.id, name: mon.name, level: mon.level, shiny: m.shiny }, choices, (picked) => {
         evolving.delete(m);
         if (picked !== null && m.pokemon === mon) beginEvolution(m, mon, picked);
       });
@@ -696,7 +717,7 @@ async function boot(): Promise<void> {
     evolving.add(m);
     // Planche, fiche et stats de la forme suivante d'abord : l'échange, au pic
     // de blanc, doit être instantané.
-    void Promise.all([loadSheet(next, PLAYER_ACTIONS), Pokemon.load(next, mon.level), loadInfo(next)]).then(([sheet, evo, info]) => {
+    void Promise.all([loadSheet(next, PLAYER_ACTIONS, m.shiny), Pokemon.load(next, mon.level), loadInfo(next)]).then(([sheet, evo, info]) => {
       evolving.delete(m);
       // Planche absente, membre tombé ou run finie pendant le chargement : il
       // retentera au prochain niveau.
@@ -764,7 +785,7 @@ async function boot(): Promise<void> {
     if (forms.length > 1) {
       megaUsed = true;
       evolutionScreen.show(
-        { id: mon.id, name: mon.name, level: mon.level },
+        { id: mon.id, name: mon.name, level: mon.level, shiny: m.shiny },
         forms.map((f) => f.id),
         (picked) => {
           input.flush();
@@ -781,7 +802,7 @@ async function boot(): Promise<void> {
   const megaInto = (m: Actor, mon: Pokemon, form: MegaForm) => {
     megaUsed = true;
     evolving.add(m);
-    void Promise.all([loadSheet(sheetIdOf(form.id), PLAYER_ACTIONS), Pokemon.load(form.id, mon.level, false), loadInfo(form.id)]).then(([sheet, mega, info]) => {
+    void Promise.all([loadSheet(sheetIdOf(form.id), PLAYER_ACTIONS, m.shiny), Pokemon.load(form.id, mon.level, false), loadInfo(form.id)]).then(([sheet, mega, info]) => {
       evolving.delete(m);
       // Membre tombé, changé ou run finie pendant le chargement : la Méga de la salle reste à prendre.
       if (!sheet || m.pokemon !== mon || mon.fainted || m.deathT >= 0 || mode !== 'run') {
@@ -854,6 +875,8 @@ async function boot(): Promise<void> {
    * récompenses, sans bilan de run.
    */
   let templeRun = false;
+  /** Le légendaire de l'étage en cours de la tour est tombé chromatique (meta/shiny.ts) : il rejoint avec l'étage. */
+  let templeShiny = false;
   let run = newRunState();
   /** Au Repaire entre deux runs, ou en run. */
   let mode: 'camp' | 'run' = 'camp';
@@ -886,9 +909,15 @@ async function boot(): Promise<void> {
   /** Planches, fiche d'espèce et fiche de combat, chargées en différé. */
   const attach = (a: Actor, isPlayer: boolean, level: number, outfit = false, nick?: string) => {
     void loadInfo(a.speciesId).then((i) => (a.info = i));
-    void Promise.all([loadSheet(a.sheetId ?? a.speciesId, isPlayer ? PLAYER_ACTIONS : WILD_ACTIONS), Pokemon.load(a.speciesId, level)]).then(([sheet, mon]) => {
+    void Promise.all([loadSheet(a.sheetId ?? a.speciesId, isPlayer ? PLAYER_ACTIONS : WILD_ACTIONS, a.shiny), Pokemon.load(a.speciesId, level)]).then(([sheet, mon]) => {
       a.sheet = sheet;
       a.pokemon = mon;
+      // Un chromatique qui surgit en run (meta/shiny.ts) : la gerbe d'étoiles et le tintement des
+      // jeux, et un mot — dans une salle pleine, il faut qu'on le remarque.
+      if (a.shiny && sheet && !isPlayer && mode === 'run' && a.deathT < 0) {
+        fx.shinySparkle(a.x, a.y);
+        void loadInfo(a.speciesId).then((i) => runHud.message(`Un ${i.name} chromatique !`));
+      }
       // Surnom : celui de la sauvegarde pour l'équipe du Repaire, celui choisi à la libération pour une recrue de grotte.
       mon.rename(nick ?? (outfit ? save.mons[a.baseId]?.name : undefined));
       if (outfit) void equip(mon, a.baseId);
@@ -1001,6 +1030,8 @@ async function boot(): Promise<void> {
     // Parti au-delà d'un seuil (Super Bonbon) : il part sous sa forme évoluée,
     // mais reste rangé dans la sauvegarde sous son uid.
     const p = new Actor(evolvedStart(outfit ? speciesOf(save, id) : id, level), x, y, id);
+    // Chromatique : il le reste en run, évolutions et Méga comprises (meta/shiny.ts).
+    p.shiny = outfit && isShiny(save, id);
     // Comme le reste de l'équipe dans cette salle (loadRoom) ; au Repaire, buildTeam décide.
     p.canSwim = mode === 'run' ? director.swim : true;
     // La lave du Volcan, seulement avec la CS Surf (run/hazards.ts : elle brûle).
@@ -1126,7 +1157,7 @@ async function boot(): Promise<void> {
     if (mode === 'run') {
       entries = team.flatMap((a) =>
         a.pokemon
-          ? [{ mon: a.pokemon, item: a.runAlly ? undefined : heldItem(save.held[a.baseId]), ko: a.deathT >= 0 || a.pokemon.fainted, ally: a.runAlly }]
+          ? [{ mon: a.pokemon, item: a.runAlly ? undefined : heldItem(save.held[a.baseId]), ko: a.deathT >= 0 || a.pokemon.fainted, ally: a.runAlly, shiny: a.shiny }]
           : [],
       );
     } else {
@@ -1136,7 +1167,7 @@ async function boot(): Promise<void> {
           const mon = await Pokemon.load(evolvedStart(speciesOf(save, id), lvl), lvl);
           mon.rename(save.mons[id]?.name);
           await equip(mon, id);
-          return { mon, item: heldItem(save.held[id]) };
+          return { mon, item: heldItem(save.held[id]), shiny: isShiny(save, id) };
         }),
       );
     }
@@ -1168,10 +1199,18 @@ async function boot(): Promise<void> {
     journal.show(save, () => input.flush());
   };
 
-  const spawnEnemy = (id: number, level: number, x: number, y: number, role: Actor['role'] = 'wild') => {
+  /** `shiny` : forcé (panneau de test) ; sinon tiré en run (meta/shiny.ts). */
+  const spawnEnemy = (id: number, level: number, x: number, y: number, role: Actor['role'] = 'wild', shiny?: boolean) => {
     const a = new Actor(id, x, y);
     // Barres de PV : 2 pour un Pokémon de champion, 5 pour son as (EnemyAI.gd:200-206).
     a.role = role;
+    // Chromatique (meta/shiny.ts) : un sauvage dont la lignée se recrute, 1 sur 1024 (1 sur 128 en
+    // Horde) ; au temple, le légendaire d'un étage déjà vaincu, 1 sur 16. Charme Chroma compris.
+    const floorBoss = templeRun && role === 'boss' && TEMPLE_FLOORS[run.templeFloor]?.boss === id;
+    a.shiny =
+      shiny ??
+      (mode === 'run' &&
+        (role === 'wild' && canBeShiny(id) ? rollShiny(save, run.special === 'horde' ? 'horde' : 'wild') : floorBoss && save.temple.beaten.includes(id) && rollShiny(save, 'temple')));
     a.bars = a.barsLeft = role === 'boss' ? 5 : role === 'champion' ? (team.length >= 4 ? 3 : 2) : 1;
     // Dans l'eau, seulement les espèces aquatiques, qui y nagent elles-mêmes. Pas les Pokémon d'un
     // champion (retour de test : au Lac, ils nageaient au large, hors d'atteinte, et la salle restait
@@ -1378,7 +1417,7 @@ async function boot(): Promise<void> {
     const form = forms[Math.floor(Math.random() * forms.length)];
     if (!mon || !form) return;
     e.mega = form.collab ? 1 : 1.2;
-    void Promise.all([loadSheet(sheetIdOf(form.id), PLAYER_ACTIONS), Pokemon.load(form.id, mon.level, false), loadInfo(form.id)]).then(([sheet, mega, info]) => {
+    void Promise.all([loadSheet(sheetIdOf(form.id), PLAYER_ACTIONS, e.shiny), Pokemon.load(form.id, mon.level, false), loadInfo(form.id)]).then(([sheet, mega, info]) => {
       if (!sheet || e.pokemon !== mon || mon.fainted || e.deathT >= 0) return;
       mega.inherit(mon);
       e.speciesId = form.id;
@@ -1666,6 +1705,7 @@ async function boot(): Promise<void> {
   const newRun = (temple = false) => {
     mode = 'run';
     templeRun = temple;
+    templeShiny = false;
     camp.clear();
     campScreen.close();
     cave.clear();
@@ -1826,7 +1866,10 @@ async function boot(): Promise<void> {
   };
   /** Les espèces de l'équipe, et celles des libérés qui restent au camp (ni dans l'équipe, ni en mission). */
   const campTeam = () => save.team.map((uid) => speciesOf(save, uid));
-  const campDwellers = () => roster(save).filter((uid) => !save.team.includes(uid) && !busy(save, uid)).map((uid) => speciesOf(save, uid));
+  const campUids = () => roster(save).filter((uid) => !save.team.includes(uid) && !busy(save, uid));
+  const campDwellers = () => campUids().map((uid) => speciesOf(save, uid));
+  /** Les chromatiques parmi eux : leurs rangs dans campDwellers() (meta/shiny.ts). */
+  const campShiny = () => campUids().flatMap((uid, k) => (isShiny(save, uid) ? [k] : []));
   /** Le panneau de test compose l'équipe par espèce. */
   const syncPanelTeam = () => {
     opts.team = campTeam();
@@ -1903,7 +1946,7 @@ async function boot(): Promise<void> {
       save.team.map(async (u) => {
         const id = speciesOf(save, u);
         const info = await loadInfo(id);
-        return { id, name: monName(save, u, info.name), level: startLevel(save, u, BASE_TEAM_LEVEL) };
+        return { id, name: monName(save, u, info.name), level: startLevel(save, u, BASE_TEAM_LEVEL), shiny: isShiny(save, u) };
       }),
     ).then((list) => {
       if (key === campTeamKey) hud.setCampTeam(list);
@@ -1919,8 +1962,8 @@ async function boot(): Promise<void> {
     const built = (hostCamp?.built ?? save.built) as typeof save.built;
     world = generate(REPAIRE, CAMP_SEED, { camp: true, glade: built.includes('clearing'), eastGlade: built.includes('eastglade'), atelier: built.includes('atelier'), pockets: campPockets(built) });
     // Les recrues de l'hôte se voient autour du feu (retour de test : « je ne vois pas tous les Pokémon en attente »), mais restent les siennes.
-    if (hostCamp) camp.build(world, built, hostCamp.dwellers, { garden: [], nectar: null, candidates: hostCamp.recruits.map((species) => ({ species })) });
-    else camp.build(world, save.built, campDwellers(), save);
+    if (hostCamp) camp.build(world, built, hostCamp.dwellers, { garden: [], nectar: null, candidates: hostCamp.recruits.map((species) => ({ species })) }, hostCamp.shiny);
+    else camp.build(world, save.built, campDwellers(), save, campShiny());
   }
 
   /** Les repères « ! » des gardiens qui ont du neuf (meta/news.ts). */
@@ -1951,10 +1994,13 @@ async function boot(): Promise<void> {
       recruitScreen.show(
         {
           mon,
+          shiny: c.shiny,
           teamFull: full,
           text: {
-            tape: 'Une recrue',
-            quote: '« Tu m’as battu… et tu m’as sorti de ma Poké Ball. Personne ne m’avait jamais laissé choisir. Je veux me battre avec la rébellion. »',
+            tape: c.shiny ? 'Une recrue chromatique' : 'Une recrue',
+            quote: c.shiny
+              ? '« Tu m’as remarqué, avec mes couleurs… Là-bas, tout le monde voulait me garder en Poké Ball comme un trophée. Toi, tu m’as libéré. Je veux me battre avec la rébellion. »'
+              : '« Tu m’as battu… et tu m’as sorti de ma Poké Ball. Personne ne m’avait jamais laissé choisir. Je veux me battre avec la rébellion. »',
             ask: 'L’accueillez-vous ?',
             yes: 'Oui, dans l’équipe',
             no: 'Oui, au Repaire',
@@ -1967,10 +2013,11 @@ async function boot(): Promise<void> {
           const named = nick && nick !== mon.name ? nick : c.name;
           const fresh = !ownsSpecies(save, c.species);
           dequeue();
-          const m = addMon(save, c.species, c.origin, named);
+          const m = addMon(save, c.species, c.origin, named, c.shiny);
           if (choice === 'team' && !full) save.team.push(m.uid);
           writeSave(save);
-          if (fresh) welcome(c.species);
+          // (Un chromatique se salue même si l'espèce était déjà là : c'est un événement.)
+          if (fresh || c.shiny) welcome(c.species, c.shiny, fresh ? 'Débloqué' : 'Chromatique');
           if (choice === 'team') campCtx.teamChanged();
           else enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
           after?.();
@@ -2005,6 +2052,7 @@ async function boot(): Promise<void> {
           ids: uids.map((u) => speciesOf(save, u)),
           names,
           subs: uids.map((u) => natureText(save.mons[u].nature)),
+          shiny: uids.map((u) => isShiny(save, u)),
           tape: 'Le Repaire est plein',
           quote: `« ${mon.name} veut nous rejoindre, mais le Repaire ne loge que ${capacity(save)} libérés. Le bâtisseur vend des lits superposés contre des Baies, et bâtit des logements. Sinon, choisissez qui doit partir. »`,
           go: 'Il s’en va…',
@@ -2019,7 +2067,7 @@ async function boot(): Promise<void> {
       save.intros.push('first-recruit');
       writeSave(save);
       dialogue.show(
-        { name: mon.name, role: 'Le Repaire · Recrue', type: mon.types[0] ?? 'normal', sprite: `/game/artwork/${c.species}.png` },
+        { name: mon.name, role: 'Le Repaire · Recrue', type: mon.types[0] ?? 'normal', sprite: artUrl(c.species, c.shiny) },
         `J’aimerais rejoindre ton camp ! Je peux m’installer au Repaire dès maintenant. ${teamRoomHint()}`,
         () => void proceed(),
       );
@@ -2493,7 +2541,12 @@ async function boot(): Promise<void> {
       if (!ownsSpecies(save, floor.boss) && !save.candidates.some((c) => c.species === floor.boss)) save.candidates.push({ species: floor.boss, origin: 'temple' });
       writeSave(save);
       runHud.notify({ title: floor.name, text: `${floor.name} veut rejoindre la rébellion : Dracolosse te le présentera.`, art: floor.boss, color: 'var(--yel)' });
+    } else if (templeShiny) {
+      // Le légendaire d'un étage déjà vaincu, revenu chromatique (meta/shiny.ts) : un second
+      // exemplaire, chromatique, rejoint la rébellion.
+      grantShiny(floor.boss, 'temple');
     }
+    templeShiny = false;
     if (f >= TEMPLE_FLOORS.length - 1) {
       runHud.toast('La tour est vaincue !', `${director.templeCleared} vagues`);
       endT = 0;
@@ -2778,7 +2831,7 @@ async function boot(): Promise<void> {
     newRun();
     scene = { t: 0, wake: 2.4, lines: () => prologueLines() };
   };
-  const meSpeaker = (): Speaker => ({ name: player.pokemon?.name ?? '???', role: 'Toi', type: player.pokemon?.types[0] ?? 'normal', sprite: `/game/artwork/${player.speciesId}.png` });
+  const meSpeaker = (): Speaker => ({ name: player.pokemon?.name ?? '???', role: 'Toi', type: player.pokemon?.types[0] ?? 'normal', sprite: artUrl(player.speciesId, player.shiny) });
   const prologueLines = (): [Speaker, string][] => [
     [meSpeaker(), '… Mmh… Où suis-je ? Je ne me souviens de rien.'],
     [{ name: 'Dresseur', role: 'Prairie', type: 'normal', sprite: '/game/assets/essentials/trainers/battle/BLACKBELT.png' }, `Hé, là-bas ! Un ${player.info?.name ?? 'Pokémon'} sauvage ! Sortez vos Poké Balls, il ne doit pas filer !`],
@@ -3294,7 +3347,7 @@ async function boot(): Promise<void> {
     combat.hooks.drawZones = (b, camX, camY, k, t) => (remote() ? undefined : zones(b, camX, camY, k, t));
   }
   /** Invité : le Repaire de l'hôte, où l'on se promène (null : chez soi). */
-  let hostCamp: { built: string[]; dwellers: number[]; recruits: number[] } | null = null;
+  let hostCamp: { built: string[]; dwellers: number[]; shiny: number[]; recruits: number[] } | null = null;
   /** Les gardiens du Repaire d'un hôte qui répondent à ses invités (et vendent avec leur propre sauvegarde). */
   const HOST_CAMP_OPEN: ReadonlySet<string> = new Set(['online', 'team', 'moves', 'upgrades', 'items']);
   /** Invité : où l'hôte nous attend dans son Repaire (à côté de lui, pas sur lui). */
@@ -3308,7 +3361,7 @@ async function boot(): Promise<void> {
     const mon = await Pokemon.load(evolvedStart(speciesOf(save, id), lvl), lvl);
     mon.rename(save.mons[id]?.name);
     await equip(mon, id);
-    return { species: mon.id, level: lvl, name: mon.name, moves: mon.moves.map((m) => ({ ...m })), maxHp: mon.maxHp };
+    return { species: mon.id, level: lvl, name: mon.name, moves: mon.moves.map((m) => ({ ...m })), maxHp: mon.maxHp, ...(isShiny(save, id) ? { shiny: true } : {}) };
   };
 
   /** Hôte : le Pokémon d'un invité, avec les attaques et les PV qu'il a composés chez lui. */
@@ -3316,8 +3369,9 @@ async function boot(): Promise<void> {
     const a = new Actor(lo.species, x, y);
     a.remote = id;
     a.canSwim = true;
+    a.shiny = lo.shiny === true;
     void loadInfo(lo.species).then((i) => (a.info = i));
-    void Promise.all([loadSheet(lo.species, PLAYER_ACTIONS), Pokemon.load(lo.species, lo.level, false)]).then(([sheet, mon]) => {
+    void Promise.all([loadSheet(lo.species, PLAYER_ACTIONS, a.shiny), Pokemon.load(lo.species, lo.level, false)]).then(([sheet, mon]) => {
       a.sheet = sheet;
       mon.moves.splice(0, mon.moves.length, ...lo.moves.map((m) => ({ ...m })));
       mon.movesVersion++;
@@ -3452,7 +3506,7 @@ async function boot(): Promise<void> {
       }
       spawn[v.remote!] = { x: v.x, y: v.y };
     });
-    net.broadcast({ t: 'camp', epoch: netEpoch, built: [...save.built], dwellers: campDwellers(), recruits: save.candidates.map((c) => c.species), spawn });
+    net.broadcast({ t: 'camp', epoch: netEpoch, built: [...save.built], dwellers: campDwellers(), shiny: campShiny(), recruits: save.candidates.map((c) => c.species), spawn });
   };
 
   /** Hôte : où en sont l'hôte et ses invités dans le Repaire. */
@@ -3575,7 +3629,8 @@ async function boot(): Promise<void> {
   };
 
   // Hôte : les effets et les annonces de la run partent aussi chez les invités.
-  for (const k of ['impact', 'poof', 'ballSend', 'attackAnim', 'number'] as const) {
+  // (La gerbe d'un chromatique aussi, son tintement compris : meta/shiny.ts.)
+  for (const k of ['impact', 'poof', 'ballSend', 'attackAnim', 'number', 'shinySparkle'] as const) {
     const orig = fx[k].bind(fx) as (...args: unknown[]) => void;
     (fx as unknown as Record<string, (...args: unknown[]) => void>)[k] = (...args: unknown[]) => {
       if (net.role === 'host' && net.inRun && mode === 'run') fxQueue.push([k, args]);
@@ -3720,7 +3775,7 @@ async function boot(): Promise<void> {
     if (msg.t === 'camp') {
       // Le Repaire de l'hôte : on y arrive (première fois), ou il change autour de nous.
       const first = !hostCamp;
-      hostCamp = { built: msg.built, dwellers: msg.dwellers, recruits: msg.recruits ?? [] };
+      hostCamp = { built: msg.built, dwellers: msg.dwellers, shiny: msg.shiny ?? [], recruits: msg.recruits ?? [] };
       netEpoch = msg.epoch;
       // En fin de run, le Repaire de l'hôte arrive avant qu'on y rentre : la place est gardée pour enterCamp.
       campSpawn = msg.spawn[net.id] ?? null;
@@ -3792,6 +3847,11 @@ async function boot(): Promise<void> {
       (runHud as unknown as Record<string, (...args: unknown[]) => void>)[msg.k](...msg.args);
       return;
     }
+    if (msg.t === 'shiny') {
+      // Le chromatique que l'équipe vient de vaincre : le mien aussi (seulement si j'ai commencé ma partie).
+      if (save.started) grantShiny(msg.species, msg.origin);
+      return;
+    }
     if (msg.t === 'end') {
       // Les Baies de la run, versées au Repaire de l'invité comme à l'hôte.
       net.inRun = false;
@@ -3809,7 +3869,7 @@ async function boot(): Promise<void> {
     if (mine && mine.s !== me.speciesId) {
       const self = me;
       self.speciesId = mine.s;
-      void loadSheet(mine.s, PLAYER_ACTIONS).then((sh) => (self.sheet = sh));
+      void loadSheet(mine.s, PLAYER_ACTIONS, self.shiny).then((sh) => (self.sheet = sh));
       void loadInfo(mine.s).then((i) => (self.info = i));
     }
     if (mine && me.pokemon) me.pokemon.level = mine.lv;
@@ -4326,7 +4386,7 @@ async function boot(): Promise<void> {
          * Fait apparaître un sauvage de cette espèce près du joueur (dx, dy en cases) : les captures des
          * notes de version montrent ainsi une nouvelle espèce dans son biome (scripts/shoot.mjs).
          */
-        spawn: (id: number, level = 12, dx = 3, dy = 0) => spawnEnemy(id, level, player.x + dx, player.y + dy),
+        spawn: (id: number, level = 12, dx = 3, dy = 0, shiny?: boolean) => spawnEnemy(id, level, player.x + dx, player.y + dy, 'wild', shiny),
         /** Ouvre l'écran Compte (captures). */
         account: () => accountScreen.show(() => input.flush()),
         save,

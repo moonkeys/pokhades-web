@@ -5,6 +5,9 @@
 //   npm run import-assets            (dépôt Godot dans ../pokhades)
 //   POKHADES_GODOT=/chemin npm run import-assets
 //
+// Puis, pour les chromatiques (palettes et illustrations, que ce script ne refait pas) :
+//   node scripts/import-shiny.ts
+//
 // Ce que le dépôt Godot n'a pas (espèce ajoutée par la page de config,
 // action PMD qu'il n'a pas copiée, fiche d'attaque) est tiré de SpriteCollab
 // et de PokéAPI, et gardé dans .cache/remote/ (scripts/remote.ts).
@@ -142,6 +145,8 @@ renamed.push([`${ESSENTIALS}/Items/POWERWEIGHT.png`, 'assets/essentials/items/PO
 // de cette copie, dans assets/pixel/ (scripts/pixel-icons.py).
 renamed.push([`${ESSENTIALS}/UI/Pokedex/icon_own.png`, 'assets/essentials/ui/icon_own.png']);
 renamed.push([`${ESSENTIALS}/UI/Battle/icon_ball_faint.png`, 'assets/essentials/ui/icon_ball_faint.png']);
+// L'étoile rouge des chromatiques, celle des fiches de Pokémon d'Essentials (meta/shiny.ts).
+renamed.push([`${ESSENTIALS}/UI/shiny.png`, 'assets/essentials/ui/shiny.png']);
 for (const f of ['STICKYBARB', 'AMULETCOIN', 'FRESHWATER', 'SPELLTAG', 'BLACKBELT', 'LUCKYEGG', 'HONEY', 'ABILITYURGE', 'MENTALHERB', 'TOWNMAP', 'AIRMAIL', 'STARPIECE', 'RELICCROWN', 'ORANBERRY', 'MUSCLEBAND', 'SMOOTHROCK'])
   renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);
 for (const f of ['ARTICUNO', 'ZAPDOS', 'MOLTRES', 'MEW', 'HOOH', 'CELEBI', 'GROUDON', 'RAYQUAZA', 'JIRACHI', 'DARKRAI'])

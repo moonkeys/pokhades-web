@@ -24,6 +24,43 @@ const TYPE_COLORS: Record<string, string> = {
   steel: '#bfcce0', fairy: '#ffb3e0', normal: '#fff2c7',
 };
 
+/** Durée de la gerbe d'un chromatique (s). */
+const SHINY_BURST = 1.2;
+
+/**
+ * Une étoile à quatre branches (l'éclat des chromatiques), centrée en (cx, cy), de rayon `r` px de
+ * tampon : deux losanges fins croisés, posés sur un liseré doré un peu plus grand (`edge`) — en
+ * blanc seul, elle disparaissait sur l'herbe claire ou la neige. Dessinée en mode normal.
+ */
+export function drawStar(b: CanvasRenderingContext2D, cx: number, cy: number, r: number, alpha: number, color: string, edge = '#e8a020'): void {
+  if (r < 0.5 || alpha <= 0) return;
+  const diamond = (rr: number, w: number) => {
+    b.moveTo(cx, cy - rr);
+    b.lineTo(cx + w, cy);
+    b.lineTo(cx, cy + rr);
+    b.lineTo(cx - w, cy);
+    b.closePath();
+    b.moveTo(cx - rr, cy);
+    b.lineTo(cx, cy - w);
+    b.lineTo(cx + rr, cy);
+    b.lineTo(cx, cy + w);
+    b.closePath();
+  };
+  const w = Math.max(0.6, r * 0.28);
+  b.globalAlpha = Math.min(1, alpha);
+  if (edge) {
+    b.fillStyle = edge;
+    b.beginPath();
+    diamond(r + Math.max(1, r * 0.3), w + Math.max(0.8, r * 0.18));
+    b.fill();
+  }
+  b.fillStyle = color;
+  b.beginPath();
+  diamond(r, w);
+  b.fill();
+  b.globalAlpha = 1;
+}
+
 export function typeColor(type: string): string {
   return TYPE_COLORS[type] ?? TYPE_COLORS.normal;
 }
@@ -93,6 +130,13 @@ interface BallSend {
   t: number;
   seed: number;
 }
+/** La gerbe d'étoiles d'un chromatique qui apparaît. */
+interface ShinyBurst {
+  x: number;
+  y: number;
+  h: number;
+  t: number;
+}
 interface FloatingNumber {
   el: HTMLElement;
   x: number;
@@ -115,6 +159,7 @@ export class CombatFx {
   private anims: PlayingAnim[] = [];
   private numbers: FloatingNumber[] = [];
   private balls: BallSend[] = [];
+  private shinies: ShinyBurst[] = [];
   /** Planches d'Essentials (Graphics/Battle animations), chargées une fois. */
   private ballImg: Record<string, HTMLImageElement> = {};
   private readonly sheets = new Map<string, Promise<HTMLCanvasElement[]>>();
@@ -142,11 +187,24 @@ export class CombatFx {
     this.balls.push({ x, y, t: 0, seed: Math.random() * Math.PI });
   }
 
+  /**
+   * Un chromatique apparaît (meta/shiny.ts) : comme dans les jeux, une couronne d'étoiles jaillit
+   * autour de lui et tourne en s'effaçant, avec le tintement « Shiny sparkle ». `h` : hauteur du
+   * corps (cases). Le son part avec la gerbe, comme celui d'une planche d'attaque : l'hôte relaie
+   * l'effet à ses invités (main.ts, fxQueue), qui l'entendent donc aussi (vérifié à deux onglets
+   * le 7 décembre 2026 : avant, seul l'hôte voyait la gerbe et entendait le tintement).
+   */
+  shinySparkle(x: number, y: number, h = 0.7): void {
+    this.shinies.push({ x, y, h, t: 0 });
+    sfx('shiny');
+  }
+
   reset(): void {
     this.impacts = [];
     this.sparks = [];
     this.poofs = [];
     this.balls = [];
+    this.shinies = [];
     this.anims = [];
     this.moves.reset();
     for (const n of this.numbers) n.el.remove();
@@ -244,6 +302,8 @@ export class CombatFx {
     this.poofs = this.poofs.filter((p) => p.t < 0.45);
     for (const ball of this.balls) ball.t += dt;
     this.balls = this.balls.filter((ball) => ball.t < 1.05);
+    for (const sh of this.shinies) sh.t += dt;
+    this.shinies = this.shinies.filter((sh) => sh.t < SHINY_BURST);
     for (const a of this.anims) a.t += dt;
     this.anims = this.anims.filter((a) => a.t * a.fps < a.frames.length);
     this.moves.update(dt);
@@ -283,6 +343,19 @@ export class CombatFx {
       b.fillRect(sx(s.x), sy(s.y, s.h), k, k);
     }
     b.globalCompositeOperation = 'source-over';
+    // Gerbe chromatique : huit étoiles qui s'écartent en tournant, puis s'éteignent ; au centre, un éclat.
+    for (const sh of this.shinies) {
+      const u = sh.t / SHINY_BURST;
+      const cx = sx(sh.x);
+      const cy = sy(sh.y, sh.h);
+      if (u < 0.3) drawStar(b, cx, cy, (2 + 8 * (u / 0.3)) * k, 1 - u / 0.3, '#ffffff');
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI * 2) / 8 + u * 2.4;
+        const d = (0.3 + 1.1 * Math.sqrt(u)) * TILE * k;
+        const r = (i % 2 ? 3.2 : 4.6) * k * (u < 0.15 ? u / 0.15 : 1 - Math.max(0, u - 0.55) / 0.45);
+        drawStar(b, cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.75, r, 1, i % 2 ? '#fff6b0' : '#ffffff');
+      }
+    }
 
     this.drawBalls(b, camX, camY, k);
 

@@ -20,6 +20,8 @@ export type RecruitChoice = 'team' | 'stay';
 
 export interface RecruitOffer {
   mon: Pokemon;
+  /** Une recrue chromatique (meta/shiny.ts) : sa fiche le montre. */
+  shiny?: boolean;
   /** Six membres déjà : le premier choix est grisé. */
   teamFull: boolean;
   /**
@@ -93,7 +95,7 @@ export class RecruitScreen {
     el('small', 'stats-keys', head, hint('Entrée : valider · Échap : plus tard', 'Touche « Plus tard » pour décider après'));
 
     const body = el('div', 'recruit-body', page);
-    const card = statCard(body, { mon });
+    const card = statCard(body, { mon, shiny: offer.shiny });
     // Le nom de la carte suit le surnom qu'on tape.
     const nameNode = card.querySelector('.nm')!.firstChild!;
 

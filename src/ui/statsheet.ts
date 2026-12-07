@@ -1,4 +1,5 @@
-import { donorIcon, duoIcon } from './essicon';
+import { donorIcon, duoIcon, shinyMark } from './essicon';
+import { setArt } from '../assets/pmd';
 import { sfx } from '../audio/audio';
 import { BOONS, DONORS, RARITY_COLOR, RARITY_NAME, valueText, type Boons } from '../combat/boons';
 import type { Pokemon } from '../combat/pokemon';
@@ -25,6 +26,8 @@ export interface SheetEntry {
   ko?: boolean;
   /** Mercenaire recruté à la boutique. */
   ally?: boolean;
+  /** Chromatique (meta/shiny.ts) : son illustration, et l'étoile rouge. */
+  shiny?: boolean;
 }
 
 const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
@@ -164,14 +167,16 @@ export interface ErrandLine {
   reward: string;
 }
 
-export function statCard(parent: HTMLElement, { mon, item, ko, ally }: SheetEntry): HTMLElement {
+export function statCard(parent: HTMLElement, { mon, item, ko, ally, shiny }: SheetEntry): HTMLElement {
   const card = el('div', `stats-card da-paper${ko ? ' ko' : ''}`, parent);
   card.style.setProperty('--c', typeColor(mon.types[0]));
   const img = el('img', 'art', card) as HTMLImageElement;
-  img.src = `/game/artwork/${mon.id}.png`;
+  setArt(img, mon.id, shiny);
   img.alt = '';
   const name = el('div', 'nm', card);
   name.append(mon.name);
+  // Chromatique : l'étoile rouge après le nom (le surnom tapé à l'accueil remplace le premier nœud seul).
+  if (shiny) shinyMark(name, 'shiny-inline');
   el('small', '', name, `N.${mon.level}`);
   const types = el('div', 'types', card);
   for (const t of mon.types) typePill(t, types);

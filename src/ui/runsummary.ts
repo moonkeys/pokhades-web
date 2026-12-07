@@ -1,4 +1,5 @@
-import { essIcon, iconText, type EssIconKind } from './essicon';
+import { setArt } from '../assets/pmd';
+import { essIcon, iconText, shinyMark, type EssIconKind } from './essicon';
 import { sfx } from '../audio/audio';
 import type { Champion } from '../data/champions';
 import type { Actor } from '../entities/actor';
@@ -112,7 +113,7 @@ export class RunSummary {
     if (mvp) {
       const box = el('div', 'mvp', top);
       const img = el('img', '', box) as HTMLImageElement;
-      img.src = `/game/artwork/${mvp.speciesId}.png`;
+      setArt(img, mvp.speciesId, mvp.shiny);
       img.alt = '';
       el('b', '', box, mvp.pokemon?.name ?? '?');
       iconText('small', 'ace-tag', box, 'star', ' MVP');
@@ -165,8 +166,9 @@ export class RunSummary {
       const ko = !a.pokemon || a.pokemon.fainted;
       const c = el('div', `mon${a === mvp ? ' ace' : ''}${ko ? ' ko' : ''}`, team);
       const img = el('img', '', c) as HTMLImageElement;
-      img.src = `/game/artwork/${a.speciesId}.png`;
+      setArt(img, a.speciesId, a.shiny);
       img.alt = '';
+      if (a.shiny) shinyMark(c);
       el('b', '', c, a.pokemon?.name ?? '?');
       el('small', '', c, `Niv. ${a.pokemon?.level ?? '?'}${ko ? ' · K.O.' : ''}`);
       const bar = el('i', 'bar', c);

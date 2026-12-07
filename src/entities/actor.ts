@@ -108,6 +108,12 @@ export class Actor {
   sharesHp = false;
   /** Planches à charger à la place de celles de l'espèce (le jumeau chromatique). */
   sheetId: number | null = null;
+  /**
+   * Chromatique (meta/shiny.ts) : ses planches sont repeintes (assets/pmd.ts, loadSheet) et il
+   * scintille (render/renderer.ts). Un membre de l'équipe le tient de son individu (Mon.shiny) ; un
+   * sauvage, du tirage à son apparition en run.
+   */
+  shiny = false;
   /** Barre de vie affichée : elle rattrape les PV réels (la part perdue s'efface en clair). */
   hpShown = 1;
   /** IA de combat d'un sauvage (null : simple flânerie, ou un membre de l'équipe). */

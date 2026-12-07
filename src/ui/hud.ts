@@ -1,4 +1,5 @@
-import { donorIcon, essIcon } from './essicon';
+import { donorIcon, essIcon, shinyMark } from './essicon';
+import { setArt } from '../assets/pmd';
 import { WEATHERS } from '../world/weather';
 import type { Combat } from '../combat/combat';
 import { DONORS, ULT_MAX } from '../combat/boons';
@@ -208,7 +209,7 @@ export class Hud {
    * Ses membres n'y sont pas sur le terrain : de simples cartes (portrait, nom, niveau de départ), sans PV.
    * `null` (ou moins de deux membres, comme en run) l'efface.
    */
-  setCampTeam(entries: { id: number; name: string; level: number }[] | null): void {
+  setCampTeam(entries: { id: number; name: string; level: number; shiny?: boolean }[] | null): void {
     if (!entries || entries.length < 2) {
       if (this.campMode) {
         this.campMode = false;
@@ -229,8 +230,9 @@ export class Hud {
     entries.forEach((e, i) => {
       const m = el('div', `member da-paper camp${i === 0 ? ' active' : ''}`, this.teamList);
       const img = el('img', '', m) as HTMLImageElement;
-      img.src = `/game/artwork/${e.id}.png`;
+      setArt(img, e.id, e.shiny);
       img.alt = '';
+      if (e.shiny) shinyMark(m);
       const body = el('div', '', m);
       const nm = el('div', 'nm', body, e.name);
       el('small', '', nm, ` N.${e.level}`);
@@ -239,7 +241,7 @@ export class Hud {
 
   private updateTeam(team: readonly Actor[], player: Actor): void {
     if (this.campMode) return;
-    const key = team.map((a) => `${a.speciesId}:${a.pokemon ? 1 : 0}`).join();
+    const key = team.map((a) => `${a.speciesId}:${a.pokemon ? 1 : 0}:${a.shiny ? 1 : 0}`).join();
     if (key !== this.teamKey) {
       this.teamKey = key;
       this.teamList.replaceChildren();
@@ -254,8 +256,9 @@ export class Hud {
             this.onPick(i);
           });
           const img = el('img', '', m) as HTMLImageElement;
-          img.src = `/game/artwork/${a.speciesId}.png`;
+          setArt(img, a.speciesId, a.shiny);
           img.alt = '';
+          if (a.shiny) shinyMark(m);
           const body = el('div', '', m);
           const nm = el('div', 'nm', body, a.pokemon?.name ?? '…');
           const lv = el('small', '', nm, '');

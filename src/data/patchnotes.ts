@@ -40,6 +40,38 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-04-chromatiques',
+    date: '4 décembre 2026',
+    title: 'Les chromatiques',
+    sections: [
+      {
+        title: 'Des Pokémon aux couleurs rares',
+        items: [
+          'En run, un sauvage sur 1024 apparaît chromatique : une gerbe d’étoiles et le tintement des jeux à son arrivée, puis il scintille tant qu’il est debout. Une run complète en croise sept ou huit cents : une chance sur deux d’en voir un.',
+          'Bats-le : il t’attend aussitôt au Repaire, chromatique, sans jauge à remplir. Un Rattatac chromatique fait venir un Rattata chromatique.',
+          'En ligne, chacun le sien : l’hôte comme ses invités retrouvent le chromatique vaincu dans leur propre Repaire.',
+          'Un chromatique le reste partout : en run, en évoluant ou en méga-évoluant, au Repaire, dans l’équipe, au Pokédex et en ligne. L’étoile rouge le signale sur chaque fiche.',
+        ],
+        images: [
+          { src: '/game/artwork/shiny/19.png', caption: 'Rattata chromatique', kind: 'icon' },
+          { src: '/game/artwork/shiny/133.png', caption: 'Évoli chromatique', kind: 'icon' },
+          { src: '/game/artwork/shiny/25.png', caption: 'Pikachu chromatique', kind: 'icon' },
+          { src: '/game/artwork/shiny/249.png', caption: 'Lugia chromatique', kind: 'icon' },
+        ],
+      },
+      {
+        title: 'La chasse',
+        items: [
+          'En Horde, toute la salle est de la même espèce, et chacun est chromatique une fois sur 128 : le meilleur endroit pour chasser l’espèce qu’on veut (une grande Horde en cache un une fois sur quatre).',
+          'À la tour du temple, le légendaire d’un étage déjà vaincu revient parfois chromatique (1 sur 16). Bats-le : il rejoint la rébellion en second exemplaire.',
+          'Chez Alakazam, le Charme Chroma multiplie toutes ces chances : ×1,5, ×2, puis ×3.',
+          'Au Pokédex, le filtre Chromatiques liste ta collection, et chaque fiche dit tes chances.',
+        ],
+        images: [{ src: '/game/assets/essentials/items/SHINYCHARM.png', caption: 'Charme Chroma', kind: 'icon', pixel: true }],
+      },
+    ],
+  },
+  {
     id: '2026-11-28-tour',
     date: '28 novembre 2026',
     title: 'La tour du temple',
