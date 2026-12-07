@@ -79,11 +79,6 @@ export interface WorldObject {
   y: number;
   /** Les arbres deviennent translucides quand un Pokémon passe derrière. */
   fades: boolean;
-  /**
-   * Ligne de tri (px), si ce n'est pas `y` : l'escalier de la tour se trie par son haut, comme un
-   * sol, pour qu'un Pokémon qui le gravit soit dessiné dessus et non derrière (run/room.ts, openStairs).
-   */
-  sortY?: number;
 }
 
 export interface FlatDecor {
@@ -186,8 +181,9 @@ export interface WorldMap {
   front: { near: { x: number; y: number }; far: { x: number; y: number } } | null;
   /**
    * Tour du temple (world/arena.ts, decorateTemple) : le pied de l'escalier vers l'étage suivant,
-   * où l'on monte à pied une fois l'étage vaincu (run/room.ts, openStairs) — `x` son milieu, `y` le
-   * bord de sa dernière marche, `half` sa demi-largeur, en cases. Rien au dernier étage.
+   * qui monte vers le nord hors de la salle (run/landing.ts le dessine), et que l'on gravit une fois
+   * l'étage vaincu (run/room.ts, openStairs) — `x` son milieu, `y` son pied (le bord nord de la
+   * salle), `half` sa demi-largeur, en cases ; il va jusqu'au bord de la carte. Rien au dernier étage.
    */
   climb?: { x: number; y: number; half: number } | null;
   /** Forme de la salle (layouts.ts) ; null en boutique et au Repaire. */

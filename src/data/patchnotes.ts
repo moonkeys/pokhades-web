@@ -40,6 +40,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-07-tour-escalier',
+    date: '7 décembre 2026',
+    title: 'Un vrai escalier dans la tour',
+    sections: [
+      {
+        title: 'On monte vers le nord',
+        items: [
+          'Au nord de chaque étage, un escalier droit sort de la salle et monte dans le noir vers l’étage suivant. Plus d’escalier qu’on traversait avant de disparaître.',
+          'Pendant les vagues, l’éboulis le bouche ; une fois que Roigada l’a dégagé, gravis-le marche après marche jusqu’en haut.',
+        ],
+        images: [{ src: '/game/patchnotes/tour-escalier-nord.webp', caption: 'L’escalier dégagé : on le gravit vers l’étage suivant', kind: 'shot' }],
+      },
+    ],
+  },
+  {
     id: '2026-12-07-tour-palier',
     date: '7 décembre 2026',
     title: 'Le palier de Roigada',

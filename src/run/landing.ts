@@ -151,18 +151,18 @@ export class TowerLanding {
     const [big, mid] = CAVE.rocks;
     const wide = PROPS.boulder[0];
     const [peb, chip] = PROPS.rockSmall;
-    // Pied (en cases) relatif au bord bas de l'escalier : deux gros blocs sur la dernière marche, un
-    // plus petit au-dessus, des cailloux roulés jusque sur les dalles.
+    // Pied (en cases) relatif au pied de l'escalier (le bord nord de la salle) : deux gros blocs sur
+    // les premières marches, d'autres plus haut, des cailloux roulés jusque sur les dalles.
     const pieces: [SpriteDef, number, number][] = [
-      [mid, -0.7, -2.0],
-      [chip, 1.2, -2.4],
-      [peb, -1.6, -1.5],
-      [mid, 0.6, -1.0],
-      [big, -1.2, -0.05],
-      [wide, 1.3, -0.1],
-      [chip, -2.4, 0.3],
-      [peb, -0.1, 0.4],
-      [chip, 2.5, 0.35],
+      [mid, -0.5, -2.2],
+      [chip, 0.9, -2.7],
+      [peb, -1.0, -1.4],
+      [mid, 0.7, -1.1],
+      [big, -0.7, -0.05],
+      [wide, 0.9, -0.1],
+      [chip, -1.9, 0.3],
+      [peb, 0.1, 0.45],
+      [chip, 2.0, 0.35],
     ];
     this.stones = pieces.map(([sprite, dx, dy], i) => ({ sprite, x: c.x + dx, y: c.y + dy, lift: 0, delay: i * LIFT_STEP }));
   }
@@ -373,7 +373,47 @@ export class TowerLanding {
           b.globalAlpha = 1;
         },
       }));
-    return [...stones, ...items];
+    // L'escalier, sous tout le reste : il est hors de la salle, rien ne s'y tient que qui le gravit.
+    const steps = { y: -1, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => this.drawSteps(b, camX, camY, k) };
+    return [steps, ...stones, ...items];
+  }
+
+  /**
+   * L'escalier vers l'étage d'au-dessus (retour du 7 décembre 2026 : « des escaliers classiques, à
+   * l'extérieur de la map, qui montent vers l'étage suivant ») : trois cases de large, du bord nord
+   * de la salle au bord de la carte. Des marches de pierre grise (la teinte de TOWER.stairsPalette),
+   * giron clair, nez éclairé, contremarche sombre, entre deux joues ; elles se perdent dans le noir
+   * en montant.
+   */
+  private drawSteps(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
+    const STEP = 8;
+    const x0 = (this.at.x - 1.5) * TILE;
+    const w = 3 * TILE;
+    const foot = this.at.y * TILE;
+    const r = (x: number, y: number, ww: number, hh: number, c: string) => {
+      b.fillStyle = c;
+      b.fillRect(Math.round((x - camX) * k), Math.round((y - camY) * k), Math.round(ww * k), Math.round(hh * k));
+    };
+    for (let y = foot - STEP; y > -STEP; y -= STEP) {
+      r(x0, y, w, 4, '#a4a2ac');
+      r(x0, y, w, 1, '#d4d2d8');
+      r(x0, y + 4, w, 3, '#6c6a76');
+      r(x0, y + 7, w, 1, '#3c3a44');
+    }
+    // Les joues, de part et d'autre, et le seuil sur le dallage.
+    for (const x of [x0 - 5, x0 + w]) {
+      r(x, 0, 5, foot, '#3c3a44');
+      r(x + 1, 0, 3, foot, '#56545e');
+    }
+    r(x0 - 5, foot - 1, w + 10, 2, '#2a2830');
+    // Le haut se perd dans le noir : l'étage d'au-dessus, qu'on ne voit pas.
+    const top = Math.round((0 - camY) * k);
+    const bottom = Math.round((foot - 10 - camY) * k);
+    const g = b.createLinearGradient(0, top, 0, bottom);
+    g.addColorStop(0, 'rgba(0,0,0,0.95)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g;
+    b.fillRect(Math.round((x0 - 5 - camX) * k), top, Math.round((w + 10) * k), bottom - top);
   }
 
   placeLabels(proj: Projector): void {
