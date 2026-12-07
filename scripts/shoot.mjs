@@ -103,6 +103,37 @@ const SCENES = [
       await sleep(900);`,
     wait: 200,
   },
+  // La tour du temple, un étage par biome (retour du 7 décembre 2026 : « faut toujours voir qu'on est
+  // dans la tour ») : on entre dans la tour, on saute à l'étage, et la vue s'élargit (viewHeight) sur
+  // la moitié nord de la salle — l'escalier, les colonnades, les massifs du biome. Les sauvages de la
+  // vague sont ôtés : le décor et l'équipe seulement. tour-hall (contrôle) : le dernier étage, inchangé.
+  ...['glace', 'prairie', 'volcan', 'automne', 'hall'].map((floor, n) => ({
+    name: `tour-${floor}`,
+    control: floor === 'hall',
+    path: '/?debug',
+    save: SAVE,
+    css: '.run-title { display: none !important; }',
+    run: `
+      await until(() => window.pokhades);
+      pokhades.newRun(true);
+      await until(() => pokhades.mode === 'run' && pokhades.world);
+      pokhades.run.templeFloor = ${n};
+      pokhades.run.templeBiome = ${JSON.stringify(floor === 'hall' ? 'village' : floor)};
+      pokhades.goto(0, 'temple');
+      pokhades.opts.viewHeight = 400;
+      pokhades.renderer.resize(pokhades.opts);
+      const p = pokhades.player;
+      p.x = p.prevX = pokhades.world.hub.x;
+      p.y = p.prevY = 15;
+      // Les sauvages ôtés en continu pendant l'attente : une vague qui arrive pouvait mettre l'équipe
+      // K.O. avant la prise (capture sans joueur ni barre de combat).
+      for (let t = 0; t < 25; t++) {
+        pokhades.wild.length = 0;
+        await sleep(100);
+      }
+      pokhades.wild.length = 0;`,
+    wait: 300,
+  })),
   {
     // Contrôle : le HUD de run et ses icônes (notifications de météo, de pacte, de Nuzlocke, d'exploit,
     // de Baies et de Route Victoire ; chrono du Défi ; as du champion ; jauge d'ultime d'Électhor).

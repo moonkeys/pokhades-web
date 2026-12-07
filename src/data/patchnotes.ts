@@ -40,6 +40,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-07-tour-etages',
+    date: '7 décembre 2026',
+    title: 'La tour, étage par étage',
+    sections: [
+      {
+        title: 'On reste dans la tour',
+        items: [
+          'Les étages de la tour du temple ne s’ouvrent plus sur le plein air : chacun est une salle de la tour, entre ses colonnades et ses torches, avec au fond l’escalier vers l’étage suivant.',
+          'Chaque salle prend les couleurs de son terrain : congères, nappes de glace et cristaux chez Artikodin ; massifs ronds de tournesols et d’hortensias chez Électhor, l’herbe mordant sur les dalles ; coulées de lave chez Sulfura ; une allée d’arbres roux chez Ho-Oh. Le hall de Lugia ne change pas.',
+          'À chaque étage sa lumière, et ce qui flotte dans l’air : neige, pollen, braises ou feuilles. Plus de météo sous le toit de la tour.',
+        ],
+        images: [
+          { src: '/game/patchnotes/tour-glace.webp', caption: 'Étage 1 : la salle gelée d’Artikodin', kind: 'shot' },
+          { src: '/game/patchnotes/tour-prairie.webp', caption: 'Étage 2 : la serre d’Électhor', kind: 'shot' },
+          { src: '/game/patchnotes/tour-volcan.webp', caption: 'Étage 3 : la forge de Sulfura', kind: 'shot' },
+          { src: '/game/patchnotes/tour-automne.webp', caption: 'Étage 4 : le jardin d’automne de Ho-Oh', kind: 'shot' },
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-04-chromatiques',
     date: '4 décembre 2026',
     title: 'Les chromatiques',

@@ -1625,6 +1625,45 @@ tipis du hameau, c'est juste des arbres ».
   suivant sur son terrain (`Run.templeBiome`). Les dons restent jusqu'à la fin de la tour.
 - **Hameau du lac** : trois tipis au lieu des huttes moussues, dont le toit vert passait pour des arbres.
 
+**Les étages habillés (7 décembre 2026).** Retour : « là, on change vraiment de biome, mais j'ai
+envie d'avoir vraiment l'impression d'être dans la tour quand même ; le décor tour qu'il y avait
+avant, mais un décor tour pour chaque biome ». Les quatre premiers étages ne se jouent plus dans
+l'arène de plein air de leur biome (`decorateArena`) : tous sont le hall du temple
+(`world/arena.ts`, `decorateTemple`), même plan clos dans le noir, mêmes colonnades de statues et
+de torches, mêmes statues à l'entrée, habillé aux couleurs de l'étage (`TOWER_THEMES`).
+
+- **Le dallage** du hall (`LANE.paleCobble`) est recoloré par l'atlas pour chaque étage
+  (`TOWER.floors`, `assets/atlas.ts`, `paintTower` : la luminosité de chaque pixel choisit sa
+  teinte dans une palette, le dessin des galets reste) : glacé, moussu, de basalte, de grès doré.
+- **Au fond**, l'escalier qui monte à l'étage suivant (`TOWER.stairs`, celui de *Graveyard tower
+  interior* d'Essentials, passé du mauve à la pierre grise) ; le dernier étage garde l'autel de Lugia,
+  inchangé (sauf ses particules : de la poussière dans la lumière, plus le pollen du Village).
+- **Le décor du biome**, au pied des murs et des colonnes et en quatre massifs autour du centre (un
+  peu de couvert pendant les vagues) : chez Artikodin, des congères contre les murs (la plaque de
+  neige du tileset, `BLOB.snow`, en décalques sur le dallage), deux nappes de glace où l'on glisse
+  comme dehors, des cristaux qui luisent, des rochers enneigés ; chez Électhor, des parterres
+  d'herbe (`beds` : le sol du biome à la place du dallage) de tournesols et d'hortensias, des pots,
+  des fleurs entre les dalles ; chez Sulfura, des coulées et deux bassins de lave (elle bloque et
+  brûle comme dehors), des rochers, des troncs calcinés ; chez Ho-Oh, une allée d'arbres roux dans
+  leurs parterres d'herbe sèche, des souches, des rondins, des champignons.
+- **Le bord des parterres** (retour du même jour : « rendre un peu plus beau les taches, les
+  transitions entre le parterre de tournesols et le reste ») : l'herbe ne s'arrête plus net sur le
+  dallage. Les dalles qui touchent un parterre reçoivent l'anneau d'herbe déchiquetée du biome
+  (`TowerTheme.edge` : `BLOB.ringGrass` à la Prairie, `BLOB.ringDry` à l'Automne), celui qui borde
+  déjà les allées pavées du Repaire : l'herbe mord sur la pierre et le jeu « blob » arrondit les
+  coins. Les deux massifs de tournesols et d'hortensias sont des taches rondes (`oval`), plus des
+  rectangles. Pas de parterre d'une case de large (`erodeThin`) : le moteur peindrait en sable une
+  case d'herbe prise entre deux dalles (`renderer.ts`, `bridged`).
+- **La lumière** : chaque étage a la sienne (`world.ambiance`), avec une pénombre qui allume les
+  torches et les cristaux, et ses particules (neige, pollen, braises, feuilles). Ni météo ni pièges
+  de plein air (bourrasques d'automne) dans la tour (`main.ts`, `loadRoom`).
+- **Toujours jouable** : le centre, l'allée de l'entrée et le pied de l'escalier restent dégagés, la
+  salle est symétrique, et une case que le décor enfermerait serait bouchée (et signalée en dev).
+  La clé de salle (`WorldKey.temple`) vaut pour toute la tour et son biome dit l'étage : les invités
+  en ligne bâtissent la même salle (un invité d'avant voit le hall à tous les étages).
+- **Captures** : `node scripts/shoot.mjs tour-glace tour-prairie tour-volcan tour-automne` (et
+  `tour-hall`, contrôle).
+
 ## Repaire agrandi, temple redécoré, tableau de bord (27 novembre 2026)
 
 Retours du même jour : « j'ai tout construit : agrandir le Repaire » ; « le décor du temple, pas
