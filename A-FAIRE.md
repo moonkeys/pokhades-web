@@ -1004,13 +1004,15 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   des vagues dans l'arène d'intérieur. À juger en jeu : la courbe des vagues
   (+1,2 niveau par vague). À voir : des dons entre les vagues, un
   classement en ligne.
-- Les chromatiques (4 décembre 2026, README) : un sauvage sur 512 en run
-  (1 sur 64 en Horde, 1 sur 16 pour un légendaire du temple déjà vaincu),
+- Les chromatiques (4 décembre 2026, README) : un sauvage sur 1024 en run
+  (1 sur 128 en Horde, 1 sur 16 pour un légendaire du temple déjà vaincu),
   recrue chromatique aussitôt au Repaire, Charme Chroma chez Alakazam ;
   couleurs de SpriteCollab repeintes au chargement, étoile rouge d'Essentials
-  partout où l'on voit le Pokémon. À juger en jeu : la fréquence (un toutes
-  les trois à cinq runs ?), la gerbe et le scintillement assez visibles. Non
-  testé à deux machines : le chromatique chez l'invité. À voir : les douze
+  partout où l'on voit le Pokémon. Fait le 7 décembre 2026 : la fréquence
+  mesurée (660 à 830 sauvages par run complète, d'où 1 sur 1024 au lieu de
+  512) ; en ligne, testé à deux onglets, chacun reçoit le sien et l'invité
+  voit la gerbe. À juger en jeu : la gerbe et le scintillement assez visibles ;
+  reste à essayer entre deux vraies machines. À voir : les douze
   espèces sans chromatique chez SpriteCollab (teinte tournée), et les zones
   repeintes à part (Carabaffe, Aquali…) que la table de couleurs ne sépare pas.
 

@@ -189,10 +189,14 @@ export class CombatFx {
 
   /**
    * Un chromatique apparaît (meta/shiny.ts) : comme dans les jeux, une couronne d'étoiles jaillit
-   * autour de lui et tourne en s'effaçant (1 s), avec le tintement. `h` : hauteur du corps (cases).
+   * autour de lui et tourne en s'effaçant, avec le tintement « Shiny sparkle ». `h` : hauteur du
+   * corps (cases). Le son part avec la gerbe, comme celui d'une planche d'attaque : l'hôte relaie
+   * l'effet à ses invités (main.ts, fxQueue), qui l'entendent donc aussi (vérifié à deux onglets
+   * le 7 décembre 2026 : avant, seul l'hôte voyait la gerbe et entendait le tintement).
    */
   shinySparkle(x: number, y: number, h = 0.7): void {
     this.shinies.push({ x, y, h, t: 0 });
+    sfx('shiny');
   }
 
   reset(): void {

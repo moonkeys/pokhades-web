@@ -388,6 +388,21 @@ async function boot(): Promise<void> {
   const campScreen = new CampScreen(document.body);
   const netBadge = new NetBadge(document.body);
   combat.notify = (text) => runHud.message(text);
+  /**
+   * Un chromatique vaincu (meta/shiny.ts) : sa forme de base `species` attend au Repaire, chromatique,
+   * sans jauge à remplir. En ligne, l'hôte l'envoie aussi à chacun de ses invités (message `shiny`),
+   * qui le reçoivent dans leur propre sauvegarde par la même fonction (décidé le 7 décembre 2026 :
+   * « chacun le sien » ; avant, l'invité voyait le chromatique mais n'en gardait rien).
+   */
+  const grantShiny = (species: number, origin: string) => {
+    shinyRecruit(save, species, origin);
+    writeSave(save);
+    if (net.role === 'host' && net.inRun) net.broadcast({ t: 'shiny', species, origin });
+    sfx('pkmnGet', -4);
+    void loadInfo(species).then((i) =>
+      runHud.notify({ title: origin === 'temple' ? `${i.name} chromatique !` : 'Un chromatique !', text: `${i.name} chromatique veut rejoindre la rébellion : Dracolosse te le présentera au Repaire.`, art: species, shiny: true, color: '#ffe680' }),
+    );
+  };
   /** Une espèce vient d'être débloquée : on la salue (CombatArena, « ★ X rejoint la rébellion ! »). */
   const welcome = (id: number, shiny = false, title = 'Débloqué') => {
     sfx('pkmnGet', -4);
@@ -406,13 +421,7 @@ async function boot(): Promise<void> {
     // Un chromatique vaincu (meta/shiny.ts) : sa forme de base attend au Repaire, chromatique, sans
     // jauge à remplir. Le légendaire chromatique du temple, lui, rejoint à la fin de son étage
     // (templeFloorDone) : vaincu ici, il n'a pas encore « gagné » l'étage.
-    if (e.shiny && e.role === 'wild') {
-      const base = baseOf(e.speciesId);
-      shinyRecruit(save, base, run.biome);
-      writeSave(save);
-      sfx('pkmnGet', -4);
-      void loadInfo(base).then((i) => runHud.notify({ title: 'Un chromatique !', text: `${i.name} chromatique veut rejoindre la rébellion : il t’attend au Repaire.`, art: base, shiny: true, color: '#ffe680' }));
-    }
+    if (e.shiny && e.role === 'wild') grantShiny(baseOf(e.speciesId), run.biome);
     if (e.shiny && e.role === 'boss' && templeRun) templeShiny = true;
     questProgress({ kind: 'kill', types: e.pokemon?.types ?? [], weather: weatherNow() });
   };
@@ -907,7 +916,6 @@ async function boot(): Promise<void> {
       // jeux, et un mot — dans une salle pleine, il faut qu'on le remarque.
       if (a.shiny && sheet && !isPlayer && mode === 'run' && a.deathT < 0) {
         fx.shinySparkle(a.x, a.y);
-        sfx('shiny');
         void loadInfo(a.speciesId).then((i) => runHud.message(`Un ${i.name} chromatique !`));
       }
       // Surnom : celui de la sauvegarde pour l'équipe du Repaire, celui choisi à la libération pour une recrue de grotte.
@@ -1196,7 +1204,7 @@ async function boot(): Promise<void> {
     const a = new Actor(id, x, y);
     // Barres de PV : 2 pour un Pokémon de champion, 5 pour son as (EnemyAI.gd:200-206).
     a.role = role;
-    // Chromatique (meta/shiny.ts) : un sauvage dont la lignée se recrute, 1 sur 512 (1 sur 64 en
+    // Chromatique (meta/shiny.ts) : un sauvage dont la lignée se recrute, 1 sur 1024 (1 sur 128 en
     // Horde) ; au temple, le légendaire d'un étage déjà vaincu, 1 sur 16. Charme Chroma compris.
     const floorBoss = templeRun && role === 'boss' && TEMPLE_FLOORS[run.templeFloor]?.boss === id;
     a.shiny =
@@ -2536,10 +2544,7 @@ async function boot(): Promise<void> {
     } else if (templeShiny) {
       // Le légendaire d'un étage déjà vaincu, revenu chromatique (meta/shiny.ts) : un second
       // exemplaire, chromatique, rejoint la rébellion.
-      shinyRecruit(save, floor.boss, 'temple');
-      writeSave(save);
-      sfx('pkmnGet', -4);
-      runHud.notify({ title: `${floor.name} chromatique !`, text: `${floor.name} chromatique veut rejoindre la rébellion : Dracolosse te le présentera.`, art: floor.boss, shiny: true, color: '#ffe680' });
+      grantShiny(floor.boss, 'temple');
     }
     templeShiny = false;
     if (f >= TEMPLE_FLOORS.length - 1) {
@@ -3624,7 +3629,8 @@ async function boot(): Promise<void> {
   };
 
   // Hôte : les effets et les annonces de la run partent aussi chez les invités.
-  for (const k of ['impact', 'poof', 'ballSend', 'attackAnim', 'number'] as const) {
+  // (La gerbe d'un chromatique aussi, son tintement compris : meta/shiny.ts.)
+  for (const k of ['impact', 'poof', 'ballSend', 'attackAnim', 'number', 'shinySparkle'] as const) {
     const orig = fx[k].bind(fx) as (...args: unknown[]) => void;
     (fx as unknown as Record<string, (...args: unknown[]) => void>)[k] = (...args: unknown[]) => {
       if (net.role === 'host' && net.inRun && mode === 'run') fxQueue.push([k, args]);
@@ -3839,6 +3845,11 @@ async function boot(): Promise<void> {
     }
     if (msg.t === 'hud') {
       (runHud as unknown as Record<string, (...args: unknown[]) => void>)[msg.k](...msg.args);
+      return;
+    }
+    if (msg.t === 'shiny') {
+      // Le chromatique que l'équipe vient de vaincre : le mien aussi (seulement si j'ai commencé ma partie).
+      if (save.started) grantShiny(msg.species, msg.origin);
       return;
     }
     if (msg.t === 'end') {

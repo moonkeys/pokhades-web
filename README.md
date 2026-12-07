@@ -1548,8 +1548,9 @@ Poséidon dans Hades ». Écart voulu avec `CombatArena._roll_boon_rarity` du je
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait
-en avoir ». Décidé avec le joueur : on les chasse en run (1 sur 512), la Horde et la tour du temple
-font monter la chance, et un Charme Chroma s'achète chez Alakazam.
+en avoir ». Décidé avec le joueur : on les chasse en run (1 sur 1024, après la mesure du 7 décembre
+ci-dessous), la Horde et la tour du temple font monter la chance, et un Charme Chroma s'achète chez
+Alakazam.
 
 - **Les couleurs** (`scripts/import-shiny.ts`, `src/data/shiny.json`, `assets/pmd.ts`) : SpriteCollab
   range la version chromatique de chaque planche à part (`<espèce>/0000/0001/`), repeinte pixel pour
@@ -1568,7 +1569,7 @@ font monter la chance, et un Charme Chroma s'achète chez Alakazam.
   suit le Pokémon partout : équipe en run, évolution et Méga (`Actor.shiny`), Repaire (`camp.build`
   reçoit les rangs des chromatiques), jeu en ligne (`ActorSnap.sh`, `Loadout.shiny`, message `camp`).
 - **Les obtenir** (`meta/shiny.ts`, `main.ts` `spawnEnemy` et `combat.defeated`) : un sauvage dont la
-  lignée se recrute est chromatique une fois sur 512, une fois sur 64 en Horde ; au temple, le
+  lignée se recrute est chromatique une fois sur 1024, une fois sur 128 en Horde ; au temple, le
   légendaire d'un étage déjà vaincu, une fois sur 16. Le **Charme Chroma** (`catalog.ts`, `charm`,
   icône SHINYCHARM d'Essentials ; 400, 800, 1 200 Baies) multiplie ces chances par 1,5, 2 puis 3.
   Vaincu, le sauvage chromatique fait attendre au Repaire sa forme de base, chromatique
@@ -1583,6 +1584,21 @@ font monter la chance, et un Charme Chroma s'achète chez Alakazam.
   Dracolosse et fiche d'accueil (« Une recrue chromatique »), fiche C, Pension, évolution, bilan de
   run, notifications, exil, missions, joueurs en ligne.
 - **Leçon** : « Les chromatiques », chez Bouldeneu (chapitre du Repaire).
+- **Mesure du 7 décembre 2026** (« la fréquence sur de vraies runs ») : sous `?debug`, `goto(salle)`
+  sur des runs entières (équipe de 1, 3 et 6), en comptant les sauvages des vagues que chaque salle
+  planifie (`director.waves`, rôle `wild`, escortes des champions comprises ; les sbires invoqués en
+  combat s'y ajoutent). Une run complète en fait apparaître **660 à 830** — environ 62 au premier
+  acte, 145 à 255 au deuxième, 200 à 270 à chacun des deux derniers — et une Horde 14 à 36 ; la
+  première estimation (100 à 200) était très en dessous. À 1 sur 512, une run complète donnait un
+  chromatique 76 fois sur 100 (1,4 en moyenne), une grande Horde 43 : le joueur a choisi **1 sur
+  1024** (Horde 1 sur 128) — un sur cinq pour une run arrêtée à l'acte 2, 37 % à l'acte 3, 51 %
+  pour une run complète, 25 % pour une grande Horde.
+- **En ligne, chacun le sien** (testé à deux onglets le 7 décembre 2026, deux origines) : l'invité
+  voyait déjà le chromatique (planches repeintes, scintillement, message, vignettes des joueurs),
+  l'hôte voyait le sien, mais seul l'hôte voyait la gerbe et recevait la recrue. La gerbe joue
+  maintenant son tintement elle-même et part avec les effets relayés (`fxQueue`), et l'hôte envoie
+  le chromatique vaincu à ses invités (message `shiny`, `grantShiny`) : chacun le retrouve dans son
+  Repaire. Le légendaire chromatique du temple aussi.
 
 ## La tour du temple (28 novembre 2026)
 

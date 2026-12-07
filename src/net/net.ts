@@ -278,6 +278,12 @@ export type HostMsg =
   /** Mes attaques telles que l'hôte les tient (apprises, renforcées, évolution). */
   | { t: 'moves'; moves: Move[] }
   | { t: 'hud'; k: 'message' | 'toast' | 'announce'; args: unknown[] }
+  /**
+   * Un chromatique vaincu (meta/shiny.ts) : chaque invité en reçoit un aussi, dans sa sauvegarde
+   * (décidé le 7 décembre 2026 : « chacun le sien » — tout le monde l'a vu et combattu). `species` :
+   * la forme de base ; `origin` : le biome, ou 'temple'. Un invité d'avant ignore le message.
+   */
+  | { t: 'shiny'; species: number; origin: string }
   | {
       t: 'scene';
       epoch: number;
