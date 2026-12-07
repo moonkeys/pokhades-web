@@ -2170,6 +2170,7 @@ export class CampScreen {
     el('small', 'cs-info', card, `${TEMPLE_FLOORS.length} étages de ${TEMPLE_FLOOR_WAVES} vagues, tirés au sort à chaque essai : seul le hall de Lugia reste au sommet. Pas de porte : on en sort en tombant.`);
     el('small', 'cs-info', card, 'Tu entres seul, avec ton meneur. Entre deux étages, Roigada te soigne, t’offre trois objets, et un des tiens te rejoint : à toi de choisir lequel.');
     el('small', 'cs-info', card, 'Au sommet de chaque étage, un gardien : bats-le, il rejoint la rébellion.');
+    el('small', 'cs-info', card, 'Pas besoin de me parler pour entrer : monte les marches du temple et passe la porte.');
     el('small', 'cs-info', card, `Record : ${t.best ? `${t.best} vague${t.best > 1 ? 's' : ''}` : 'aucun'} · ${TEMPLE_BAIES_PER_WAVE} Baies par vague, un Éclat tous les ${TEMPLE_SHARD_STEP} vagues de record.`);
     const why = ctx.temple.blocked();
     const go = el('button', 'cs-net-btn', card, why ?? 'Entrer dans la tour') as HTMLButtonElement;

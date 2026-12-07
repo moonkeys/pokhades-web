@@ -40,6 +40,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-07-tour-porte',
+    date: '7 décembre 2026',
+    title: 'On entre dans la tour par la porte',
+    sections: [
+      {
+        title: 'Plus besoin de parler à Roigada',
+        items: [
+          'Sur l’île, monte l’escalier du temple et passe la porte : la tour commence tout de suite.',
+          'Roigada reste au pied des marches : parle-lui pour revoir les règles et ce qu’on combat là-haut.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-07-tour-recrues',
     date: '7 décembre 2026',
     title: 'La tour en solo, avec des recrues',

@@ -371,6 +371,21 @@ async function boot(): Promise<void> {
       startDeparture();
     });
   };
+  // La tour du temple : on y entre en passant sa porte, en haut de l'escalier de l'île, sans parler
+  // à Roigada (retour du 7 décembre 2026). Mêmes refus que le bouton de son écran.
+  camp.onTemple = () => {
+    if (mode !== 'camp' || paused() || dialogue.open || !save.started) return;
+    const why = hostCamp ? 'C’est le Repaire de l’hôte.' : templeBlocked();
+    if (why) {
+      sfx('buzzer');
+      runHud.notify({ title: 'Tour du temple', text: why, art: ISLAND_NPCS.hermits[0], color: '#9fc4e8' });
+      player.y = player.prevY = player.y + 1;
+      return;
+    }
+    sfx('doorEnter');
+    input.flush();
+    newRun(true);
+  };
   /**
    * Le départ en run : sous l'arche, le temps ralentit, le halo de l'arche (toujours là, camp.ts) s'embrase,
    * l'écran s'éteint, et la run commence. (Retour de test : le halo doit être « toujours présent sous
@@ -485,6 +500,8 @@ async function boot(): Promise<void> {
   });
   /** Le hasard de la tour (étages, objets, recrues) : neuf à chaque essai, quelle que soit la graine. */
   const towerRoll = (n: number) => Math.floor(Math.random() * n);
+  /** Pourquoi la tour ne s'ouvre pas (en ligne, pas d'équipe), ou null. */
+  const templeBlocked = () => (net.active ? 'Pas en ligne' : !save.team.length ? 'Compose ton équipe chez Porygon' : null);
   /** La tour : au plus six sur le terrain, comme une équipe du Repaire. */
   const MAX_TOWER_TEAM = 6;
   /** La lumière de l'escalier ouvert de la tour, la même à tous les étages. */
@@ -1983,7 +2000,7 @@ async function boot(): Promise<void> {
       void meetCandidate(idx, () => window.setTimeout(openRecruits, 250));
     },
     temple: {
-      blocked: () => (net.active ? 'Pas en ligne' : !save.team.length ? 'Compose ton équipe chez Porygon' : null),
+      blocked: () => templeBlocked(),
       start: () => {
         input.flush();
         newRun(true);

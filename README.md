@@ -1755,6 +1755,14 @@ pas à l'avance ce qui va se passer. Ce sera plus original, plus de suspense. Je
   vagues comptent les joueurs. L'ordre des étages est tiré chez l'hôte.
 - **Captures** : `node scripts/shoot.mjs tour-recrues`.
 
+**Entrer par la porte du temple (7 décembre 2026).** « Pour rentrer dans le temple, juste rentrer,
+sans parler à Roigada : ça simplifierait. » On gravit l'escalier du temple, sur l'île, et en
+poussant vers le nord contre la porte (le palier du haut, bloqué) la tour commence (`run/camp.ts`,
+`Camp.onTemple`, comme l'arche du départ et `onLeave` ; `main.ts`, `camp.onTemple`). Mêmes refus
+que le bouton de Roigada (`templeBlocked` : en ligne, pas d'équipe ; chez l'hôte) : une
+notification, et l'on redescend d'une case. Parler à Roigada ouvre toujours son écran (règles, ce
+qu'on y combat, le bouton d'entrée), qui le dit en une ligne.
+
 ## Repaire agrandi, temple redécoré, tableau de bord (27 novembre 2026)
 
 Retours du même jour : « j'ai tout construit : agrandir le Repaire » ; « le décor du temple, pas
