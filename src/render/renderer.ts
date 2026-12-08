@@ -6,7 +6,7 @@ import type { Options } from '../ui/options';
 import { blobTile, useGrid, type WorldMap, type WorldObject } from '../world/generate';
 import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type Tile } from '../world/tiles';
 import type { FieldFx } from './fieldfx';
-import type { Combat } from '../combat/combat';
+import type { AimPlan, Combat } from '../combat/combat';
 import type { RoomDirector } from '../run/room';
 import { STATUS } from '../combat/pokemon';
 import { drawStar, typeColor, type Projector } from './combatfx';
@@ -604,11 +604,18 @@ export class Renderer {
     const slot = combat.selected;
     const ready = combat.ready(slot);
     const a = 0.16 + combat.ringFlash * 0.45;
+    // La visée (tour du temple) : la forme du coup au sol, dans le sens visé, à la place de l'anneau.
+    const plan = combat.aimed ? combat.aimPlan(player, slot) : null;
+    if (plan) this.drawAim(player, plan, cx, cy, ready, a, alpha);
     b.lineWidth = k;
     b.strokeStyle = ready ? `rgba(242,194,79,${a})` : `rgba(217,89,64,${a})`;
-    b.beginPath();
-    b.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, combat.reach(player, slot) * TILE * k, 0, Math.PI * 2);
-    b.stroke();
+    if (!plan || plan.kind === 'zone') {
+      // (Pour une pluie, l'anneau pâle dit jusqu'où on peut la poser.)
+      if (plan) b.strokeStyle = ready ? `rgba(242,194,79,${a * 0.5})` : `rgba(217,89,64,${a * 0.5})`;
+      b.beginPath();
+      b.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, combat.reach(player, slot) * TILE * k, 0, Math.PI * 2);
+      b.stroke();
+    }
     const rmin = combat.minReach(player, slot);
     if (rmin > 0) {
       b.strokeStyle = `rgba(217,89,64,${a})`;
@@ -616,6 +623,76 @@ export class Renderer {
       b.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, rmin * TILE * k, 0, Math.PI * 2);
       b.stroke();
     }
+  }
+
+  /**
+   * Le coup visé au sol (Combat.aimPlan, retour du 8 décembre 2026) : l'arc ou le cône devant soi,
+   * la bande d'un tir ou d'un rayon, le disque d'une pluie ; doré s'il est prêt, rouge sinon, et
+   * des crochets sur l'ennemi qui attire la visée.
+   */
+  private drawAim(player: Actor, plan: AimPlan, cx: number, cy: number, ready: boolean, a: number, alpha: number): void {
+    const b = this.bctx;
+    const k = this.k;
+    const s = TILE * k;
+    const rgb = ready ? '242,194,79' : '217,89,64';
+    const ang = Math.atan2(plan.dy, plan.dx);
+    b.save();
+    // Plus marqué que l'anneau de portée : c'est lui qui dit où le coup va tomber.
+    b.lineWidth = Math.max(1, Math.round(k * 1.5));
+    b.fillStyle = `rgba(${rgb},${0.14 + a * 0.3})`;
+    b.strokeStyle = `rgba(${rgb},${Math.min(1, 0.5 + a)})`;
+    b.beginPath();
+    switch (plan.kind) {
+      case 'arc':
+      case 'cone':
+        b.moveTo(cx, cy);
+        b.arc(cx, cy, plan.r * s, ang - plan.half, ang + plan.half);
+        b.closePath();
+        break;
+      case 'around':
+        b.arc(cx, cy, plan.r * s, 0, Math.PI * 2);
+        break;
+      case 'shot':
+      case 'beam': {
+        const nx = -plan.dy * plan.half * s;
+        const ny = plan.dx * plan.half * s;
+        const L = plan.r * s;
+        const ex = cx + plan.dx * L;
+        const ey = cy + plan.dy * L;
+        b.moveTo(cx + nx, cy + ny);
+        b.lineTo(ex + nx, ey + ny);
+        // Le tir finit en pointe : il s'arrête au premier touché ; le rayon, lui, traverse.
+        if (plan.kind === 'shot') b.lineTo(ex + plan.dx * plan.half * s, ey + plan.dy * plan.half * s);
+        b.lineTo(ex - nx, ey - ny);
+        b.lineTo(cx - nx, cy - ny);
+        b.closePath();
+        break;
+      }
+      case 'zone': {
+        const zx = cx + (plan.x - player.x) * s;
+        const zy = cy + (plan.y - player.y) * s;
+        b.arc(zx, zy, plan.r * s, 0, Math.PI * 2);
+        break;
+      }
+    }
+    b.fill();
+    b.stroke();
+    const t = plan.target;
+    if (t) {
+      // Sous ses pieds (le sprite cacherait des crochets) : un anneau en quatre arcs, comme une mire.
+      const tx = (lerp(t.prevX, t.x, alpha) * TILE - this.camX) * k;
+      const ty = (lerp(t.prevY, t.y, alpha) * TILE - this.camY) * k;
+      const R = 0.95 * s;
+      b.lineWidth = Math.max(2, Math.round(k * 2));
+      b.strokeStyle = `rgba(255,236,170,${ready ? 0.95 : 0.55})`;
+      for (let i = 0; i < 4; i++) {
+        const a0 = (i * Math.PI) / 2 + 0.35;
+        b.beginPath();
+        b.ellipse(tx, ty, R, R * 0.55, 0, a0, a0 + Math.PI / 2 - 0.7);
+        b.stroke();
+      }
+    }
+    b.restore();
   }
 
   /**

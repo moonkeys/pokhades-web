@@ -329,6 +329,47 @@ export class MoveFx {
     const make = BUILDERS[style];
     this.effects.push(make({ type, pal, from, to, arrive: Math.max(0, arrive), sz, api, seed: Math.random() * 1000 }));
   }
+
+  /**
+   * Coup visé au contact (la visée de la tour, Combat.aimed, 8 décembre 2026) : un croissant qui
+   * balaie l'arc touché, du centre (x, y) dans le sens (dx, dy), de ±`half` radians, au rayon
+   * `r` cases. Il montre où le coup a porté, touché ou non.
+   */
+  swing(type: string, x: number, y: number, dx: number, dy: number, r: number, half: number, api?: string): void {
+    const pal = (api && PALETTE_OF_MOVE[api]) || paletteOf(type);
+    const a0 = Math.atan2(dy, dx);
+    // Le sens du balayage alterne d'un coup à l'autre, comme une lame qu'on ramène.
+    const flip = Math.random() < 0.5 ? 1 : -1;
+    const DUR = 0.2;
+    this.effects.push({
+      t: 0,
+      end: DUR,
+      draw(b, v) {
+        const u = this.t / DUR;
+        const sweep = easeOut(clamp01(u / 0.55));
+        const fade = 1 - clamp01((u - 0.35) / 0.65);
+        const cx = v.X(x);
+        const cy = v.Y(y, 0.3);
+        const R = v.S * r * 0.7;
+        const from = a0 - flip * half;
+        const to = from + flip * 2 * half * sweep;
+        b.globalCompositeOperation = 'lighter';
+        b.lineCap = 'round';
+        const strokes: [number, string, number][] = [
+          [0.55, pal[2], 0.3],
+          [0.3, pal[1], 0.65],
+          [0.11, pal[0], 1],
+        ];
+        for (const [w, col, al] of strokes) {
+          b.strokeStyle = rgba(col, al * fade);
+          b.lineWidth = Math.max(1, v.S * w);
+          b.beginPath();
+          b.arc(cx, cy, R, Math.min(from, to), Math.max(from, to));
+          b.stroke();
+        }
+      },
+    });
+  }
 }
 
 interface Ctx {

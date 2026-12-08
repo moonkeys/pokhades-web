@@ -40,6 +40,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-visee',
+    date: '8 décembre 2026',
+    title: 'Dans la tour, on vise',
+    sections: [
+      {
+        title: 'Tes coups partent où tu regardes',
+        items: [
+          'Dans la tour du temple, tu vises dans le sens où tu marches (stick droit à la manette). Un ennemi proche de l’axe attire le coup vers lui.',
+          'La forme du coup est dessinée au sol : dorée quand il est prêt, avec un anneau sous la cible.',
+        ],
+      },
+      {
+        title: 'Chaque attaque a sa forme',
+        items: [
+          'Au contact : un arc devant toi. Séisme et Explosion frappent toujours tout autour.',
+          'Un tir s’arrête au premier ennemi, un rayon traverse toute sa ligne, un souffle ou une onde couvre un cône.',
+          'Tonnerre, Psyko et leurs cousines tombent au sol un instant après : la zone s’allume, et ce qui y reste est touché.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-combat-nerveux',
     date: '8 décembre 2026',
     title: 'Un combat plus nerveux',

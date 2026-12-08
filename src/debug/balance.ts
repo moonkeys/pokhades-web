@@ -35,7 +35,9 @@ export interface BalanceHost {
   readonly wild: Actor[];
   readonly run: Run;
   readonly director: { phase: string; wave: number };
-  readonly combat: { threatAt(x: number, y: number): { x: number; y: number } | null };
+  readonly combat: { threatAt(x: number, y: number): { x: number; y: number } | null; aimAt(dx: number, dy: number): void };
+  /** La visée (Combat.aimed) dans toutes les runs, pas seulement dans la tour. */
+  aimAll: boolean;
   readonly world: { hub?: { x: number; y: number } };
   readonly save: Save;
   readonly mode: string;
@@ -62,6 +64,11 @@ export interface FightSetup {
   secs?: number;
   /** Dons accordés au départ, [id, rareté] (le banc des dons, debug/boonbench.ts). */
   boons?: [string, number][];
+  /**
+   * La visée de la tour (Combat.aimed) allumée pour ce combat : 'naive', le pilote vise où il
+   * marche (et garde ce sens à l'arrêt) ; 'juste', il vise l'ennemi le plus proche à chaque pas.
+   */
+  aim?: 'naive' | 'juste';
 }
 
 export interface FightResult {
@@ -119,6 +126,8 @@ export function installBalance(P: BalanceHost): {
   let gt = 0;
   let lastDash = -1;
   let slot = 0;
+  /** Le pilote vise juste (FightSetup.aim) : la visée suit l'ennemi le plus proche. */
+  let aimJust = false;
   /** Un pas du pilote : fuir une zone marquée (au dash, une fois par 0,9 s), sinon aller frapper. */
   const pilot = () => {
     const p = P.player;
@@ -147,6 +156,7 @@ export function installBalance(P: BalanceHost): {
       const ty = f?.y ?? P.world.hub?.y ?? p.y;
       const d = Math.hypot(tx - p.x, ty - p.y);
       if (d > (f ? 2.2 : 0.8)) [mx, my] = [tx - p.x, ty - p.y];
+      if (f && aimJust && d > 0.05) P.combat.aimAt((tx - p.x) / d, (ty - p.y) / d);
       if (f && d < 5) tap(`Digit${1 + (slot++ % 4)}`);
     }
     const n = Math.hypot(mx, my) || 1;
@@ -229,6 +239,8 @@ export function installBalance(P: BalanceHost): {
 
     gt = 0;
     lastDash = -1;
+    P.aimAll = !!setup.aim;
+    aimJust = setup.aim === 'juste';
     const waves: number[] = [];
     let wave = -1;
     try {
@@ -252,6 +264,8 @@ export function installBalance(P: BalanceHost): {
     } finally {
       combat.hitEnemy = hit;
       combat.hitPlayer = hurt;
+      P.aimAll = false;
+      aimJust = false;
       for (const k of [...held]) key(k, false);
     }
     const won = P.director.phase === 'open' || P.director.phase === 'over';

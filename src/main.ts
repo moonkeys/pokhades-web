@@ -942,6 +942,11 @@ async function boot(): Promise<void> {
   let templeShiny = false;
   /** Les objets pris aux paliers de la tour pendant cet essai (meta/temple.ts) : les cumuls, les Pièces Rune. */
   let towerItems: TowerItemId[] = [];
+  /**
+   * La visée (Combat.aimed, retour du 8 décembre 2026) : essayée d'abord dans la tour du temple ;
+   * `?visee` dans l'adresse (ou `pokhades.aimAll = true` sous ?debug) l'allume dans toutes les runs.
+   */
+  let aimAll = new URLSearchParams(location.search).has('visee');
   let run = newRunState();
   /** Au Repaire entre deux runs, ou en run. */
   let mode: 'camp' | 'run' = 'camp';
@@ -1819,6 +1824,8 @@ async function boot(): Promise<void> {
     runNuzlocke = opts.nuzlocke && !net.inRun;
     nuzCaptured.clear();
     if (runNuzlocke) runHud.notify({ title: 'Mode Nuzlocke', text: 'Un Pokémon encore K.O. ou capturé en fin de run sera relâché pour de bon.', icon: 'faint', color: '#e84040' });
+    // La visée (Combat.aimed) ne vaut que dans la tour : on le dit en entrant, sinon les coups qui ratent surprennent.
+    if (temple || aimAll) runHud.notify({ title: 'Ici, on vise', text: 'Tes coups partent où tu marches ou regardes (stick droit à la manette) ; la forme au sol montre où ils tombent, et la cible proche de l’axe attire le tir.', art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
     runBaies = 0;
     for (const r of RESOURCE_IDS) runRes[r] = 0;
     stats.reset();
@@ -4220,6 +4227,7 @@ async function boot(): Promise<void> {
       c.updatePlayer(dt, { mx: go.mx, my: go.my, dash: false, move: -1, interact: false, ult: false, swap: false }, world);
     }
     for (const a of wild) a.updateWild(dt, world, wildRng);
+    combat.aimed = mode === 'run' && (templeRun || aimAll);
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     // Les attaques des invités, reçues depuis le dernier pas.
     for (const r of remoteMoves.splice(0)) if (team.includes(r.a)) combat.remoteAttack(r.a, r.slot, r.mx, r.my, wild);
@@ -4533,6 +4541,13 @@ async function boot(): Promise<void> {
         },
         renderer,
         combat,
+        /** La visée dans toutes les runs, pas seulement dans la tour (essais, banc d'équilibrage). */
+        get aimAll() {
+          return aimAll;
+        },
+        set aimAll(on: boolean) {
+          aimAll = on;
+        },
         hazards,
         opts,
         /** Lance le départ en run (ralenti et halo), comme en passant l'arche. */

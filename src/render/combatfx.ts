@@ -275,6 +275,11 @@ export class CombatFx {
     this.moves.play(styleOf(api, type, special), type, () => from, () => to, arrive, power, api);
   }
 
+  /** Le croissant d'un coup visé au contact (MoveFx.swing). */
+  swing(type: string, x: number, y: number, dx: number, dy: number, r: number, half: number, api?: string): void {
+    this.moves.swing(type, x, y, dx, dy, r, half, api);
+  }
+
   /** `text` remplace le montant (« ATT ↑ », « +12 »…). */
   number(kind: NumberKind, x: number, y: number, amount = 0, text?: string, color?: string): void {
     const style = NUMBER_STYLE[kind];
@@ -450,7 +455,8 @@ export class CombatFx {
    * sortir), voile à la couleur du type qui se remplit jusqu'à l'impact,
    * liseré rouge qui s'épaissit et clignote sur la dernière fraction.
    */
-  drawArea(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, shape: AreaShape, u: number, color: string): void {
+  /** `hostile` : bordée de rouge (à fuir) ; sinon une zone de l'équipe (la visée de la tour), bordée de sa couleur. */
+  drawArea(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, shape: AreaShape, u: number, color: string, hostile = true): void {
     const px = (x * TILE - camX) * k;
     const py = (y * TILE - camY) * k;
     const s = TILE * k;
@@ -515,7 +521,7 @@ export class CombatFx {
     b.fill();
     const blink = u > 0.7 && Math.floor(u * 20) % 2 === 0;
     b.lineWidth = Math.max(1, Math.round(k * (u > 0.7 ? 1.5 : 1)));
-    b.strokeStyle = blink ? 'rgba(255,240,220,0.95)' : 'rgba(255,56,38,0.9)';
+    b.strokeStyle = blink ? 'rgba(255,240,220,0.95)' : hostile ? 'rgba(255,56,38,0.9)' : withAlpha(color, 0.9);
     path(1);
     b.stroke();
     // Les zones sûres de la grande attaque : un liseré vert qui respire, pour qu'on les trouve d'un coup d'œil.

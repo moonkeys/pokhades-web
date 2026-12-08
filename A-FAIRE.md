@@ -1059,6 +1059,14 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   visée (essayée d'abord dans la tour), le duel du gardien (choc de rayons,
   évolution en combat), l'économie de la tour (règle du gardien annoncée,
   objets à double tranchant, potions).
+- La visée dans la tour (8 décembre 2026, README, « La visée dans la
+  tour ») : arc devant soi au contact, vrais tirs, rayons, cônes et pluies
+  annoncées, aide à la visée (29°), forme du coup dessinée au sol. À juger
+  en jeu : l'arc (±63°) trop large ou trop étroit ; la pluie (0,28 s) trop
+  lente contre un sauvage qui bouge ; le cône aux deux tiers de la portée ;
+  viser au clavier en huit directions. À décider : la visée partout (essai
+  avec `?visee`), à la souris, pour les compagnons ; en ligne si elle sort
+  de la tour (les croissants `swing` ne sont pas relayés aux invités).
 
 ## 3. Déjà notés, toujours en attente
 

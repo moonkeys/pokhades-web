@@ -1588,6 +1588,49 @@ la visée, le duel du gardien de la tour (choc de rayons, évolution en combat),
 - Vu au banc : dans une salle à trois, les compagnons font environ quatre fois les dégâts du
   Pokémon joué. C'est l'argument de la visée et d'un joueur qui pèse plus (étape suivante).
 
+## La visée dans la tour (8 décembre 2026)
+
+Deuxième étape du plan « plus nerveux » (« tu peux passer à la suite, je testerai après ») : « le
+physique frappe en arc devant soi, les spéciales deviennent de vrais tirs, cônes et pluies
+annoncées, avec une aide qui attire le tir vers la cible ; au clavier, on vise dans la direction où
+l'on regarde ; on l'essaie d'abord dans la tour ». Écart voulu avec TeamMember.gd, où le coup au
+contact touchait tout le disque autour du Pokémon et le tir allait seul au plus proche.
+
+- **Le sens visé** (`Combat.aimDx/aimDy`, `InputSample.ax/ay`) : le stick droit d'une manette, sinon
+  le sens de la marche (flèches, stick tactile) ; à l'arrêt, on garde le dernier.
+- **L'aide à la visée** (`Combat.assist`, `AIM_ASSIST`) : l'ennemi visible et à portée le plus
+  proche de l'axe, à moins de 29° (un peu plus de près, son corps compte), attire le coup vers lui.
+- **La forme du coup selon sa famille** (`Combat.aimPlan`, `data/movestyles.ts`) :
+  - au contact, un arc de ±63° devant soi (`MELEE_ARC`) ; un ennemi collé (1,2 case) est touché
+    même hors de l'arc ; Séisme et Explosion gardent tout le disque. Un croissant balaie l'arc
+    (`MoveFx.swing`), qu'on touche ou non ;
+  - un projectile (Ball'Ombre, Flammèche, salves, Méga-Sangsue) frappe le premier ennemi sur sa
+    ligne et vole à 28 cases/s ; rien sur la ligne : il part dans le vide jusqu'au mur ;
+  - un rayon (Laser Glace, Ultralaser) traverse tout ce qui est sur sa ligne, jusqu'au premier mur ;
+  - un souffle (Lance-Flammes, ±26°) ou une onde (Surf, Mégaphone, ±40°) touche tout son cône, aux
+    deux tiers de la portée (`CONE_REACH`) ;
+  - une pluie (Tonnerre, Psyko, Tourbillon, Séisme spécial) se pose au sol, sur la cible attirée ou
+    4,5 cases devant, se marque 0,28 s (`ZONE_DELAY`, bordée de sa couleur et non de rouge :
+    `CombatFx.drawArea(…, hostile)`) et frappe ce qui s'y trouve encore (disque de 1,6 case, 1,9
+    pour Séisme ; `Combat.resolveZone`).
+  Le premier touché déclenche les dons (rebonds de Surtension, Écho) ; les suivants frappent en
+  `extra` (ni on_hit, ni long gel). Les capacités de statut ne se visent pas.
+- **Ce qu'on voit** (`Renderer.drawAim`) : la forme du coup choisi au sol, dans le sens visé, à la
+  place de l'anneau de portée (dorée si prête, rouge sinon), et un anneau en quatre arcs aux pieds
+  de la cible attirée (des crochets se cachaient sous le sprite). En entrant dans la tour, une
+  notification « Ici, on vise » le dit.
+- **Où** (`main.ts`, `combat.aimed`) : dans la tour du temple seulement, pour le Pokémon joué ; les
+  compagnons frappent comme avant. `?visee` dans l'adresse, ou `pokhades.aimAll = true` sous
+  `?debug`, l'allume dans toutes les runs. La tour ne se joue pas en ligne : rien à relayer.
+- **Banc** (`balance.fight({…, aim: 'naive' | 'juste'})`, `Combat.aimAt`) : « naive », le pilote
+  vise où il marche et garde ce sens à l'arrêt ; « juste », il vise l'ennemi le plus proche à chaque
+  pas. Reptincel seul au niveau 24, salle 21, 16 combats chacun : dégâts par seconde 15,8 avant,
+  14,2 en visant mal (−10 %), 17,2 en visant juste (+9 %) ; PV perdus par seconde 1,26, 1,31 et
+  1,22. Pas de bonus de dégâts : bien viser paie déjà (les rayons, cônes et pluies touchent
+  plusieurs ennemis), mal viser coûte un peu. Le pilote ne gagne aucun de ces combats, visée ou non.
+- Pas fait : la visée à la souris (les flèches et Z Q S D prennent les deux mains), et la visée
+  hors de la tour, à décider après l'essai.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

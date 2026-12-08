@@ -15,6 +15,7 @@ import { BUFF_LABEL, STATUS, XP_MULTIPLIER } from './pokemon';
 import { PowerUps } from '../render/powerup';
 import type { Status } from './pokemon';
 import type { StrikeSnap } from '../net/net';
+import { styleOf } from '../data/movestyles';
 
 // Combat de l'équipe, porté de TeamMember.gd (_attack, _ranged_attack, combo,
 // recharges) et de la réception des coups d'EnemyAI.gd (recul, ténacité,
@@ -29,6 +30,9 @@ import type { StrikeSnap } from '../net/net';
 // Pas de hitbox, comme le jeu : une attaque physique touche tout ce qui est
 // dans le disque de sa portée, autour du Pokémon ; une attaque spéciale frappe
 // l'ennemi le plus proche à portée, directement sur lui (voir Strike).
+// Écart voulu dans la tour du temple (la visée, Combat.aimed, 8 décembre 2026) :
+// le Pokémon joué y vise, en arc devant lui, en tir, rayon, cône ou pluie
+// annoncée (voir AIM_ASSIST et aimPlan).
 
 /** TeamMember.GLOBAL_LOCK : délai minimal entre deux capacités. */
 const GLOBAL_LOCK = 0.34;
@@ -138,6 +142,58 @@ const PERFECT_CRIT = 1.5;
 const PERFECT_COOLDOWN = 1.2;
 
 /**
+ * La visée (Combat.aimed), deuxième étape du plan « plus nerveux » du 8 décembre 2026, essayée
+ * d'abord dans la tour du temple : « le physique frappe en arc devant soi, les spéciales deviennent
+ * de vrais tirs, cônes et pluies annoncées, avec une aide qui attire le tir vers la cible ; au
+ * clavier, on vise dans la direction où l'on regarde ». Écart voulu avec TeamMember.gd, où le coup
+ * au contact touchait tout le disque autour du Pokémon et le tir allait seul au plus proche : on
+ * frappait sans viser, et les compagnons, qui ne ratent rien, faisaient quatre fois nos dégâts.
+ * Seul le Pokémon joué vise ; les compagnons gardent leur façon de faire.
+ *
+ * AIM_ASSIST : un ennemi à moins de cet angle (rad, ~29°) de la visée l'attire vers lui.
+ */
+const AIM_ASSIST = 0.5;
+/** Demi-angle (rad, ~63°) de l'arc d'un coup au contact visé. */
+const MELEE_ARC = 1.1;
+/** Un ennemi collé (cases) est touché même hors de l'arc : on ne rate pas ce qu'on a dans les pattes. */
+const MELEE_HUG = 1.2;
+/** Demi-largeur (cases) d'un tir et d'un rayon ; le corps de la cible (AREA_BODY) s'y ajoute. */
+const SHOT_HALF_W = 0.5;
+const BEAM_HALF_W = 0.45;
+/** Vitesse d'un tir (cases/s) au-delà de son départ (STRIKE_DELAY − 0,04 s) : on le voit voler. */
+const SHOT_SPEED = 28;
+/** Demi-angle (rad) d'un souffle (Lance-Flammes, ~26°) et d'une onde (Surf, ~40°). */
+const STREAM_HALF = 0.45;
+const WAVE_HALF = 0.7;
+/** Un souffle ou une onde porte moins loin qu'un tir (part de la portée de la capacité) : il couvre large. */
+const CONE_REACH = 0.65;
+/** Pluie annoncée (Tonnerre, Psyko, Séisme…) : rayon du disque, marqué au sol ZONE_DELAY s avant de frapper. */
+const ZONE_R = 1.6;
+const QUAKE_R = 1.9;
+const ZONE_DELAY = 0.28;
+/** Sans cible attirée, la pluie tombe devant soi, à cette distance au plus (cases). */
+const ZONE_AHEAD = 4.5;
+
+/** Ce que fait un coup visé : arc devant soi, disque autour (Séisme, Explosion), tir, rayon, cône, pluie. */
+export type AimKind = 'arc' | 'around' | 'shot' | 'beam' | 'cone' | 'zone';
+/** Le coup visé de l'emplacement choisi, tel qu'il partirait maintenant (Combat.aimPlan, dessiné par le renderer). */
+export interface AimPlan {
+  kind: AimKind;
+  /** Sens visé, unitaire, après l'aide à la visée. */
+  dx: number;
+  dy: number;
+  /** L'ennemi qui attire la visée (réticule), ou null. */
+  target: Actor | null;
+  /** Portée (arc, tir, rayon, cône), ou rayon de la pluie. */
+  r: number;
+  /** Demi-angle (arc, cône), ou demi-largeur (tir, rayon). */
+  half: number;
+  /** Centre de la pluie (zone). */
+  x: number;
+  y: number;
+}
+
+/**
  * Attaques de zone des champions et de leur as (EnemyBrain), posées au sol
  * puis résolues contre toute l'équipe : un disque, une bande qui part du
  * lanceur (rayon), ou un cône devant lui (souffle). Directions unitaires.
@@ -220,6 +276,14 @@ export class Combat {
   private perfectCd = 0;
   /** Horloge du combat (s) : les séries de coups vers un statut (STATUS_BUILD). */
   private clock = 0;
+  /** La visée (AIM_ASSIST et suivantes) : main.ts l'allume dans la tour du temple. */
+  aimed = false;
+  /** Sens où vise le Pokémon joué (unitaire) : le stick droit, sinon la marche, sinon le dernier. */
+  aimDx = 0;
+  aimDy = 1;
+  private aimSet = false;
+  /** La carte du dernier pas : les rayons visés s'arrêtent au premier mur. */
+  private world: WorldMap | null = null;
   /** Temps depuis la dernière attaque du joueur : dans l'herbe, il reste repérable 2,5 s. */
   sinceAttack = Infinity;
   private strikes: Strike[] = [];
@@ -282,6 +346,7 @@ export class Combat {
   reset(): void {
     this.st.reset();
     this.hitstop = this.shake = this.slowmo = this.perfectCd = 0;
+    this.aimSet = false;
     this.sinceAttack = Infinity;
     this.strikes = [];
     this.psyWaves = [];
@@ -552,7 +617,22 @@ export class Combat {
 
     this.player = player;
     this.enemies = enemies;
+    this.world = world;
     const mon = player.pokemon;
+    // La visée : le stick droit d'une manette, sinon le sens de la marche ; à l'arrêt, on garde le dernier.
+    const ax = input.ax ?? 0;
+    const ay = input.ay ?? 0;
+    const [vx, vy] = Math.hypot(ax, ay) > 0.3 ? [ax, ay] : [input.mx, input.my];
+    const vl = Math.hypot(vx, vy);
+    if (vl > 0.3) {
+      this.aimDx = vx / vl;
+      this.aimDy = vy / vl;
+      this.aimSet = true;
+    } else if (!this.aimSet) {
+      const a = (player.dir * Math.PI) / 4;
+      this.aimDx = Math.sin(a);
+      this.aimDy = Math.cos(a);
+    }
     // Début de dash : les dons de dash frappent le segment balayé, pour le joueur comme pour un
     // invité en ligne (son dash arrive avec sa position ; sa direction, celle de son regard).
     for (const a of [player, ...allies]) {
@@ -746,7 +826,7 @@ export class Combat {
   }
 
   /** Le point (px, py) est-il dans la zone ? */
-  private inArea(o: Strike, shape: AreaShape, px: number, py: number): boolean {
+  private inArea(o: { x: number; y: number }, shape: AreaShape, px: number, py: number): boolean {
     const rx = px - o.x;
     const ry = py - o.y;
     const d = Math.hypot(rx, ry);
@@ -772,6 +852,31 @@ export class Combat {
         // (Les zones sûres pardonnent un peu : on y est dès que le centre du corps y entre.)
         return d <= shape.r + AREA_BODY && !shape.safe.some((z) => Math.hypot(px - z.x, py - z.y) <= z.r);
     }
+  }
+
+  /**
+   * Une pluie visée du Pokémon joué (Combat.aimed, aimedShot) tombe : chaque ennemi encore dedans,
+   * dégâts calculés maintenant, recul depuis le centre. Le premier touché déclenche les dons ; rien
+   * dessous : elle éclate au sol (et frappe l'arbre à baies qui s'y trouve).
+   */
+  private resolveZone(o: Strike, area: Area): void {
+    const src = area.source;
+    const r = area.shape.kind === 'circle' ? area.shape.r : 1;
+    let first = true;
+    for (const e of this.alive(this.enemies)) {
+      if (!this.inArea(o, area.shape, e.x, e.y)) continue;
+      const t = this.hooks.morph(o.type, e);
+      const res = calculateDamage(src.pokemon!, e.pokemon!, area.power, t, area.cls, this.random);
+      const dmg = Math.max(1, Math.round(res.damage * this.hooks.dmgOut(src, e)));
+      this.hitEnemy(e, dmg, o.x, o.y, t, typeColor(t), false, res.crit ? 'crit' : kindFromMultiplier(res.effectiveness), true, t === o.type ? o.move : undefined, src, !first);
+      first = false;
+    }
+    if (first) {
+      this.fx.impact(o.x, o.y, o.color);
+      this.fx.attackAnim(o.type, o.x, o.y, o.move);
+      this.breakables(o.x, o.y, r);
+    }
+    if (src === this.player) this.addShake(first ? 0.04 : 0.1);
   }
 
   /** Une zone frappe : chaque membre dedans, dégâts selon sa propre défense ; l'animation couvre la forme. */
@@ -821,16 +926,7 @@ export class Combat {
       this.useStatusMove(player, enemies, slot, move.effect);
       return;
     }
-    // Capacité sans puissance (Rugissement, Charme…) : comme le jeu, elle
-    // frappe au contact avec le type et la puissance de la première capacité.
-    let { type, power } = move;
-    let cls: Move['damageClass'] = move.damageClass;
-    if (power <= 0) {
-      const first = mon.moves[0];
-      type = first?.type ?? mon.types[0];
-      power = first && first.power > 0 ? first.power : 40;
-      cls = 'physical';
-    }
+    const { type, power, cls } = this.basis(player, slot);
 
     // Combo : il avance à chaque lancer, même dans le vide.
     this.st.comboStep = this.st.comboStep >= 3 ? 1 : this.st.comboStep + 1;
@@ -841,11 +937,16 @@ export class Combat {
     const color = typeColor(type);
     const targets = this.alive(enemies);
 
+    // La visée (tour du temple) : seul le Pokémon joué vise ; ses compagnons frappent comme avant.
+    const plan = this.aimed && own ? this.aimPlan(player, slot) : null;
+    const api = move.power > 0 ? move.api : undefined;
     let lock: number;
-    if (cls === 'special') {
-      lock = this.rangedAttack(player, input, targets, reach, dmgPower, type, color, move.power > 0 ? move.api : undefined);
+    if (plan && cls === 'special') {
+      lock = this.aimedShot(player, plan, targets, reach, dmgPower, type, api);
+    } else if (cls === 'special') {
+      lock = this.rangedAttack(player, input, targets, reach, dmgPower, type, color, api);
     } else {
-      lock = this.meleeAttack(player, input, targets, reach, dmgPower, type, cls, color, finisher, move.power > 0 ? move.api : undefined);
+      lock = this.meleeAttack(player, input, targets, reach, dmgPower, type, cls, color, finisher, api, plan);
     }
 
     // Recharge, mise à l'échelle par la Vitesse : de ×0,6 (très rapide) à ×1,3 (très lent).
@@ -858,6 +959,231 @@ export class Combat {
     // Coups 1-2 en mêlée : l'animation ne bride pas la chaîne (le tir, lui, garde son verrou, comme le jeu).
     this.st.actionLock = !finisher && cls !== 'special' ? Math.min(lock, COMBO_ANIM_LOCK) : lock;
     if (own) this.ringFlash = 1;
+  }
+
+  /**
+   * Type, puissance et classe du coup de l'emplacement. Capacité sans puissance (Rugissement,
+   * Charme…) : comme le jeu, elle frappe au contact avec le type et la puissance de la première.
+   */
+  private basis(player: Actor, slot: number): { type: string; power: number; cls: Move['damageClass'] } {
+    const mon = player.pokemon!;
+    const move = mon.moves[slot];
+    if (move.power > 0) return { type: move.type, power: move.power, cls: move.damageClass };
+    const first = mon.moves[0];
+    return { type: first?.type ?? mon.types[0], power: first && first.power > 0 ? first.power : 40, cls: 'physical' };
+  }
+
+  /** Impose le sens visé (unitaire) jusqu'au prochain mouvement : le pilote du banc d'équilibrage. */
+  aimAt(dx: number, dy: number): void {
+    this.aimDx = dx;
+    this.aimDy = dy;
+    this.aimSet = true;
+  }
+
+  /**
+   * Le coup visé que lancerait maintenant l'emplacement `slot` du Pokémon joué (Combat.aimed) :
+   * sa forme selon la famille de la capacité (data/movestyles.ts), son sens après l'aide à la
+   * visée, et l'ennemi qui l'attire. null pour une capacité de statut (soin, renforcement…),
+   * qui ne se vise pas. Le renderer le dessine au sol ; attack le suit à la lettre.
+   */
+  aimPlan(player: Actor, slot: number): AimPlan | null {
+    const move = player.pokemon?.moves[slot];
+    if (!move || move.effect) return null;
+    const { type, cls } = this.basis(player, slot);
+    const api = move.power > 0 ? move.api : undefined;
+    const style = styleOf(api, type, cls === 'special');
+    const kind: AimKind =
+      cls !== 'special'
+        ? style === 'quake' || style === 'blast'
+          ? 'around'
+          : 'arc'
+        : style === 'beam'
+          ? 'beam'
+          : style === 'stream' || style === 'wave'
+            ? 'cone'
+            : style === 'sky' || style === 'mind' || style === 'vortex' || style === 'quake'
+              ? 'zone'
+              : 'shot';
+    const reach = this.reach(player, slot);
+    let dx = this.aimDx;
+    let dy = this.aimDy;
+    const target = kind === 'around' ? null : this.assist(player, dx, dy, reach);
+    if (target) {
+      const d = Math.hypot(target.x - player.x, target.y - player.y);
+      if (d > 0.05) {
+        dx = (target.x - player.x) / d;
+        dy = (target.y - player.y) / d;
+      }
+    }
+    const plan: AimPlan = { kind, dx, dy, target, r: reach, half: 0, x: player.x, y: player.y };
+    switch (kind) {
+      case 'arc':
+        plan.half = MELEE_ARC;
+        break;
+      case 'around':
+        plan.half = Math.PI;
+        break;
+      case 'shot':
+        plan.half = SHOT_HALF_W;
+        break;
+      case 'beam':
+        plan.half = BEAM_HALF_W;
+        break;
+      case 'cone':
+        plan.half = style === 'wave' ? WAVE_HALF : STREAM_HALF;
+        plan.r = reach * CONE_REACH;
+        break;
+      case 'zone': {
+        const d = target ? Math.hypot(target.x - player.x, target.y - player.y) : Math.min(reach, ZONE_AHEAD);
+        plan.r = style === 'quake' ? QUAKE_R : ZONE_R;
+        plan.x = player.x + dx * d;
+        plan.y = player.y + dy * d;
+        break;
+      }
+    }
+    return plan;
+  }
+
+  /**
+   * L'ennemi que la visée (dx, dy) attire : visible, à portée, à moins de AIM_ASSIST de l'axe
+   * (un peu plus de près : son corps compte), le plus dans l'axe d'abord, le plus près ensuite.
+   */
+  private assist(player: Actor, dx: number, dy: number, reach: number): Actor | null {
+    let best: Actor | null = null;
+    let bestScore = Infinity;
+    for (const e of this.alive(this.enemies)) {
+      if (e.hidden) continue;
+      const rx = e.x - player.x;
+      const ry = e.y - player.y;
+      const d = Math.hypot(rx, ry);
+      if (d > reach + AREA_BODY) continue;
+      const ang = d < 0.05 ? 0 : Math.acos(Math.max(-1, Math.min(1, (rx * dx + ry * dy) / d)));
+      if (ang > AIM_ASSIST + Math.atan2(AREA_BODY * 2, d)) continue;
+      const score = ang + d * 0.03;
+      if (score < bestScore) {
+        best = e;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  /** Un coup visé au contact touche-t-il `e` : dans l'arc et à portée, ou collé au Pokémon. */
+  private inSwing(player: Actor, plan: AimPlan, e: Actor): boolean {
+    const rx = e.x - player.x;
+    const ry = e.y - player.y;
+    const d = Math.hypot(rx, ry);
+    if (d > plan.r) return false;
+    if (plan.kind === 'around' || d <= MELEE_HUG) return true;
+    const cos = (rx * plan.dx + ry * plan.dy) / d;
+    return Math.acos(Math.max(-1, Math.min(1, cos))) <= plan.half + Math.atan2(AREA_BODY, d);
+  }
+
+  /**
+   * Un tir visé (Combat.aimed) : le premier ennemi sur la trajectoire (tir), tous ceux du rayon ou
+   * du cône, ou une pluie posée au sol qui frappe ce qui s'y trouve encore après ZONE_DELAY. Rien
+   * sur la ligne : le coup part dans le vide, jusqu'au premier mur. Les dégâts de chaque cible sont
+   * figés au tir, comme rangedAttack ; la première déclenche les dons (rebonds, échos), les
+   * suivantes frappent en `extra` (ni on_hit, ni long gel).
+   */
+  private aimedShot(player: Actor, plan: AimPlan, targets: Actor[], reach: number, power: number, type: string, moveApi?: string): number {
+    const { dx, dy } = plan;
+    const startCell = Math.floor(player.y) * 4096 + Math.floor(player.x);
+    const color = typeColor(type);
+    this.face(player, player.x + dx, player.y + dy);
+    const anim = () => player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
+    if (plan.kind === 'zone') {
+      this.strikes.push({
+        hostile: false,
+        area: { shape: { kind: 'circle', r: plan.r }, source: player, power, cls: 'special' },
+        target: null,
+        x: plan.x,
+        y: plan.y,
+        fromX: player.x,
+        fromY: player.y,
+        startCell,
+        t: 0,
+        dur: ZONE_DELAY,
+        type,
+        move: moveApi,
+        owner: player,
+        power,
+        color,
+        damage: 0,
+        kind: 'normal',
+      });
+      const at = { x: plan.x, y: plan.y };
+      this.fx.moveCast(moveApi, type, true, () => player, () => at, ZONE_DELAY, power);
+      return anim();
+    }
+    // Jusqu'où porte le coup : sa portée (plus courte pour un cône), ou le premier mur.
+    const range = plan.kind === 'cone' ? plan.r : reach;
+    const far = { x: player.x + dx * range, y: player.y + dy * range };
+    const wall = this.world ? this.lineBlocked({ fromX: player.x, fromY: player.y, x: far.x, y: far.y, startCell } as Strike, this.world) : null;
+    const len = wall ? Math.hypot(wall.x - player.x, wall.y - player.y) : range;
+    const along = (e: Actor) => (e.x - player.x) * dx + (e.y - player.y) * dy;
+    let hit: Actor[];
+    if (plan.kind === 'cone') {
+      const cone: AreaShape = { kind: 'cone', r: len, half: plan.half, dx, dy };
+      hit = targets.filter((e) => this.inArea(player, cone, e.x, e.y));
+    } else {
+      hit = targets.filter((e) => {
+        const a = along(e);
+        return a >= -AREA_BODY && a <= len + AREA_BODY && Math.abs((e.x - player.x) * dy - (e.y - player.y) * dx) <= plan.half + AREA_BODY;
+      });
+    }
+    hit.sort((a, c) => along(a) - along(c));
+    if (plan.kind === 'shot') hit = hit.slice(0, 1);
+    const end = { x: player.x + dx * len, y: player.y + dy * len };
+    const delay = (d: number) => (plan.kind === 'shot' ? STRIKE_DELAY - 0.04 + d / SHOT_SPEED : STRIKE_DELAY);
+    const shots = hit.map((e, i) => this.shotAt(player, e, power, type, moveApi, startCell, delay(Math.max(0, along(e))), i > 0));
+    if (!shots.length && plan.kind === 'shot') {
+      // Dans le vide : jusqu'au bout de la portée, ou contre le mur (lineBlocked, à l'impact).
+      const miss: Strike = { hostile: false, target: null, x: far.x, y: far.y, fromX: player.x, fromY: player.y, startCell, t: 0, dur: delay(reach), type, color, damage: 0, kind: 'normal', owner: player, move: moveApi, power };
+      this.strikes.push(miss);
+      this.fx.moveCast(moveApi, type, true, () => player, () => miss, miss.dur, power);
+      return anim();
+    }
+    this.strikes.push(...shots);
+    if (plan.kind === 'shot') {
+      const s0 = shots[0];
+      this.fx.moveCast(s0.move, s0.type, true, () => player, () => s0, s0.dur, power);
+    } else {
+      // Rayon et cône : un seul effet, jusqu'au bout de la portée (le rayon) ou aux trois quarts (le souffle).
+      const tip = plan.kind === 'beam' ? end : { x: player.x + dx * len * 0.75, y: player.y + dy * len * 0.75 };
+      this.fx.moveCast(moveApi, type, true, () => player, () => tip, STRIKE_DELAY, power);
+      if (!shots.length) {
+        this.fx.impact(tip.x, tip.y, color);
+        this.breakables(tip.x, tip.y, 1.2);
+      }
+    }
+    if (shots.length) this.shotBoons(player, shots[0], hit[0], targets, reach, power, type, moveApi, new Set(hit));
+    return anim();
+  }
+
+  /** Un tir de `player` sur `e`, dégâts figés au tir (morphing, dons et facteur du coup compris). */
+  private shotAt(player: Actor, e: Actor, power: number, type: string, moveApi: string | undefined, startCell: number, dur: number, extra: boolean): Strike {
+    const t = this.hooks.morph(type, e);
+    const res = calculateDamage(player.pokemon!, e.pokemon!, power, t, 'special', this.random);
+    return {
+      hostile: false,
+      target: e,
+      x: e.x,
+      y: e.y,
+      fromX: player.x,
+      fromY: player.y,
+      startCell,
+      t: 0,
+      dur,
+      type: t,
+      color: typeColor(t),
+      move: t === type ? moveApi : undefined,
+      power,
+      damage: Math.max(1, Math.round(res.damage * this.hooks.dmgOut(player, e) * this.hitScale)),
+      kind: res.crit ? 'crit' : kindFromMultiplier(res.effectiveness),
+      owner: player,
+      extra: extra || undefined,
+    };
   }
 
   /**
@@ -952,14 +1278,23 @@ export class Combat {
     finisher: boolean,
     /** Capacité lancée : sa propre planche d'animation, s'il y en a une. */
     moveApi?: string,
+    /** Coup visé (Combat.aimed) : l'arc devant soi, ou le disque de Séisme ; sinon tout le disque. */
+    plan: AimPlan | null = null,
   ): number {
-    const hit = targets.filter((e) => Math.hypot(e.x - player.x, e.y - player.y) <= reach);
-    let aimX: number;
-    let aimY: number;
-    if (hit.length) {
+    const hit = plan ? targets.filter((e) => this.inSwing(player, plan, e)) : targets.filter((e) => Math.hypot(e.x - player.x, e.y - player.y) <= reach);
+    if (plan?.kind === 'arc') this.fx.swing(type, player.x, player.y, plan.dx, plan.dy, plan.r, plan.half, moveApi);
+    let aimX = 0;
+    let aimY = 0;
+    if (hit.length && plan?.kind === 'arc') {
+      // Coup visé : la fente suit la visée, pas le barycentre.
+      aimX = player.x + plan.dx;
+      aimY = player.y + plan.dy;
+    } else if (hit.length) {
       // Fente vers le barycentre des cibles touchées.
       aimX = hit.reduce((s, e) => s + e.x, 0) / hit.length;
       aimY = hit.reduce((s, e) => s + e.y, 0) / hit.length;
+    }
+    if (hit.length) {
       let first = 0;
       for (const e of hit) {
         // Morphing : une attaque Normal prend le type le plus efficace contre chaque cible.
@@ -981,7 +1316,8 @@ export class Combat {
     } else {
       // Pas d'ennemi à portée : un arbre à baies tout près prend le coup (sa
       // case est bloquée, on se tient au moins à une case de son centre).
-      const p = this.breakables(player.x, player.y, Math.max(reach, 1.4)) ?? this.swingPoint(player, input, Math.min(reach, 2));
+      const ahead = plan && plan.kind !== 'around' ? { x: player.x + plan.dx * Math.min(reach, 2), y: player.y + plan.dy * Math.min(reach, 2) } : null;
+      const p = this.breakables(player.x, player.y, Math.max(reach, 1.4)) ?? ahead ?? this.swingPoint(player, input, Math.min(reach, 2));
       aimX = p.x;
       aimY = p.y;
       this.fx.attackAnim(type, aimX, aimY, moveApi);
@@ -1036,14 +1372,24 @@ export class Combat {
     this.strikes.push(strike);
     // Le rayon, le projectile ou le souffle part du tireur et suit la marque (qui suit la cible).
     this.fx.moveCast(strike.move, strike.type, true, () => player, () => strike, STRIKE_DELAY, power);
+    if (best) this.shotBoons(player, strike, best, targets, reach, power, type, moveApi);
+    return player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
+  }
+
+  /**
+   * Les dons d'un tir qui touche `best` : Surtension (le tir rebondira à l'impact) et Écho (des
+   * tirs en plus vers d'autres ennemis à portée). `skip` : ceux que le coup touche déjà (rayon,
+   * cône visés), que l'Écho laisse aux autres.
+   */
+  private shotBoons(player: Actor, strike: Strike, best: Actor, targets: Actor[], reach: number, power: number, type: string, moveApi: string | undefined, skip?: ReadonlySet<Actor>): void {
     const boons = this.run?.boons;
-    if (best && boons) {
+    if (boons) {
       // Surtension : le tir rebondira à l'impact (updateStrikes), un rebond par rareté.
       if (boons.has('elec_split')) strike.chain = { left: extraShots(boons.owned.get('elec_split')), hit: new Set([best]), scale: this.hitScale };
       // Écho : des tirs en plus, chacun vers un autre ennemi à portée, du plus proche au plus loin.
       if (boons.has('psy_echo')) {
         const others = targets
-          .filter((e) => e !== best && !e.hidden && Math.hypot(e.x - player.x, e.y - player.y) <= reach)
+          .filter((e) => e !== best && !skip?.has(e) && !e.hidden && Math.hypot(e.x - player.x, e.y - player.y) <= reach)
           .sort((a, c) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(c.x - player.x, c.y - player.y))
           .slice(0, extraShots(boons.owned.get('psy_echo')));
         for (const e of others) {
@@ -1068,7 +1414,6 @@ export class Combat {
         }
       }
     }
-    return player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
   }
 
   private face(a: Actor, x: number, y: number): void {
@@ -1084,7 +1429,8 @@ export class Combat {
         if (o.area.source.deathT >= 0 || !o.area.source.pokemon) return false;
         o.t += dt;
         if (o.t < o.dur) return true;
-        this.resolveArea(o, o.area, team);
+        if (o.hostile) this.resolveArea(o, o.area, team);
+        else this.resolveZone(o, o.area);
         return false;
       }
       const t = o.target;
@@ -1402,7 +1748,7 @@ export class Combat {
   drawStrikes(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
     this.powerUps.drawGround(b, camX, camY, k);
     for (const o of this.strikes) {
-      if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color);
+      if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color, o.hostile);
       else this.fx.drawMark(b, camX, camY, k, o.x, o.y, o.hostile ? ENEMY_STRIKE_RADIUS : STRIKE_RADIUS, o.t / o.dur, o.color, o.hostile);
     }
   }

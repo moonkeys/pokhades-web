@@ -46,6 +46,8 @@ export const LORE: LoreChapter[] = [
       { title: 'Le combo', text: 'Trois coups enchaînés en moins de 1,5 s : le 2ᵉ frappe à ×1,18, le 3ᵉ, le coup final, à ×1,55 et fait vaciller la cible. Pendant un combo, les recharges fondent (×0,42) ; le coup final, lui, recharge un peu plus lentement.' },
       // moves.ts:111-128, combat.ts:736-888
       { title: 'Physique ou spécial', text: 'Physique : tout autour de toi, de près (3 à 5 cases). Spécial : de loin (7 à 11 cases), sur l’ennemi visible le plus proche ; les murs l’arrêtent. Plus c’est puissant, plus ça porte et recharge lentement.' },
+      // combat.ts aimPlan, aimedShot (la visée, Combat.aimed)
+      { title: 'Viser, dans la tour', text: 'Dans la tour du temple, on vise : tes coups partent où tu marches (stick droit à la manette). Physique : un arc devant toi, Séisme tout autour. Spécial : un tir s’arrête au premier touché, un rayon traverse, un souffle couvre un cône, une pluie tombe au sol un instant après. La forme au sol montre où ça frappe, et l’ennemi proche de l’axe attire le coup.' },
       // actor.ts:15-18, combat.ts:69, combat.ts perfectDodge
       { title: 'Le dash', text: 'Un bond où rien ne te touche : on traverse coups et ennemis, en mouvement seulement. Une charge au départ (1,6 s) ; Alakazam en vend d’autres, certains dons y ajoutent des effets. Un coup évité en plein bond, c’est l’esquive parfaite : le temps ralentit, la charge revient et ton prochain coup est critique.' },
       // combat.ts:56-59

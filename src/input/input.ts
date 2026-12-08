@@ -37,6 +37,12 @@ export interface InputSample {
   ult: boolean;
   /** Passer au Pokémon suivant de l'équipe. */
   swap: boolean;
+  /**
+   * Visée au stick droit de la manette (de -1 à 1), 0 sans manette : la visée de la tour
+   * (Combat.aimed, retour du 8 décembre 2026). Au clavier et au tactile, on vise où l'on marche.
+   */
+  ax?: number;
+  ay?: number;
 }
 
 function isFormField(target: EventTarget | null): boolean {
@@ -102,8 +108,14 @@ export class Input {
       my = this.stickY;
     }
 
+    let aimX = 0;
+    let aimY = 0;
     const pad = navigator.getGamepads?.().find((p) => p && p.connected);
     if (pad) {
+      // Stick droit : la visée, indépendante de la marche (comme un jeu à deux sticks).
+      const rx = pad.axes[2] ?? 0;
+      const ry = pad.axes[3] ?? 0;
+      if (Math.hypot(rx, ry) > STICK_DEADZONE) [aimX, aimY] = [rx, ry];
       const ax = pad.axes[0] ?? 0;
       const ay = pad.axes[1] ?? 0;
       if (Math.hypot(ax, ay) > STICK_DEADZONE) {
@@ -138,7 +150,7 @@ export class Input {
       mx /= len;
       my /= len;
     }
-    return { mx, my, dash, move, interact, ult, swap };
+    return { mx, my, dash, move, interact, ult, swap, ax: aimX, ay: aimY };
   }
 
   /** Position du stick tactile, de -1 à 1 sur chaque axe. */
