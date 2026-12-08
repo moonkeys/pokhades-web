@@ -51,6 +51,7 @@ export class TouchControls {
   private readonly act: HTMLElement;
   private readonly ult: HTMLElement;
   private readonly mega: HTMLElement;
+  private readonly potion: HTMLElement;
   private readonly swap: HTMLElement;
 
   constructor(private readonly input: Input) {
@@ -95,6 +96,8 @@ export class TouchControls {
     this.ult = this.button(pad, 'ult', 'KeyR', 'ULTI');
     // Méga-évolution (touche F) : seulement quand le HUD la dit prête.
     this.mega = this.button(pad, 'ult mega', 'KeyF', 'MÉGA');
+    // Potion de combat (touche X, tour du temple) : seulement quand le HUD en dit une prête.
+    this.potion = this.button(pad, 'ult potion', 'KeyX', 'SOIN');
     this.swap = this.button(pad, 'swap', 'Tab', '⇄');
 
     // Les attaques : on touche directement leurs cartes dans le HUD.
@@ -196,6 +199,11 @@ export class TouchControls {
     this.ult.classList.toggle('full', !!ult?.classList.contains('full'));
     this.mega.hidden = !document.querySelector('.hud-mega.ready:not([hidden])');
     this.mega.classList.toggle('full', !this.mega.hidden);
+    // Le même bouton fait évoluer dans la tour (jauge d'évolution pleine, main.ts) : il le dit.
+    const word = document.querySelector('.hud-mega.evo.ready:not([hidden])') ? 'ÉVOL.' : 'MÉGA';
+    if (this.mega.textContent !== word) this.mega.textContent = word;
+    this.potion.hidden = !document.querySelector('.hud-potion.ready:not([hidden])');
+    this.potion.classList.toggle('full', !this.potion.hidden);
     this.swap.hidden = !document.querySelector('.hud-team .member');
   }
 }

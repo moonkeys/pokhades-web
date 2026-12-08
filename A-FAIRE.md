@@ -1045,6 +1045,92 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   alors que le meneur a pris des niveaux ; le gardien d'un terrain qui
   tombe au quatrième étage (même force qu'un autre). À voir : avec une
   équipe du Repaire de deux, on n'a plus personne dès le deuxième palier.
+  Fait le 8 décembre 2026 : la recrue arrive au niveau du meneur.
+- Un combat plus nerveux (8 décembre 2026, README, « Un combat plus
+  nerveux ») : gel à l'impact selon la part des PV emportée, statuts par
+  séries de coups d'un même type (annoncés en gros), esquive parfaite en
+  plein dash (ralenti, charge rendue, critique certain 1,5 s), sauvages plus
+  rapides (4,3 cases/s) et qui frappent plus souvent (1,6 s). À juger en
+  jeu : la difficulté pour qui ne dashe pas (au banc, 1 victoire sur 6
+  contre 2 sur 4 avant) ; le ralenti trop long ou trop court ; le rythme
+  des séries (Psy à cinq coups, est-ce trop rare). Pas de ralenti en ligne
+  chez l'hôte ; l'invité, lui, ne le déclenche pas : à revoir. Pas fait :
+  des vagues moins nombreuses. Étapes suivantes proposées au joueur : la
+  visée (essayée d'abord dans la tour), le duel du gardien (choc de rayons,
+  évolution en combat), l'économie de la tour (règle du gardien annoncée,
+  objets à double tranchant, potions).
+- La visée dans la tour (8 décembre 2026, README, « La visée dans la
+  tour ») : arc devant soi au contact, vrais tirs, rayons, cônes et pluies
+  annoncées, aide à la visée (29°), forme du coup dessinée au sol. À juger
+  en jeu : l'arc (±63°) trop large ou trop étroit ; la pluie (0,28 s) trop
+  lente contre un sauvage qui bouge ; le cône aux deux tiers de la portée ;
+  viser au clavier en huit directions. À décider : la visée partout (essai
+  avec `?visee`), à la souris, pour les compagnons ; en ligne si elle sort
+  de la tour (les croissants `swing` ne sont pas relayés aux invités).
+- Le gardien de la tour (8 décembre 2026, README, « Le gardien de la tour :
+  arène, choc des rayons, évolution ») : arène de 15 cases qui se resserre
+  après 15 s, choc des rayons contre le gardien, évolution en plein combat
+  (jauge, F). À juger en jeu : la vitesse de la jauge (45 % en 8 s pour un
+  meneur au-dessus de la tour ; trop lente au niveau ?) ; l'arène (15 s
+  d'attente, 0,3 case/s, 5 au plus serré, 8 %/s dehors) ; la fréquence du
+  choc (il faut viser le gardien pendant son rayon) et son équilibre (un
+  gardien à la Ball'Météo perd presque tous les chocs) ; le soin de 30 % à
+  l'évolution ; F partagé avec la Méga (l'évolution passe d'abord).
+- La fureur du gardien (8 décembre 2026, README, « La fureur du gardien :
+  l'arène attaque ») : éboulement, sol qui cède en trous, rochers lancés,
+  typhons à l'élément du gardien, et sa signature (grêle, foudre qui suit le
+  Pokémon joué, pluie de feu et sol en feu, déluge avec trois îlots). À
+  juger en jeu : la difficulté avec un meneur du niveau réel de la tour
+  (essayé avec Pikachu niveau 30 immobile : un rocher tombé ≈ 45 % de ses
+  PV, un éclair ≈ 30 %) ; le rythme (7 s à 4,5 s, double un sur trois en
+  fureur) ajouté aux coups du gardien ; les trous qui, avec l'arène qui
+  rétrécit, ne laissent plus de place à la fin ; les typhons qui chassent
+  (3,2 cases/s) ; la lisibilité de la pluie de feu sur le sol du Volcan.
+  Pas fait : des dangers propres aux autres types (si d'autres gardiens
+  arrivent), des débris qui restent au sol.
+- La visée accrochée (8 décembre 2026, README, « La visée accrochée ») :
+  le coup s'accroche à l'ennemi le plus proche à portée et le garde, même
+  dans le dos ; marcher vers un autre (à moins de 46°) change de cible. À
+  juger en jeu : une cible qui change trop ou pas assez ; un rocher ou un
+  sauvage qu'on voudrait viser exprès (pas de touche pour changer de cible) ;
+  la visée devenue presque automatique (est-ce encore « viser ») ; l'anneau
+  doré assez visible pour lire la cible.
+- L'économie de la tour (8 décembre 2026, README, « L'économie de la tour :
+  règle du gardien, objets à double tranchant, potions ») : une règle par
+  gardien (GÉANT, FURIE, RAPIDE, FER, ESCORTE), annoncée à l'étage et au
+  palier d'en dessous ; six objets avec contrepartie (Bandeau, Lunettes et
+  Mouchoir Choix, Orbe Vie, Vive Griffe, Œuf Chance) ; potions de combat
+  (touche X, bouton SOIN sur mobile, 40 % des PV, 3 au plus). À juger en
+  jeu : les règles trop fortes l'une que l'autre (ESCORTE et FURIE au
+  dernier étage ?) ; GÉANT sur un légendaire déjà grand (il couvre une
+  bonne part de l'écran) ; les contreparties assez chères pour hésiter ;
+  le nombre de potions (une par étage, est-ce trop) et l'attente de 5 s.
+  Pas fait : la potion à la manette, en ligne ; un Bandeau Choix pris deux
+  fois cumule. Fin du plan « plus nerveux » : ses quatre étapes sont faites.
+- Les boss de la tour, plus variés (8 décembre 2026, README, « Les boss de
+  la tour, plus variés ») : mur de l'arène à l'élément du gardien (champ
+  électrique, lave, glace, Courant-Delta, eaux en furie) qui blesse et
+  rejette ; trous où l'on tombe vraiment ; pics en cycle, à briser en deux
+  coups ; Rayquaza remplace Lugia au sommet, avec une entrée (ombre, cris,
+  son nom, 4,2 s). À juger en jeu : le mur assez lisible et assez cher (8 %
+  par contact) ; la chute (15 %) trop punitive avec les trous sous les
+  pieds ; le cycle des pics (rentrés 1,7 s, préavis 0,7 s) ; l'entrée trop
+  longue ou trop courte ; Rayquaza au niveau 61 contre l'équipe réelle.
+  Pas fait : d'autres pièges et dangers propres aux gardiens (« on a encore
+  de quoi rendre les boss plus originaux ») ; en ligne.
+- Le dehors de l'arène en vraies tuiles (8 décembre 2026, README, « Le
+  dehors de l'arène en vraies tuiles ») : la lave, l'eau, la glace et la
+  roche du mur sont les tuiles du jeu, bordées comme un lac ; plus de ronds
+  au bord ; typhons plus gros. À juger en jeu : la berge en escalier assez
+  proche du cercle du contact ; le champ électrique et le Courant-Delta,
+  restés en cercle, à rendre aussi plus crédibles si besoin.
+- Les pics en stalagmites (8 décembre 2026, README, « Les pics en
+  stalagmites d'Essentials ») : les pièges à pics sont les stalagmites de
+  Caves.png, à la roche de l'étage. À juger en jeu : les pointes rentrées
+  assez visibles ; la glace à côté des cristaux de décor de l'étage. Pistes
+  trouvées dans les planches : barrière électrique (Gyms interior, pour le
+  mur d'Électhor), dalles à flèches (un piège qui pousse), évent de lave
+  (grand tileset), trous de grotte.
 
 ## 3. Déjà notés, toujours en attente
 

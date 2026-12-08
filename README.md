@@ -1545,6 +1545,373 @@ Poséidon dans Hades ». Écart voulu avec `CombatArena._roll_boon_rarity` du je
   Le banc est bruité (±15 % sur le temps, ±20 points de PV avec trois combats) : il sert à repérer
   un don muet ou un écart flagrant, pas à régler au pour cent.
 
+## Un combat plus nerveux (8 décembre 2026)
+
+Retour du 8 décembre 2026, après un essai de Poké Arena 2D (pokearena2d.com) : « j'aimerais bien
+avoir un jeu avec un gameplay un peu plus nerveux », puis « très bien ce que tu proposes, il faut
+aussi rendre notre gameplay plus nerveux ». Première étape (le ressenti) du plan proposé ; on n'a
+repris de Poké Arena 2D que des idées de mécanique, pas de code. Suivront, si le joueur les veut :
+la visée, le duel du gardien de la tour (choc de rayons, évolution en combat), l'économie de la tour.
+
+- **Gel à l'impact selon le coup** (`combat.ts`, `hitEnemy`, `HITSTOP_*`) : avant, 45 ms à chaque
+  coup du Pokémon joué, 90 ms au coup fatal. Maintenant de 35 ms (une égratignure) à 120 ms (un coup
+  qui emporte un tiers des PV de la cible ou plus), 90 ms au moins pour un K.O. ; un rebond ou un
+  écho (`extra`) ne gèle que 12 ms, sinon une chaîne figeait l'écran. Poké Arena 2D va de 35 à
+  130 ms selon les dégâts.
+- **Statuts par séries, plus au hasard** (`STATUS_BUILD`, `Combat.buildStatus`, `Actor.statusBuild`) :
+  chaque coup d'un type compte pour son statut, et au dernier coup de la série, en moins de 4 s,
+  le statut prend et s'annonce en gros à sa couleur (« BRÛLÉ ! », « PARALYSÉ ! »…,
+  `CombatFx.number` reçoit un texte et une couleur). Trois coups pour Feu, Poison et Électrik,
+  quatre pour la Glace, cinq pour Plante, Psy et Spectre : à peu près le rythme des anciennes
+  chances (`STATUS_ROLL` de StatusFx.gd, 25 % pour le Feu…). Dans les deux sens : un sauvage qui
+  enchaîne trois Flammèches brûle ; on voit venir la série, on peut en sortir d'un dash. Les dons
+  qui imposent un statut (Braises, Souffle Gelé, Cauchemar) et les attaques à statut garanti ne
+  changent pas.
+- **Esquive parfaite** (`Combat.perfectDodge`, `Pokemon.sureCrit`, `Actor.dodgeStreak`) : un coup
+  évité en plein dash par le Pokémon joué ralentit tout 0,45 s (pas ×0,35, `Combat.slowmo`, appliqué
+  dans la boucle de `main.ts`), rend une charge de dash, rend le critique certain 1,5 s et affiche
+  « PARFAIT ! » en or (« PARFAIT ×3 ! » en série, remise à zéro au premier coup encaissé). Une au
+  plus toutes les 1,2 s : un dash à travers un groupe n'en donne qu'une. Le critique passe par
+  `sureCrit` et non par un renforcement de critique, que le plafond de 60 % aurait bridé (et le HUD
+  affichait « +2900 % CRIT »). Pas de ralenti chez un hôte en ligne : sa simulation fait aussi jouer
+  ses invités, qui n'ont rien esquivé.
+- **Des sauvages plus vifs** (`enemy.ts`, `WILD_SPEED`, `WILD_COOLDOWN`) : ils marchaient à
+  3,4 cases/s contre 9,4 pour nous, et frappaient toutes les 1,8 s ; maintenant 4,3 cases/s et une
+  attaque toutes les 1,6 s. L'anticipation (`WINDUP`, 0,32 s) ne change pas : on les voit toujours
+  venir. Les Pokémon de champion et les as gardent leur pas et leurs recharges. Banc
+  (`balance.fight`, Reptincel seul au niveau 24, salle 21) : 2 victoires sur 4 avant ; 1 sur 4 à
+  1,35 s, 0 sur 6 à 1,45 s, 2 sur 6 en ne changeant que le pas, 1 sur 6 au réglage retenu. Le pilote
+  n'esquive jamais en dash : un vrai joueur gagne plus, mais le jeu est un peu plus dur si l'on
+  reste planté. Pas fait : des vagues moins nombreuses (les recrues se gagnent au nombre de K.O.).
+- **Une recrue de la tour au niveau du meneur** (`main.ts`, `teamMember(…, atLeast)`) : elle
+  arrivait à son niveau de départ alors que le meneur en avait pris en montant.
+- Vu au banc : dans une salle à trois, les compagnons font environ quatre fois les dégâts du
+  Pokémon joué. C'est l'argument de la visée et d'un joueur qui pèse plus (étape suivante).
+
+## La visée dans la tour (8 décembre 2026)
+
+Deuxième étape du plan « plus nerveux » (« tu peux passer à la suite, je testerai après ») : « le
+physique frappe en arc devant soi, les spéciales deviennent de vrais tirs, cônes et pluies
+annoncées, avec une aide qui attire le tir vers la cible ; au clavier, on vise dans la direction où
+l'on regarde ; on l'essaie d'abord dans la tour ». Écart voulu avec TeamMember.gd, où le coup au
+contact touchait tout le disque autour du Pokémon et le tir allait seul au plus proche.
+
+- **Le sens visé** (`Combat.aimDx/aimDy`, `InputSample.ax/ay`) : le stick droit d'une manette, sinon
+  le sens de la marche (flèches, stick tactile) ; à l'arrêt, on garde le dernier.
+- **L'aide à la visée** (`Combat.assist`, `AIM_ASSIST`) : l'ennemi visible et à portée le plus
+  proche de l'axe, à moins de 29° (un peu plus de près, son corps compte), attire le coup vers lui.
+- **La forme du coup selon sa famille** (`Combat.aimPlan`, `data/movestyles.ts`) :
+  - au contact, un arc de ±63° devant soi (`MELEE_ARC`) ; un ennemi collé (1,2 case) est touché
+    même hors de l'arc ; Séisme et Explosion gardent tout le disque. Un croissant balaie l'arc
+    (`MoveFx.swing`), qu'on touche ou non ;
+  - un projectile (Ball'Ombre, Flammèche, salves, Méga-Sangsue) frappe le premier ennemi sur sa
+    ligne et vole à 28 cases/s ; rien sur la ligne : il part dans le vide jusqu'au mur ;
+  - un rayon (Laser Glace, Ultralaser) traverse tout ce qui est sur sa ligne, jusqu'au premier mur ;
+  - un souffle (Lance-Flammes, ±26°) ou une onde (Surf, Mégaphone, ±40°) touche tout son cône, aux
+    deux tiers de la portée (`CONE_REACH`) ;
+  - une pluie (Tonnerre, Psyko, Tourbillon, Séisme spécial) se pose au sol, sur la cible attirée ou
+    4,5 cases devant, se marque 0,28 s (`ZONE_DELAY`, bordée de sa couleur et non de rouge :
+    `CombatFx.drawArea(…, hostile)`) et frappe ce qui s'y trouve encore (disque de 1,6 case, 1,9
+    pour Séisme ; `Combat.resolveZone`).
+  Le premier touché déclenche les dons (rebonds de Surtension, Écho) ; les suivants frappent en
+  `extra` (ni on_hit, ni long gel). Les capacités de statut ne se visent pas.
+- **Ce qu'on voit** (`Renderer.drawAim`) : la forme du coup choisi au sol, dans le sens visé, à la
+  place de l'anneau de portée (dorée si prête, rouge sinon), et un anneau en quatre arcs aux pieds
+  de la cible attirée (des crochets se cachaient sous le sprite). En entrant dans la tour, une
+  notification « Ici, on vise » le dit.
+- **Où** (`main.ts`, `combat.aimed`) : dans la tour du temple seulement, pour le Pokémon joué ; les
+  compagnons frappent comme avant. `?visee` dans l'adresse, ou `pokhades.aimAll = true` sous
+  `?debug`, l'allume dans toutes les runs. La tour ne se joue pas en ligne : rien à relayer.
+- **Banc** (`balance.fight({…, aim: 'naive' | 'juste'})`, `Combat.aimAt`) : « naive », le pilote
+  vise où il marche et garde ce sens à l'arrêt ; « juste », il vise l'ennemi le plus proche à chaque
+  pas. Reptincel seul au niveau 24, salle 21, 16 combats chacun : dégâts par seconde 15,8 avant,
+  14,2 en visant mal (−10 %), 17,2 en visant juste (+9 %) ; PV perdus par seconde 1,26, 1,31 et
+  1,22. Pas de bonus de dégâts : bien viser paie déjà (les rayons, cônes et pluies touchent
+  plusieurs ennemis), mal viser coûte un peu. Le pilote ne gagne aucun de ces combats, visée ou non.
+- Pas fait : la visée à la souris (les flèches et Z Q S D prennent les deux mains), et la visée
+  hors de la tour, à décider après l'essai.
+
+## Le gardien de la tour : arène, choc des rayons, évolution (8 décembre 2026)
+
+Troisième étape du plan « plus nerveux » (« yes enchaine please ») : « l'arène fermée qui
+rétrécit, le choc des rayons, et l'évolution en plein combat qui reste jusqu'au sommet », pris à
+Poké Arena 2D. Dans la tour du temple seulement (elle ne se joue pas en ligne : rien à relayer).
+
+- **L'arène du gardien** (`Combat.closeArena`, `updateArena`, `CombatFx.drawArena`) : quand le
+  gardien d'un étage paraît (`main.ts`, `spawnEnemy`, rôle `boss`), un cercle de 15 cases se pose
+  sur le hall (`ARENA_R0`), voile violet au-dehors. 15 s plus tard (`ARENA_WAIT`), « L'arène se
+  resserre ! » : il perd 0,3 case/s (`ARENA_SHRINK`) jusqu'à 5 (`ARENA_MIN`), le bord rose pulse.
+  Dehors, un membre de l'équipe perd 8 % de ses PV max par seconde (`ARENA_BURN`, par demi-seconde ;
+  ni dash ni Abri n'y font rien) ; les ennemis sont ramenés dedans. Le gardien à terre, l'arène
+  tombe. Corrigé en route : le Pokémon du gardien se charge après coup, l'arène se levait aussitôt
+  posée (on teste `!pokemon?.fainted`, pas `pokemon`).
+- **Le choc des rayons** (`Combat.tryClash`, `updateClash`, `MoveFx.clash`) : une spéciale visée
+  (tir, rayon, souffle ; pas une pluie) lancée vers le gardien (à 0,5 rad près, `CLASH_ANGLE`)
+  pendant que son rayon ou son souffle couvre le joueur : les deux jets se heurtent, « CHOC ! ».
+  Chacun est tenu en place 1,4 s au plus (`CLASH_TIME`), sans autre attaque ; le point de
+  rencontre glisse toutes les 0,14 s (`CLASH_PULSE`) vers le plus faible, de 0,12 au plus
+  (`CLASH_STEP`), avec des poussées critiques (×1,8) d'autant plus fréquentes qu'on a peu de PV
+  (12 % à pleine vie, 47 % à vide). Le perdant prend le coup de l'autre, ×1,5 (`CLASH_MULT`) :
+  « CHOC GAGNÉ ! » ou « CHOC PERDU… ».
+  La force d'un jet : la puissance de l'attaque × son efficacité sur l'autre, ±25 % de chance au
+  départ (`CLASH_LUCK`), pas les dégâts réels. Avec les dégâts, un légendaire de la tour gagnait
+  presque toujours (simulé : à 0,8 de rapport, 18 % de victoires) ; avec la puissance, Laser Glace
+  en fin de combo bat la Ball'Météo d'Ho-Oh (173 à 214 contre 50 à 59), et le gardien perd 23 à 24
+  PV par choc gagné.
+- **L'évolution en plein combat** (`main.ts`, `towerEvoGain`, `towerEvolve`, `Actor.towerEvo`,
+  `Hud.setEvo`) : chaque membre qui peut encore évoluer remplit une jauge en frappant (pleine pour
+  15 fois ses PV max infligés, `EVO_DEALT`), en encaissant (3 fois, `EVO_TAKEN`) et avec le temps
+  de combat (1/150 par seconde, `EVO_PASSIVE`). Pleine : « Évolution prête », et F fait évoluer le
+  Pokémon joué (avant la Méga, qui garde F sinon ; le bouton tactile passe de MÉGA à ÉVOL.), même
+  sous le niveau d'évolution ; il se soigne de 30 % de ses PV max (`EVO_HEAL`, ajoutés à sa part
+  d'avant). Un compagnon évolue seul. Évoli et ses semblables : l'écran d'évolution laisse choisir
+  la forme (`evolutionScreen`, « Choisis sa forme »), la forme régionale du biome s'il y en a une.
+  La forme tient jusqu'au sommet et ne se garde pas : la run suivante repart de la sauvegarde
+  (`evolvedStart`), comme toute évolution en run. La jauge est au HUD, à la place du bouton Méga.
+- Essayé sous `?debug` : Pikachu niveau 30 (au-dessus de la tour) remplit 45 % de sa jauge en 8 s ;
+  F le fait passer Raichu, de 67 à 83 % de PV (jauge cachée ensuite : Raichu n'évolue plus) ;
+  arène de 15 cases au gardien, 8,7 à 36 s, le joueur dehors brûle ; choc contre Électhor (ancienne
+  force, perdu) et contre Ho-Oh (nouvelle, gagné). Pas de banc : le pilote ne vise pas le gardien et
+  ne lance pas de choc.
+- Pas fait : le choc et l'arène en ligne (la tour est hors ligne), la jauge pour un invité.
+
+## La fureur du gardien : l'arène attaque (8 décembre 2026)
+
+Retour du joueur, pendant la troisième étape : « dans la tour, je veux que des bouts de sol se
+détruisent, des rochers qui volent et qui m'envoient des dégâts, des attaques vraiment puissantes
+qui fassent vraiment combat de boss ; de l'eau qui tombe du ciel, le sol qui se remplit d'eau, des
+typhons, des tornades, à esquiver ». Tant que l'arène du gardien tient, elle attaque en plus de lui
+(`combat/fury.ts`, `GuardianFury`, branchée sur `Combat.update` et `Combat.drawStrikes`).
+
+- **Le rythme** : premier danger 4 s après que l'arène se pose (`FURY_FIRST`), puis un toutes les
+  7 s à pleine vie du gardien, 4,5 s à vide (`FURY_GAP_FULL`, `FURY_GAP_LOW`). Sous la moitié de
+  ses PV (`FURY_RAGE`), « Ho-Oh entre en fureur ! » : un danger sur trois vient en double
+  (`FURY_DOUBLE`). Rien ne part pendant un choc des rayons. Le gardien crie le nom du danger.
+- **Pour tous les gardiens** :
+  - l'éboulement : un rocher tombe du ciel sur chaque membre de l'équipe et trois au hasard
+    (rayon 1,2 case, 1,3 s de préavis, puissance 50, Roche) ;
+  - le sol cède : trois plaques (une sous le Pokémon joué) se fissurent 1,6 s, puis s'effondrent
+    (puissance 45, Sol) en trous de 1,5 à 2,1 cases ouverts 10 s ; qui y met le pied tombe (10 %
+    de ses PV max, sans esquive) et en est rejeté ; un dash passe par-dessus ; sept trous au plus ;
+  - les rochers lancés : trois rochers se soulèvent à 6,5 cases de leur cible, dans un halo de la
+    couleur du gardien, tremblent, puis filent tout droit à travers l'arène (bande de 1,5 case,
+    puissance 55, Roche) ;
+  - le typhon : deux colonnes qui naissent au bord, chassent le membre le plus proche (3,2 cases/s,
+    virage limité : on les déborde en courant), aspirent dans un rayon de 3,5 cases, frappent toutes
+    les 0,8 s (puissance 35) et recrachent de biais. Leur élément suit le gardien : tornade de feu
+    (Sulfura, Ho-Oh), blizzard (Artikodin), typhon d'orage (Électhor), trombe (Lugia).
+- **La signature** (le premier type du gardien qui en a une, tirée deux fois plus souvent) :
+  - la grêle d'Artikodin : douze grêlons, trois sur l'équipe (puissance 35, Glace) ;
+  - la foudre d'Électhor : cinq éclairs à 0,45 s d'écart, chacun posé là où est le Pokémon joué à
+    cet instant, 0,8 s de préavis (puissance 50, Électrik) : il faut bouger sans arrêt ;
+  - la pluie de feu de Sulfura et d'Ho-Oh : six boules de feu qui tombent en biais (puissance 55,
+    Feu) ; le sol brûle 5 s où elles tombent (4 % des PV max par demi-seconde, sauf Feu) ;
+  - le déluge de Lugia (Psy : le gardien des mers) : la pluie tombe, l'eau monte sur toute l'arène
+    en 2,8 s, sauf trois îlots où courir (liseré vert, comme la grande attaque de l'as), puis frappe
+    (puissance 80, Eau) et se retire.
+- **Comment c'est fait** : chaque impact est une zone de champion (`Combat.enemyArea`, avec un type
+  et une classe imposés par `opts`, et `hidden` quand la fureur dessine elle-même sa marque :
+  fissures, eau). Le dash l'esquive, l'esquive parfaite y compte, les compagnons la fuient
+  (`Combat.threatAt` demande aussi à la fureur : trous, feu, typhons). Les dégâts suivent les stats
+  du gardien et le type du danger. Ce qui tombe du ciel est dessiné par-dessus les Pokémon
+  (`MoveFx.fall`, `bolt`, `hurl`, `rain`), les trous, le feu et l'eau au sol (`drawGround`), les
+  typhons triés avec les Pokémon (`extras`, dans `runExtras`). Les dégâts sans esquive (dehors de
+  l'arène, chute, feu) passent par `Combat.burn`, qui fait aussi flasher le Pokémon. Le gardien à
+  terre, tout s'efface.
+- **Essayé** sous `?debug`, Pikachu niveau 30 immobile, gardiens niveau 21, chaque danger lancé à la
+  main : fissures, trous, « Chute ! » et rejet ; pluie de feu et sol en feu ; typhons ; rochers
+  soulevés autour de Pikachu ; déluge et îlots ; éclairs qui le suivent ; grêle ; fureur à 45 %.
+  Les coups du gardien lui-même font 8 à 21 PV à ce Pikachu (61 PV max), sa grande attaque plus de
+  61. Premières puissances trop fortes : un éclair (résisté) 23 à 25 PV, un rocher lancé 38, un
+  rocher tombé 34 ; baissées d'un quart environ. Après : éclair 17 à 19 PV (28 à 31 %), typhon
+  d'orage 12 à 14, grêlon 19, effondrement (Sol, super efficace) 26. L'eau du déluge virait au gris
+  sur le sol brun de l'Automne : bleu plus franc. Pas de banc : le pilote ne joue pas la tour.
+- Écart voulu avec les jeux, où le terrain ne bouge pas : l'esprit de Poké Arena 2D (arène fermée,
+  boss qui sature l'écran), pour la tour seulement. Seule l'équipe du joueur subit les dangers.
+
+## La visée accrochée (8 décembre 2026)
+
+Retour du joueur après l'essai de la visée : « c'est compliqué de viser ; c'est rectiligne, quand
+c'est tout droit c'est pas évident ; tu es obligé d'avancer ». Au clavier, le sens visé était celui
+de la marche : pour toucher, il fallait marcher vers l'ennemi (et vers ses coups), et l'on ne
+pouvait pas fuir en tirant. L'aide (29° autour de l'axe) ne rattrapait que les huit directions.
+
+- **La cible accrochée** (`Combat.locked`, `updateLock`, `LOCK_SWITCH`) : le coup s'accroche à un
+  ennemi visible à portée du coup choisi, le plus proche d'abord, et le garde tant qu'il est debout
+  et à portée, même dans le dos : on fuit en tirant. En marchant, l'ennemi le plus dans l'axe de la
+  marche (à moins de 46°) la prend s'il l'est nettement plus que la cible actuelle (0,15 rad
+  d'écart, pour ne pas sauter d'une cible à l'autre). Plus de cible : la plus proche. Sans ennemi
+  à portée, le coup part devant soi, comme avant.
+- **Dans `aimPlan`** : la cible accrochée si ce coup-ci la porte ; sinon l'aide sur le sens visé ;
+  sinon, au clavier, le plus proche à portée de ce coup (une capacité au contact porte moins loin
+  que l'accroche, choisie sur la portée du coup sélectionné). La forme du coup reste orientée vers
+  la cible : bien se placer paie toujours (un rayon, un cône ou un arc en touchent plusieurs).
+- **Le stick droit d'une manette** garde la visée libre (l'aide seule), comme le pilote du banc
+  (`aimAt`). La notification « Ici, on vise » dit le nouveau geste.
+- **Banc** (Reptincel seul niveau 24, salle 21, 16 combats, le pilote « naive » qui marche sans
+  viser) : 15,5 dégâts par seconde (14,2 avant, 15,8 sans visée, 17,2 en visant juste), 1,18 PV
+  perdu par seconde (1,31 avant). Toujours aucune victoire du pilote, cinq combats à la limite de
+  temps.
+- Essayé sous `?debug` (trois sauvages figés autour de Pikachu) : au contact (portée 3,7), le plus
+  proche à l'arrêt, puis Rattata en marchant vers lui, gardé en s'éloignant ; avec Éclair (8,3),
+  Tiboudet en marchant vers le haut, et la pluie tombe sur lui.
+
+## L'économie de la tour : règle du gardien, objets à double tranchant, potions (8 décembre 2026)
+
+Quatrième et dernière étape du plan « un combat plus nerveux » (pris à Poké Arena 2D), lancée par
+le joueur avec « on peut passer à l'étape 4 aussi ». Jusqu'ici, au palier, on prenait les trois
+meilleurs objets sans hésiter, et rien ne se décidait en plein combat. Trois ajouts, pour qu'un
+choix coûte quelque chose :
+
+- **La règle du gardien** (`meta/temple.ts`, `TOWER_RULES`, `drawTowerRules`, `Run.templeRules`) :
+  chaque étage a la sienne, tirée au départ, toutes différentes. **GÉANT** : 1,5 fois ses PV, 1,3
+  fois sa taille (`Actor.sizeMult`, `Renderer.spriteScale`), 0,8 fois sa vitesse. **FURIE** : la
+  fureur de l'arène dès le début (`GuardianFury.rage`), dangers 25 % plus serrés
+  (`FURY_RULE_GAP`). **RAPIDE** : 1,4 fois sa vitesse, recharges ×0,7 (`Actor.cooldownMult`, lu par
+  `Enemy.cooldown`). **FER** : Défense et Déf. Spé. ×1,5 (un tiers de dégâts en moins).
+  **ESCORTE** : un mini-boss de plus dans la vague du gardien (`run/room.ts`, comme celui de la
+  cinquième vague). Annoncée en arrivant à l'étage (« Règle du gardien : … »), redite par Roigada
+  au palier d'en dessous (« Plus haut : … ») pour choisir ses objets en conséquence, et écrite sous
+  la barre du gardien (« Gardien de l'étage N · RÈGLE »). Posée quand son Pokémon arrive
+  (`applyTowerRule`, après le renfort des boss) ; le terrain de l'étage, lui, reste une surprise.
+- **Les objets à double tranchant** (`TOWER_ITEMS`, champs `also`, `cost`, `drawback`) : un gain
+  d'environ trois objets simples, payé d'une perte. **Bandeau Choix** (Attaque +30 %, Défense
+  −20 %), **Lunettes Choix** (Atq. Spé. +30 %, Déf. Spé. −20 %), **Mouchoir Choix** (Vitesse +20 %,
+  attaques −10 %), **Orbe Vie** (attaques +25 %, PV max −20 %), **Vive Griffe** (recharges −15 %,
+  défenses −10 %), **Œuf Chance** (expérience +50 %, `TOWER_EGG_XP`, attaques −10 %). La
+  contrepartie s'écrit en rouge sur l'invite du palier (`.shop-drawback`) et dans le message de
+  l'objet pris. Comme les autres, pour toute l'équipe, recrues des paliers suivants comprises.
+  Écarts voulus avec les jeux : le Bandeau Choix ne bloque pas sur une capacité (on en a quatre à
+  enchaîner), l'Orbe Vie coûte des PV max plutôt que des PV à chaque coup, la Vive Griffe raccourcit
+  les recharges (pas de tours ici).
+- **Les potions de combat** (`TOWER_POTIONS_START` 1, `TOWER_POTIONS_MAX` 3, `TOWER_POTION_HEAL`
+  40 %, `TOWER_POTION_WAIT` 5 s) : une au départ, une rendue par étage vaincu, deux de plus avec
+  l'objet **Potions** du palier. Touche **X** (action `potion`, réglable dans les touches) : le
+  Pokémon joué reprend 40 % de ses PV max, puis 5 s d'attente. Refusée (bourdon et mot au-dessus
+  du Pokémon) sans potion, pendant l'attente ou à PV pleins ; rien sur un K.O. Un ruban vert sous
+  le HUD du Pokémon (`Hud.setPotions`) : « Potion 2/3 — X », « Potion 2/3 · 4 s », « Plus de
+  potion ». Sur mobile, un bouton vert **SOIN** au-dessus de l'ultime, visible quand une potion
+  est prête (`input/touch.ts`). Seulement dans la tour.
+- Essayé sous `?debug` : règles tirées et annoncées au départ ; FURIE (fureur allumée, `gapMult`
+  0,75) ; GÉANT sur Sulfura (122 → 183 PV, taille 1,3, vitesse 0,8, barre « GÉANT ») ; ESCORTE (un
+  Magmar de plus dans la vague du gardien) ; palier avec l'Orbe Vie (Attaque 1,15 → 1,44, PV max
+  85 → 68, contrepartie en rouge) et les Potions (3/3) ; X à 31/35 PV (bue), puis sans potion
+  (refusée) ; bouton SOIN sur mobile (+14 PV sur 35, puis caché). RAPIDE et FER : non vus en jeu.
+- Pas fait : de bouton de potion à la manette ; les potions et les règles en ligne (invités) ;
+  d'objet qui ne se prend qu'une fois (un Bandeau Choix pris deux fois cumule).
+
+## Les boss de la tour, plus variés : mur de l'arène, chute, pics, Rayquaza (8 décembre 2026)
+
+Retour du joueur après l'étape 4 : « pour le cercle : si tu fais une zone qui se rétrécit, mais qui
+ne bouge plus une fois rétrécie, tu peux faire, si c'est un Pokémon électrique, un champ électrique
+qui touche l'extérieur : ça fait perdre des dégâts et ça fait reculer le Pokémon s'il touche. De
+l'eau avec des typhons pour le Pokémon eau, de la lave pour Pokémon feu, en fonction des types. » ;
+« le Lugia était pas très bien animé, on va peut-être changer de Pokémon de fin ; encore un peu plus
+de suspense » ; « le trou : c'est pas une chute, c'est juste tu peux plus y aller ; ou tu tombes » ;
+« des pics à des endroits, des pièges, qui peuvent être détruits si on tape dessus ». Puis : « on a
+encore de quoi rendre les boss plus originaux et plus diversifiés ».
+
+- **Le mur de l'arène** (`combat/arenawall.ts`, `Combat.touchWall`) : le cercle rose, dont le dehors
+  brûlait (8 % des PV par seconde), devient un mur à l'élément du gardien, qui prend tout le dehors.
+  Champ électrique d'Électhor (éclairs qui zèbrent le dehors, bord jaune qui crépite), lave de
+  Sulfura et d'Ho-Oh (croûte, lueur, bulles qui crèvent), glace d'Artikodin (pics de glace dressés),
+  Courant-Delta de Rayquaza (traînées de vent qui tournent, typhons qui font le tour), eaux en furie
+  pour un gardien Eau (courant et typhons), rochers pour les autres. Choisi au premier type qui en a
+  un (`wallStyle`), annoncé à la fermeture (« Un champ électrique ferme l'arène ! »). Le toucher (à
+  moins de 0,4 case du bord, `WALL_BODY`) coûte 8 % des PV max (`WALL_SHARE`, au plus toutes les
+  0,6 s) et rejette à 11 cases/s vers le centre (`WALL_PUSH`) ; on ne passe pas, même en dash.
+  L'arène se resserre toujours (15 s d'attente, 0,3 case/s, 5 cases au plus serré) puis ne bouge
+  plus ; le mur pousse devant lui. Les compagnons s'en écartent (`Combat.threatAt`).
+- **Les trous où l'on tombe** (`combat/fury.ts`, `Actor.fall`, `FALL_*`) : y mettre le pied (sans
+  dash) fait tomber pour de bon. Le Pokémon glisse vers le fond en rapetissant (`renderer.ts`), sans
+  commande ni coup possible pendant 0,6 s, puis remonte au bord du côté d'où il venait (`rim`, à 0,9
+  case du trou, hors d'un autre trou, dans l'arène) avec 15 % de ses PV max en moins. Avant, il était
+  seulement rejeté (10 %) : ça ne se lisait pas comme une chute.
+- **Les pics** (`SPIKE_*`) : des plaques de métal d'où jaillissent cinq pointes, en cycle (1,7 s
+  rentrées, 0,7 s de préavis où elles dépassent et où la plaque clignote en rouge, 1,1 s dressées).
+  Dressées, elles piquent qui est dessus (Acier, physique, puissance 45, esquivable au dash) et le
+  repoussent. Trois à la fermeture de l'arène ; le gardien en plante d'autres près de l'équipe (un
+  nouveau danger, « Pics ! », neuf au plus). Deux coups les brisent (`GuardianFury.smash`) : l'arc au
+  contact, le tir (le premier sur sa route), le rayon, le souffle et la pluie les touchent ; sans
+  ennemi à portée, le coup vise le pic le plus proche (`nearSpike`, dans `aimPlan`). L'arène qui se
+  resserre les fait s'effriter.
+- **Rayquaza au sommet** (`meta/temple.ts`) : Lugia n'a que deux images d'attente et deux de marche
+  dans SpriteCollab ; Rayquaza en a douze de marche et une attaque de 176 px de large, et il règne
+  sur une tour dans les jeux (le Pilier Céleste). Il ne s'obtient nulle part ailleurs. Sa signature :
+  le **Draco-Météore** (`draco` : sept boules d'énergie bleu-violet, Dragon, puissance 60, sur
+  l'équipe et autour), et un ouragan pour typhon. Lugia, déjà battu dans une sauvegarde, reste
+  recruté ; le déluge reste pour un futur gardien Eau ou Psy. Le hall s'appelle « Le sommet ».
+- **Plus de suspense** (`run/room.ts`, `FINAL_ENTRANCE` ; `main.ts`, `finalEntrance` ;
+  `MoveFx.skyShadow`) : la dernière vague du sommet ne s'annonce pas. Le ciel s'assombrit
+  (« Le ciel s'assombrit… »), une longue ombre de serpent passe sur le Pokémon joué, puis repasse ;
+  deux cris de plus en plus proches, le sol qui tremble de plus en plus ; son nom (« Le maître du
+  sommet ») ; l'ombre se resserre au centre et il s'y pose, sans Poké Ball, 4,2 s après. Le sommet est
+  plongé dans un ciel d'orage (`HALL_AMBIANCE` : pénombre qui allume les torches, bords noirs). Sa
+  règle s'annonce sans le nommer (« Le maître du sommet… »), et l'écran de Roigada garde son « ? »
+  tant qu'on ne l'a pas affronté.
+- Essayé sous `?debug` (avec `pokhades.step`, le panneau ne dessinant que deux images par seconde) :
+  le champ d'Électhor touché (−5 PV sur 61, rejeté d'une case) ; un pic brisé en deux Double Pied ;
+  Pikachu tombé dans un trou ouvert sous lui (remonté à 2,6 cases du centre, −9 PV) ; la lave de
+  Sulfura, la glace d'Artikodin ; l'entrée de Rayquaza de bout en bout (ombre, nom, atterrissage,
+  niveau 61, Draco-Ascension, Vol, Dracogriffe, Lame d'Air, Mégaphone, Mâchouille), et son mur de
+  vent. Pas joué en temps réel : le rythme de l'entrée et des pics est à juger.
+- Pas fait : d'autres pièges (le joueur en a ouvert la porte : « on a encore de quoi rendre les boss
+  plus originaux ») ; le mur et les pics en ligne (invités).
+
+## Le dehors de l'arène en vraies tuiles (8 décembre 2026)
+
+Retour du joueur sur le mur de l'arène : « quand c'est de la lave, tu mets vraiment les sprites de
+lave qu'on a ; pour l'eau, avec les tornades, tu mets vraiment les sprites d'eau, et les ronds un peu
+plus gros. […] Dans la délimitation du rond, là où on peut être, de l'arène qui s'est rétrécie, t'as
+mis des espèces de ronds tout moches : tu mets un truc plus crédible. »
+
+- **Le terrain du jeu** (`render/arenaterrain.ts`, `TERRAIN` dans `combat/arenawall.ts`) : le voile
+  brun de la lave, sa rangée de ronds sombres et ses bulles disparaissent. Les cases dont le centre
+  sort du cercle (à 0,15 case près, `TERRAIN_INSET`) prennent les tuiles du jeu, bordées comme un lac
+  des cartes (`blobTile`) : la lave du Volcan et sa berge rocheuse, avec des halos qui respirent et
+  des flammèches ; l'eau des mares et sa berge de terre, avec ses reflets ; la glace de la Montagne
+  glacée, hérissée de ses cristaux sur la berge (sans eux, elle se lisait comme un sol où glisser) ;
+  le massif de roche des grottes, semé de rochers (sans eux, un sol de terre). L'arène devient une
+  île. Le champ électrique et le Courant-Delta, qui ne sont pas des terrains, restent en cercle.
+- **Les typhons des eaux en furie** sont plus gros (×1,15 au lieu de ×0,75) et tournent au large de
+  la berge, à deux cases.
+- Le contact reste au cercle (`Combat.touchWall`) : relevé sur 120 directions, le Pokémon s'arrête
+  en moyenne pile au bord de la berge (de −0,55 à +0,65 case selon l'escalier des cases). Plus rien
+  ne pousse dehors : fleurs, touffes et herbe haute que le terrain couvre ne se dessinent plus.
+- Les cases se dessinent dans un calque à la taille de la carte, seulement quand elles changent et
+  qu'elles sont à l'écran : moins d'un dixième de milliseconde par image.
+- Essayé sous `?debug` : la lave de Sulfura, la glace d'Artikodin, l'eau d'un Tortank gardien, la
+  roche d'un Onix, et le champ d'Électhor, inchangé. Aucune erreur dans la console.
+
+## Les pics en stalagmites d'Essentials (8 décembre 2026)
+
+Question du joueur : « parmi les sprites, il y a des trucs que tu peux récupérer pour créer les
+pièges, non ? » Oui : les plaques de métal et leurs pointes, dessinées à la main, font place aux
+stalagmites des grottes de Pokémon Essentials.
+
+- **Ce qu'on a trouvé** en passant les planches en revue : `Caves.png` (Essentials, dans le dossier
+  du projet Godot) a, pour chaque grotte, une colonne de rochers : un gros rocher, une stalagmite de
+  deux cases (pointe et corps) et ses éboulis. Roche brune, glace, roche moussue, roche grise. Le
+  grand tileset n'a pas de pics. Autres pièges possibles, pas encore utilisés : la barrière
+  électrique à poteaux de `Gyms interior.png` (rangées 30-35), ses dalles à flèches (rangée 102-106,
+  colonne 7 : des tapis qui poussent), les trous de grotte de `Caves.png` (une case, sol autour
+  opaque), le rocher dans la lave du grand tileset (colonnes 30-31, rangées 37-38 : un évent).
+- **L'import** (`scripts/import-assets.ts`, `ESSENTIALS_SHEETS.caves`, `ESSENTIALS_BLOCKS`) :
+  `Caves.png` est recopié dans `public/game/assets/essentials/tilesets/`, et l'atlas en reprend les
+  quatre blocs de 2 × 2 cases, réduits de moitié, dans des cases vides (colonnes 130-137, rangées
+  9-10). `STALAGMITES` (`world/tiles.ts`) nomme pointe, corps et éboulis de chaque roche.
+- **Le piège** (`combat/fury.ts`, `drawSpikes`) : trois stalagmites, une derrière, deux devant (un
+  massif d'environ deux cases). Rentrées, leurs pointes affleurent (`SPIKE_REST`, 38 % de leur
+  hauteur) avec une ombre au pied : on voit où est le piège. Au préavis, elles sortent à moitié en
+  tremblant ; puis elles jaillissent. Fêlé, la stalagmite de devant à droite est tombée en éboulis ;
+  brisé, il en reste trois tas qui s'effacent en 1,6 s (`RUBBLE_TIME`). Un coup reçu les éclaire.
+- **La roche de l'étage** (`STONE_OF`) : glace à l'étage de la Montagne glacée, roche moussue dans la
+  Prairie, roche brune au Volcan et en Automne, grise ailleurs (le sommet). Les pics de glace piquent
+  en Glace, les autres en Roche (c'était de l'Acier) ; même puissance (45, physique).
+- Essayé sous `?debug`, la boucle du jeu figée pour regarder de près : les quatre roches, rentrées,
+  au préavis, dressées, fêlées, puis brisées (deux coups sur trois pièges : trois tas d'éboulis,
+  partis 2 s après). Aucune erreur dans la console.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

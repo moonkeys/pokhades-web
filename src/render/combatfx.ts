@@ -275,13 +275,49 @@ export class CombatFx {
     this.moves.play(styleOf(api, type, special), type, () => from, () => to, arrive, power, api);
   }
 
+  /** Le choc des rayons (MoveFx.clash). */
+  clash(get: () => { ax: number; ay: number; bx: number; by: number; u: number; ta: string; tb: string } | null): void {
+    this.moves.clash(get);
+  }
+
+  /** La fureur du gardien (combat/fury.ts) : ce qui tombe du ciel (MoveFx.fall). */
+  fall(kind: 'rock' | 'meteor' | 'hail' | 'draco', x: number, y: number, dur: number, r: number): void {
+    this.moves.fall(kind, x, y, dur, r);
+  }
+
+  /** L'arrivée du maître du sommet de la tour (MoveFx.skyShadow). */
+  skyShadow(x: number, y: number, dur: number, nx?: number, ny?: number): void {
+    this.moves.skyShadow(x, y, dur, nx, ny);
+  }
+
+  /** Un éclair au bout de `dur` s (MoveFx.bolt). */
+  bolt(x: number, y: number, dur: number): void {
+    this.moves.bolt(x, y, dur);
+  }
+
+  /** Un rocher soulevé puis lancé (MoveFx.hurl). */
+  hurl(x: number, y: number, dx: number, dy: number, len: number, dur: number, aura: string): void {
+    this.moves.hurl(x, y, dx, dy, len, dur, aura);
+  }
+
+  /** Une averse sur un disque (MoveFx.rain). */
+  rain(x: number, y: number, r: number, dur: number): void {
+    this.moves.rain(x, y, r, dur);
+  }
+
+  /** Le croissant d'un coup visé au contact (MoveFx.swing). */
+  swing(type: string, x: number, y: number, dx: number, dy: number, r: number, half: number, api?: string): void {
+    this.moves.swing(type, x, y, dx, dy, r, half, api);
+  }
+
   /** `text` remplace le montant (« ATT ↑ », « +12 »…). */
-  number(kind: NumberKind, x: number, y: number, amount = 0, text?: string): void {
+  number(kind: NumberKind, x: number, y: number, amount = 0, text?: string, color?: string): void {
     const style = NUMBER_STYLE[kind];
     const el = document.createElement('span');
     el.className = 'dmg';
     el.textContent = text ?? style.text ?? `${amount}${style.bang ? ' !' : ''}`;
-    el.style.color = style.color;
+    // `color` : un mot à sa couleur propre (un statut qui prend, l'esquive parfaite).
+    el.style.color = color ?? style.color;
     this.layer.append(el);
     // Apparition légèrement au hasard autour de la tête (CombatVFX.gd:44).
     this.numbers.push({ el, x: x + (Math.random() - 0.5) * 0.7, y: y + (Math.random() - 0.5) * 0.3, h: 1.7, t: 0, size: style.size * 0.01 });
@@ -449,7 +485,8 @@ export class CombatFx {
    * sortir), voile à la couleur du type qui se remplit jusqu'à l'impact,
    * liseré rouge qui s'épaissit et clignote sur la dernière fraction.
    */
-  drawArea(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, shape: AreaShape, u: number, color: string): void {
+  /** `hostile` : bordée de rouge (à fuir) ; sinon une zone de l'équipe (la visée de la tour), bordée de sa couleur. */
+  drawArea(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, shape: AreaShape, u: number, color: string, hostile = true): void {
     const px = (x * TILE - camX) * k;
     const py = (y * TILE - camY) * k;
     const s = TILE * k;
@@ -514,7 +551,7 @@ export class CombatFx {
     b.fill();
     const blink = u > 0.7 && Math.floor(u * 20) % 2 === 0;
     b.lineWidth = Math.max(1, Math.round(k * (u > 0.7 ? 1.5 : 1)));
-    b.strokeStyle = blink ? 'rgba(255,240,220,0.95)' : 'rgba(255,56,38,0.9)';
+    b.strokeStyle = blink ? 'rgba(255,240,220,0.95)' : hostile ? 'rgba(255,56,38,0.9)' : withAlpha(color, 0.9);
     path(1);
     b.stroke();
     // Les zones sûres de la grande attaque : un liseré vert qui respire, pour qu'on les trouve d'un coup d'œil.

@@ -408,7 +408,7 @@ function buildGym(world: WorldMap): void {
  * même plan clos, mêmes colonnades, mêmes torches, le noir autour. Seul l'habillage suit le biome de
  * l'étage (TOWER_THEMES) : le dallage recoloré (TOWER.floors), le décor au pied des murs et des
  * colonnes, quatre massifs de part et d'autre du centre, la lumière et les particules. Au fond,
- * l'escalier qui monte à l'étage suivant ; le dernier étage, celui de Lugia, garde son autel.
+ * l'escalier qui monte à l'étage suivant ; le dernier étage, le sommet de Rayquaza, garde son autel.
  */
 export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   const theme = TOWER_THEMES[biome];
@@ -457,7 +457,7 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   place(TOWN_DECOR.statue, (cc + 4) * TILE, cc + 3, cc + 4, Y1 - 1);
   const spawn = { x: cc + 0.5, y: Y1 + 0.9 - 1 };
 
-  // L'habillage de l'étage (rien au hall de Lugia : il reste tel qu'il était).
+  // L'habillage de l'étage (rien au sommet : le hall reste tel qu'il était).
   const beds = new Uint8Array(N);
   const water = new Uint8Array(N);
   const ice = new Uint8Array(N);
@@ -647,7 +647,7 @@ export function decorateTemple(world: WorldMap, biome: BiomeId): void {
   world.entrySide = 'S';
   world.exits = [];
   world.ambiance = theme?.ambiance ?? HALL_AMBIANCE;
-  world.layoutName = theme ? `Tour du temple (${biome}) ${W}×${H}` : `Temple de Lugia ${W}×${H}`;
+  world.layoutName = theme ? `Tour du temple (${biome}) ${W}×${H}` : `Sommet de la tour ${W}×${H}`;
 }
 
 /** Rogne les cases d'une plaque qui n'ont de voisin ni à gauche et à droite, ni en haut et en bas. */
@@ -709,10 +709,12 @@ interface TowerTheme {
 }
 
 /**
- * La lumière du hall de Lugia : celle du Village, à qui il empruntait son terrain, mais sans pollen
- * (on est à l'intérieur) : de la poussière dans la lumière des torches.
+ * La lumière du sommet : celle du Village, à qui il empruntait son terrain, sans pollen (on est à
+ * l'intérieur) : de la poussière dans la lumière des torches. Depuis le 8 décembre 2026 (« encore un
+ * peu plus de suspense », Rayquaza au sommet), un ciel d'orage : bleu-gris, pénombre qui allume les
+ * torches, bords noyés d'ombre.
  */
-const HALL_AMBIANCE: Ambiance = { tint: '#fff4d6', tintAlpha: 0, light: '#fff2c0', lightAlpha: 0.06, desat: 0, vignette: 0.12, particles: 'motes' };
+const HALL_AMBIANCE: Ambiance = { tint: '#7d8fb8', tintAlpha: 0.16, light: '#c8d8ff', lightAlpha: 0.05, desat: 0.12, vignette: 0.42, particles: 'motes', night: 0.4 };
 
 /**
  * Les quatre premiers étages (meta/temple.ts). Le même squelette pour tous — colonnades, torches,

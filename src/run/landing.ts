@@ -400,7 +400,9 @@ export class TowerLanding {
     const img = this.icons.get(o.item.icon);
     if (img) icon.getContext('2d')!.drawImage(img, 0, 0);
     const note = `Pour toute l’équipe · encore ${left} à prendre${had ? ` · déjà ×${had}` : ''}`;
-    this.prompt.replaceChildren(icon, el('shop-name', o.item.name), el('da-stamp shop-cost', o.item.value), el('shop-desc', o.item.desc), el('shop-note', note), el('shop-buy', '✔ Prendre [E]'));
+    // Un objet à double tranchant dit sa contrepartie en rouge, sous sa description.
+    const cost = o.item.drawback ? [el('shop-drawback', `Contrepartie : ${o.item.drawback}`)] : [];
+    this.prompt.replaceChildren(icon, el('shop-name', o.item.name), el('da-stamp shop-cost', o.item.value), el('shop-desc', o.item.desc), ...cost, el('shop-note', note), el('shop-buy', '✔ Prendre [E]'));
     this.prompt.classList.remove('refused');
     this.prompt.hidden = false;
   }

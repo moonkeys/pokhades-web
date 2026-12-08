@@ -120,6 +120,32 @@ export class Actor {
   brain: EnemyBrain | null = null;
   /** Membres de l'équipe qui ont touché ce sauvage : tous prennent l'XP à sa mort. */
   readonly hitBy = new Set<Actor>();
+  /**
+   * Coups reçus d'un même type, qui montent vers son statut (Combat, STATUS_BUILD) : le nombre, et
+   * l'heure du combat (Combat.clock) du premier de la série.
+   */
+  readonly statusBuild = new Map<string, { n: number; t0: number }>();
+  /** Esquives parfaites d'affilée sans être touché (Combat.perfectDodge : « PARFAIT ×3 ! »). */
+  dodgeStreak = 0;
+  /**
+   * Jauge d'évolution de la tour du temple (main.ts, `towerEvoGain`), de 0 à 1 : pleine, le Pokémon
+   * évolue en plein combat (F pour le Pokémon joué, seul pour un compagnon), jusqu'au sommet.
+   */
+  towerEvo = 0;
+  /**
+   * La règle du gardien de la tour (meta/temple.ts, TOWER_RULES ; main.ts, applyTowerRule) : GÉANT
+   * le grandit (`sizeMult`, renderer), RAPIDE raccourcit l'attente entre ses attaques (`cooldownMult`,
+   * combat/enemy.ts). 1 pour tous les autres.
+   */
+  sizeMult = 1;
+  cooldownMult = 1;
+  /**
+   * En train de tomber dans un trou de l'arène du gardien (combat/fury.ts, retour du 8 décembre
+   * 2026 : « c'est pas une chute, c'est juste tu peux plus y aller ; ou tu tombes ») : glissé vers le
+   * fond (x, y), il rapetisse et disparaît pendant `dur` s, sans commande ; la fureur le remonte au
+   * bord (backX, backY). Null le reste du temps.
+   */
+  fall: { t: number; dur: number; x: number; y: number; backX: number; backY: number } | null = null;
   /** IA d'un membre de l'équipe quand on ne le joue pas (compagnon). */
   ally: CompanionBrain | null = null;
   /** Recharges, verrous et combo de ce Pokémon (les membres de l'équipe attaquent). */
@@ -450,6 +476,14 @@ export class Actor {
       this.moving = false;
       this.dashT = 0;
       this.slideT = 0;
+      return;
+    }
+    // Dans un trou (combat/fury.ts mène la chute) : plus de commande.
+    if (this.fall) {
+      this.moving = false;
+      this.dashT = 0;
+      this.slideT = 0;
+      this.kbT = 0;
       return;
     }
     // Gelé ou endormi : il ne bouge plus, mais ses charges de dash reviennent.

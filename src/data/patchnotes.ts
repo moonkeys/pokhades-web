@@ -40,6 +40,202 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-stalagmites',
+    date: '8 décembre 2026',
+    title: 'Des pics qui sortent de terre',
+    sections: [
+      {
+        title: 'Les pièges à pics',
+        items: [
+          'Les pics de l’arène du gardien sont maintenant des stalagmites qui jaillissent du sol : de glace à l’étage de la Montagne glacée, de roche ailleurs. Leurs pointes affleurent quand elles sont rentrées, et elles tremblent juste avant de sortir.',
+          'Au premier coup, l’une d’elles tombe en éboulis ; au second, tout s’effondre.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-terrain',
+    date: '8 décembre 2026',
+    title: 'Une arène au milieu de la lave',
+    sections: [
+      {
+        title: 'Le mur de l’arène',
+        items: [
+          'Autour de l’arène du gardien, la vraie lave du Volcan, la vraie eau des mares, la glace hérissée de cristaux ou un massif de rochers : l’arène devient une île, avec sa berge.',
+          'Les typhons des eaux en furie sont plus gros.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-boss',
+    date: '8 décembre 2026',
+    title: 'Des gardiens plus redoutables',
+    sections: [
+      {
+        title: 'Le mur de l’arène',
+        items: [
+          'L’arène du gardien est bordée de son élément : champ électrique d’Électhor, lave de Sulfura et d’Ho-Oh, glace d’Artikodin, Courant-Delta, eaux en furie…',
+          'Le toucher blesse et te rejette vers le centre, même en dash. L’arène se resserre, puis ne bouge plus.',
+        ],
+      },
+      {
+        title: 'Trous et pics',
+        items: [
+          'Les trous ne te repoussent plus : tu tombes dedans, et tu remontes au bord avec des PV en moins.',
+          'Des pics jaillissent du sol à intervalles réguliers (la plaque clignote en rouge juste avant). Deux coups les brisent : sans ennemi à portée, ton coup vise le plus proche.',
+        ],
+      },
+      {
+        title: 'Un nouveau maître au sommet',
+        items: [
+          'Le dernier gardien de la tour a changé. Il ne s’annonce plus : le ciel s’assombrit, une ombre passe au-dessus de toi… et il descend.',
+          'Si tu avais déjà battu Lugia, il reste dans ton équipe.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-economie',
+    date: '8 décembre 2026',
+    title: 'Chaque choix compte dans la tour',
+    sections: [
+      {
+        title: 'La règle du gardien',
+        items: [
+          'Chaque gardien a sa règle, tirée à chaque essai : GÉANT (plus de PV, plus grand, plus lent), FURIE (l’arène attaque dès le début), RAPIDE, FER (un tiers de dégâts en moins) ou ESCORTE (un mini-boss de plus).',
+          'Elle est annoncée en arrivant à l’étage, et Roigada te la dit dès le palier d’en dessous : choisis tes objets en conséquence.',
+        ],
+      },
+      {
+        title: 'Des objets à double tranchant',
+        items: [
+          'Nouveaux au palier : Bandeau Choix, Lunettes Choix, Mouchoir Choix, Orbe Vie, Vive Griffe et Œuf Chance. Bien plus forts que les autres, mais leur contrepartie est écrite en rouge.',
+        ],
+      },
+      {
+        title: 'Des potions en plein combat',
+        items: [
+          'Dans la tour, X (ou le bouton SOIN sur mobile) rend 40 % des PV de ton Pokémon. Une potion au départ, une par étage vaincu, deux avec l’objet Potions, trois au plus, et 5 s entre deux.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-accroche',
+    date: '8 décembre 2026',
+    title: 'Viser sans courir après',
+    sections: [
+      {
+        title: 'Tes coups s’accrochent à leur cible',
+        items: [
+          'Dans la tour, plus besoin de marcher vers un ennemi pour le viser : ton coup s’accroche au plus proche à portée (anneau doré) et le garde, même dans ton dos. Tu peux fuir en tirant.',
+          'Pour changer de cible, marche vers un autre ennemi. À la manette, le stick droit vise toujours librement.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-fureur',
+    date: '8 décembre 2026',
+    title: 'La fureur du gardien',
+    sections: [
+      {
+        title: 'L’arène attaque',
+        items: [
+          'Face au gardien d’un étage, des rochers tombent du ciel sur toi, d’autres se soulèvent et filent à travers l’arène.',
+          'Le sol se fissure puis s’effondre : un trou t’avale et te recrache, mais un dash passe par-dessus.',
+          'Des typhons naissent au bord et te chassent : tornade de feu, blizzard, typhon d’orage ou trombe selon le gardien.',
+        ],
+      },
+      {
+        title: 'Chaque gardien a sa signature',
+        items: [
+          'Artikodin fait tomber la grêle, Électhor lâche des éclairs qui te suivent, Sulfura et Ho-Oh une pluie de feu qui laisse le sol en flammes.',
+          'Lugia appelle le déluge : la pluie tombe, l’eau monte sur toute l’arène… sauf sur trois îlots. Cours-y.',
+          'Sous la moitié de ses PV, le gardien entre en fureur : les dangers se suivent plus vite, et parfois deux à la fois.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-gardien',
+    date: '8 décembre 2026',
+    title: 'Le gardien de la tour se mérite',
+    sections: [
+      {
+        title: 'Une arène qui se resserre',
+        items: [
+          'Quand le gardien d’un étage paraît, une arène se ferme autour du hall. Au bout de 15 s, elle rétrécit : reste dedans, dehors on brûle.',
+        ],
+      },
+      {
+        title: 'Le choc des rayons',
+        items: [
+          'Tire vers le gardien pendant que son rayon te vise : les deux jets se heurtent. Le plus puissant et le mieux adapté au type de l’autre gagne, et le perdant prend le coup en plein.',
+          'Avec peu de PV, tes poussées sont plus souvent critiques : on peut renverser un choc mal parti.',
+        ],
+      },
+      {
+        title: 'Évoluer en plein combat',
+        items: [
+          'Dans la tour, frapper, encaisser et durer remplissent une jauge d’évolution. Pleine, appuie sur F : ton Pokémon évolue sur-le-champ, même sous son niveau, et reprend 30 % de ses PV.',
+          'Tes compagnons évoluent seuls. Évoli choisit sa forme. L’évolution tient jusqu’au sommet de la tour, pas au-delà.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-tour-visee',
+    date: '8 décembre 2026',
+    title: 'Dans la tour, on vise',
+    sections: [
+      {
+        title: 'Tes coups partent où tu regardes',
+        items: [
+          'Dans la tour du temple, tu vises dans le sens où tu marches (stick droit à la manette). Un ennemi proche de l’axe attire le coup vers lui.',
+          'La forme du coup est dessinée au sol : dorée quand il est prêt, avec un anneau sous la cible.',
+        ],
+      },
+      {
+        title: 'Chaque attaque a sa forme',
+        items: [
+          'Au contact : un arc devant toi. Séisme et Explosion frappent toujours tout autour.',
+          'Un tir s’arrête au premier ennemi, un rayon traverse toute sa ligne, un souffle ou une onde couvre un cône.',
+          'Tonnerre, Psyko et leurs cousines tombent au sol un instant après : la zone s’allume, et ce qui y reste est touché.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-08-combat-nerveux',
+    date: '8 décembre 2026',
+    title: 'Un combat plus nerveux',
+    sections: [
+      {
+        title: 'L’esquive parfaite',
+        items: [
+          'Évite un coup en plein dash : le temps ralentit, ta charge de dash revient et tes coups sont critiques pendant 1,5 s. « PARFAIT ! » en or, et le compte monte si tu enchaînes sans être touché.',
+        ],
+      },
+      {
+        title: 'Des états qu’on voit venir',
+        items: [
+          'Plus de hasard : trois attaques Feu de suite brûlent, trois Électrik paralysent, trois Poison empoisonnent ; quatre Glace gèlent ; cinq Psy, Spectre ou Plante endorment ou empoisonnent. L’état s’annonce en gros.',
+          'Pareil pour les sauvages : compte leurs coups, et sors de la série d’un dash.',
+        ],
+      },
+      {
+        title: 'Des coups qui pèsent',
+        items: [
+          'Le petit arrêt à l’impact dépend du coup : une égratignure passe vite, un gros coup fige l’écran un instant.',
+          'Les sauvages courent plus vite et frappent plus souvent. Leur coup s’annonce toujours autant à l’avance.',
+          'Dans la tour, une recrue arrive au niveau de ton meneur.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-07-tour-porte',
     date: '7 décembre 2026',
     title: 'On entre dans la tour par la porte',

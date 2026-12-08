@@ -255,12 +255,14 @@ export const ESSENTIALS_SHEETS = {
   gym: '/game/assets/essentials/tilesets/Gyms interior.png',
   /** Le cercle magique de l'Autel maudit (run/altar.ts). */
   grave: '/game/assets/essentials/tilesets/Graveyard tower interior.png',
+  /** Les stalagmites des grottes et leurs éboulis : les pics de la fureur du gardien (combat/fury.ts). */
+  caves: '/game/assets/essentials/tilesets/Caves.png',
   /** Autotile animé du jet de la fontaine : 5 images de 96 px de large côte à côte. */
   fountain: '/game/assets/essentials/autotiles/Fountain1.png',
 } as const;
 
 /** Blocs recopiés : coin haut-gauche dans la planche (cases de 32 px), taille en cases, destination dans l'atlas. */
-export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
+export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
   // Bassin rond de la fontaine (Outside.png, colonnes 5-7, rangées 140-142).
   { sheet: 'outside', from: t(5, 140), size: [3, 3], to: t(112, 0) },
   // Jeu d'arène « terrain jaune » (Gyms interior.png, colonnes 0-7, rangées 74-85) : murs de
@@ -281,7 +283,29 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave'; f
   // de la tour du temple (TOWER.stairs). L'atlas le passe ensuite à la pierre grise.
   { sheet: 'grave', from: t(2, 12), size: [6, 3], to: t(120, 6) },
   { sheet: 'grave', from: t(4, 11), size: [2, 1], to: t(122, 5) },
+  // Les pics de la fureur du gardien (8 décembre 2026, « parmi les sprites, il y a des trucs que tu
+  // peux récupérer pour créer les pièges ») : dans Caves.png, chaque grotte a sa colonne de rochers
+  // (colonnes 5-6) : un gros rocher, la pointe d'une stalagmite (6, r), des éboulis (5, r + 1) et le
+  // corps de la stalagmite (6, r + 1). Roche brune, glace, roche moussue, roche grise.
+  { sheet: 'caves', from: t(5, 21), size: [2, 2], to: t(130, 9) },
+  { sheet: 'caves', from: t(5, 120), size: [2, 2], to: t(132, 9) },
+  { sheet: 'caves', from: t(5, 151), size: [2, 2], to: t(134, 9) },
+  { sheet: 'caves', from: t(5, 172), size: [2, 2], to: t(136, 9) },
 ];
+
+/**
+ * Les stalagmites des pièges à pics (combat/fury.ts), une par roche : la pointe au-dessus du corps
+ * (une stalagmite de deux cases de haut), et les éboulis qu'elle laisse en se brisant. Recopiées
+ * de Caves.png par ESSENTIALS_BLOCKS.
+ */
+export type StoneKind = 'brown' | 'ice' | 'moss' | 'grey';
+const stone = (c: number) => ({ tip: t(c + 1, 9), body: t(c + 1, 10), rubble: t(c, 10) });
+export const STALAGMITES: Record<StoneKind, { tip: Tile; body: Tile; rubble: Tile }> = {
+  brown: stone(130),
+  ice: stone(132),
+  moss: stone(134),
+  grey: stone(136),
+};
 
 /**
  * Décors de sol des salles spéciales, pris dans Essentials (retour de test du 16 novembre

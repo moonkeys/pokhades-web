@@ -78,6 +78,34 @@ function line(b: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y
   b.stroke();
 }
 
+/**
+ * Un rocher vu de face (la fureur du gardien) : un polygone bosselé tiré de `seed`, une face
+ * éclairée en haut à gauche et un contour sombre.
+ */
+function rockShape(b: CanvasRenderingContext2D, x: number, y: number, s: number, seed: number, body: string, light: string, edge: string, k: number): void {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + seed;
+    const r = s * (0.78 + 0.22 * Math.sin(seed * 3 + i * 2.3));
+    pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r * 0.85]);
+  }
+  b.fillStyle = body;
+  b.beginPath();
+  pts.forEach(([px, py], i) => (i ? b.lineTo(px, py) : b.moveTo(px, py)));
+  b.closePath();
+  b.fill();
+  b.fillStyle = light;
+  b.beginPath();
+  b.ellipse(x - s * 0.25, y - s * 0.28, s * 0.38, s * 0.26, -0.5, 0, Math.PI * 2);
+  b.fill();
+  b.strokeStyle = edge;
+  b.lineWidth = Math.max(1, k);
+  b.beginPath();
+  pts.forEach(([px, py], i) => (i ? b.lineTo(px, py) : b.moveTo(px, py)));
+  b.closePath();
+  b.stroke();
+}
+
 /** Trait en fuseau (griffe, lame) : fin aux deux bouts, `w` au milieu. */
 function streak(b: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, w: number, color: string, a: number): void {
   const dx = x2 - x1;
@@ -328,6 +356,350 @@ export class MoveFx {
     const sz = 0.75 + clamp01(power / 120) * 0.55;
     const make = BUILDERS[style];
     this.effects.push(make({ type, pal, from, to, arrive: Math.max(0, arrive), sz, api, seed: Math.random() * 1000 }));
+  }
+
+  /**
+   * Le choc des rayons (Combat.tryClash, 8 décembre 2026) : deux jets, de A (le Pokémon joué, aux
+   * couleurs de `ta`) et de B (le boss, `tb`), qui se rejoignent au point `u` (0 : sur A, 1 : sur
+   * B), où ils éclatent. `get` rend l'état du choc à chaque image, null quand il est fini : l'effet
+   * s'éteint alors en 0,15 s.
+   */
+  clash(get: () => { ax: number; ay: number; bx: number; by: number; u: number; ta: string; tb: string } | null): void {
+    let last = get();
+    if (!last) return;
+    const palA = paletteOf(last.ta);
+    const palB = paletteOf(last.tb);
+    const seed = Math.random() * 1000;
+    const OPEN = 99;
+    this.effects.push({
+      t: 0,
+      end: OPEN,
+      update() {
+        const now = get();
+        if (now) last = now;
+        else if (this.end === OPEN) this.end = this.t + 0.15;
+      },
+      draw(b, v) {
+        const st = last!;
+        const fade = this.end === OPEN ? 1 : clamp01((this.end - this.t) / 0.15);
+        const ax = v.X(st.ax);
+        const ay = v.Y(st.ay, BODY_H);
+        const bx = v.X(st.bx);
+        const by = v.Y(st.by, BODY_H);
+        const mx = lerp(ax, bx, st.u);
+        const my = lerp(ay, by, st.u);
+        b.globalCompositeOperation = 'lighter';
+        const jet = (x: number, y: number, pal: readonly [string, string, string], ph: number) => {
+          const w = v.S * 0.45 * (0.85 + 0.15 * Math.sin(this.t * 80 + ph));
+          line(b, x, y, mx, my, w * 1.6, pal[2], 0.35 * fade);
+          line(b, x, y, mx, my, w, pal[1], 0.8 * fade);
+          line(b, x, y, mx, my, w * 0.4, pal[0], fade);
+          glow(b, x, y, w * 1.3, pal[0], pal[1], 0.9 * fade);
+        };
+        jet(ax, ay, palA, seed);
+        jet(bx, by, palB, seed + 2);
+        // Le point de rencontre : une boule de lumière qui palpite, et des étincelles des deux couleurs.
+        const pulse = 1 + 0.25 * Math.sin(this.t * 45);
+        glow(b, mx, my, v.S * 0.9 * pulse, '#ffffff', palA[1], fade);
+        glow(b, mx, my, v.S * 0.6 * pulse, '#ffffff', palB[1], fade);
+        for (let i = 0; i < 10; i++) {
+          const a = seed + i * 2.4 + this.t * (6 + i);
+          const r = v.S * (0.4 + ((this.t * 3 + i * 0.37) % 1) * 1.1);
+          disc(b, mx + Math.cos(a) * r, my + Math.sin(a) * r * 0.7, Math.max(1, v.k * 1.2), i % 2 ? palA[0] : palB[0], 0.9 * fade);
+        }
+      },
+    });
+  }
+
+  /**
+   * Coup visé au contact (la visée de la tour, Combat.aimed, 8 décembre 2026) : un croissant qui
+   * balaie l'arc touché, du centre (x, y) dans le sens (dx, dy), de ±`half` radians, au rayon
+   * `r` cases. Il montre où le coup a porté, touché ou non.
+   */
+  swing(type: string, x: number, y: number, dx: number, dy: number, r: number, half: number, api?: string): void {
+    const pal = (api && PALETTE_OF_MOVE[api]) || paletteOf(type);
+    const a0 = Math.atan2(dy, dx);
+    // Le sens du balayage alterne d'un coup à l'autre, comme une lame qu'on ramène.
+    const flip = Math.random() < 0.5 ? 1 : -1;
+    const DUR = 0.2;
+    this.effects.push({
+      t: 0,
+      end: DUR,
+      draw(b, v) {
+        const u = this.t / DUR;
+        const sweep = easeOut(clamp01(u / 0.55));
+        const fade = 1 - clamp01((u - 0.35) / 0.65);
+        const cx = v.X(x);
+        const cy = v.Y(y, 0.3);
+        const R = v.S * r * 0.7;
+        const from = a0 - flip * half;
+        const to = from + flip * 2 * half * sweep;
+        b.globalCompositeOperation = 'lighter';
+        b.lineCap = 'round';
+        const strokes: [number, string, number][] = [
+          [0.55, pal[2], 0.3],
+          [0.3, pal[1], 0.65],
+          [0.11, pal[0], 1],
+        ];
+        for (const [w, col, al] of strokes) {
+          b.strokeStyle = rgba(col, al * fade);
+          b.lineWidth = Math.max(1, v.S * w);
+          b.beginPath();
+          b.arc(cx, cy, R, Math.min(from, to), Math.max(from, to));
+          b.stroke();
+        }
+      },
+    });
+  }
+
+  // ── La fureur du gardien (combat/fury.ts, 8 décembre 2026) ───────────────────────────────
+  // Ce qui tombe du ciel ou vole au-dessus de l'arène : dessiné par-dessus les Pokémon. La marque
+  // au sol (Combat.enemyArea) dit où ça frappe ; ici, on voit arriver ce qui frappe.
+
+  /**
+   * Un rocher, une boule de feu ou un grêlon tombe du ciel sur (x, y) et touche le sol au bout de
+   * `dur` s, sur la marque de rayon `r` ; puis des éclats et un anneau de poussière. La boule de
+   * feu arrive de biais, avec sa traînée.
+   */
+  fall(kind: 'rock' | 'meteor' | 'hail' | 'draco', x: number, y: number, dur: number, r: number): void {
+    const seed = Math.random() * 1000;
+    const H = 11;
+    // (Le Draco-Météore de Rayquaza, 8 décembre 2026 : une boule d'énergie bleu-violet, pas de roche.)
+    const draco = kind === 'draco';
+    const slant = kind === 'meteor' ? 0.5 : draco ? -0.4 : kind === 'hail' ? 0.12 : 0;
+    const size = r * (kind === 'hail' ? 0.32 : 0.5);
+    const OUT = 0.35;
+    const [body, light, edge] =
+      kind === 'meteor'
+        ? ['#6a2a14', '#c85a24', '#2a0c04']
+        : draco
+          ? ['#4a3ab8', '#9a8cff', '#1c1450']
+          : kind === 'hail'
+            ? ['#cfefff', '#ffffff', '#5f98c8']
+            : ['#6b5a4a', '#9a8670', '#2e241c'];
+    this.effects.push({
+      t: 0,
+      end: dur + OUT,
+      draw(b, v) {
+        if (this.t < dur) {
+          const u = this.t / dur;
+          // Il accélère en tombant : on le voit à peine au début, très haut.
+          const h = H * (1 - u * u);
+          const px = v.X(x + slant * h);
+          const py = v.Y(y, h);
+          const s = v.S * size;
+          if (kind === 'meteor' || draco) {
+            b.globalCompositeOperation = 'lighter';
+            const tx = v.X(x + slant * (h + 3));
+            const ty = v.Y(y, h + 3);
+            line(b, px, py, tx, ty, s * 1.4, draco ? '#6a4aff' : '#ff6a20', 0.35);
+            line(b, px, py, tx, ty, s * 0.6, draco ? '#b8f0ff' : '#ffd060', 0.6);
+            glow(b, px, py, s * 2.4, draco ? '#d8d0ff' : '#fff3b0', draco ? '#5a3aff' : '#ff6a20', 0.9);
+            b.globalCompositeOperation = 'source-over';
+          }
+          if (draco) {
+            b.globalCompositeOperation = 'lighter';
+            glow(b, px, py, s * (1.3 + 0.2 * Math.sin(this.t * 34)), '#ffffff', '#7a8cff', 1);
+            b.globalCompositeOperation = 'source-over';
+            return;
+          }
+          rockShape(b, px, py, s, seed, body, light, edge, v.k);
+          // La boule de feu : un cœur blanc-jaune par-dessus la roche, qui palpite.
+          if (kind === 'meteor') {
+            b.globalCompositeOperation = 'lighter';
+            glow(b, px, py, s * (1.1 + 0.15 * Math.sin(this.t * 30)), '#ffffff', '#ffb040', 0.95);
+          }
+          return;
+        }
+        const u = (this.t - dur) / OUT;
+        const cx = v.X(x);
+        const cy = v.Y(y, 0);
+        b.strokeStyle = rgba(kind === 'meteor' ? '#ffb060' : draco ? '#a8b8ff' : kind === 'hail' ? '#e8f8ff' : '#c8b8a0', (1 - u) * 0.7);
+        b.lineWidth = Math.max(1, v.k * 2 * (1 - u));
+        b.beginPath();
+        b.arc(cx, cy, v.S * r * (0.4 + u * 0.9), 0, Math.PI * 2);
+        b.stroke();
+        for (let i = 0; i < 9; i++) {
+          const a = seed + i * 0.7;
+          const d = v.S * r * u * (0.6 + ((i * 37) % 10) / 15);
+          const hgt = Math.sin(u * Math.PI) * v.S * 0.5 * (0.5 + (i % 3) * 0.3);
+          const w = Math.max(1, v.k * (kind === 'hail' ? 1.5 : 2.5));
+          b.fillStyle = rgba(i % 2 ? body : light, 1 - u);
+          b.fillRect(cx + Math.cos(a) * d - w / 2, cy + Math.sin(a) * d * 0.7 - hgt - w / 2, w, w);
+        }
+      },
+    });
+  }
+
+  /**
+   * L'arrivée du maître du sommet de la tour (main.ts, finalEntrance ; retour du 8 décembre 2026 :
+   * « encore un peu plus de suspense ») : le ciel s'assombrit, une longue ombre de serpent passe deux
+   * fois, sur (nx, ny) (le Pokémon joué, qu'on la voie) puis entre lui et le point où il va se poser
+   * (x, y) au bout de `dur` s ; elle s'y resserre, et la pénombre se lève ensuite.
+   */
+  skyShadow(x: number, y: number, dur: number, nx = x, ny = y): void {
+    const OUT = 1.2;
+    this.effects.push({
+      t: 0,
+      end: dur + OUT,
+      draw(b, v) {
+        const t = this.t;
+        const dark = 0.42 * clamp01(t / 1) * (t > dur ? 1 - clamp01((t - dur) / OUT) : 1);
+        b.fillStyle = `rgba(8, 10, 28, ${dark})`;
+        b.fillRect(0, 0, b.canvas.width, b.canvas.height);
+        // Un passage : le corps qui ondule, épais au cou, effilé à la queue, d'un seul voile.
+        const pass = (u: number, x0: number, y0: number, x1: number, y1: number) => {
+          if (u <= 0 || u >= 1) return;
+          const cx = lerp(x0, x1, u);
+          const cy = lerp(y0, y1, u);
+          const ang = Math.atan2(y1 - y0, x1 - x0);
+          b.beginPath();
+          for (let i = 0; i <= 28; i++) {
+            const s = i / 28;
+            const along = (0.5 - s) * 12;
+            const wig = Math.sin(s * 9 - t * 7) * 0.9;
+            const px = v.X(cx + Math.cos(ang) * along - Math.sin(ang) * wig);
+            const py = v.Y(cy + Math.sin(ang) * along + Math.cos(ang) * wig, 0);
+            const w = Math.max(0.15, 1 - Math.abs(s - 0.2) * 1.15) * 0.75 * v.S;
+            b.moveTo(px + w, py);
+            b.ellipse(px, py, w, w * 0.6, 0, 0, Math.PI * 2);
+          }
+          b.fillStyle = 'rgba(0, 0, 12, 0.38)';
+          b.fill();
+        };
+        const mx = (x + nx) / 2;
+        const my = (y + ny) / 2;
+        pass((t - 0.4) / 1.3, nx - 17, ny - 3, nx + 17, ny + 1);
+        pass((t - 1.9) / 1.2, mx + 17, my + 4, mx - 17, my - 2);
+        // Il descend : l'ombre se resserre en un disque qui grandit sous lui.
+        if (t > dur - 1.1 && t < dur + 0.15) {
+          const u = clamp01((t - (dur - 1.1)) / 1.1);
+          const r = lerp(0.8, 3.2, u * u) * v.S;
+          b.fillStyle = `rgba(0, 0, 12, ${0.22 + 0.35 * u})`;
+          b.beginPath();
+          b.ellipse(v.X(x), v.Y(y, 0), r, r * 0.5, 0, 0, Math.PI * 2);
+          b.fill();
+        }
+      },
+    });
+  }
+
+  /** Un éclair frappe (x, y) au bout de `dur` s : un trait brisé du ciel au sol, et un éclat. */
+  bolt(x: number, y: number, dur: number): void {
+    const OUT = 0.28;
+    const H = 14;
+    // Le tracé, tiré une fois : des écarts qui se resserrent vers le sol.
+    const jags = Array.from({ length: 10 }, (_, i) => (Math.random() - 0.5) * 1.2 * (1 - i / 10));
+    const fork = 3 + Math.floor(Math.random() * 4);
+    this.effects.push({
+      t: 0,
+      end: dur + OUT,
+      draw(b, v) {
+        if (this.t < dur - 0.05) return;
+        const u = clamp01((this.t - dur) / OUT);
+        const fade = 1 - u;
+        const pts: [number, number][] = jags.map((j, i) => [v.X(x + j), v.Y(y, H * (1 - i / (jags.length - 1)))]);
+        pts[pts.length - 1] = [v.X(x), v.Y(y, 0)];
+        b.globalCompositeOperation = 'lighter';
+        for (const [w, col, al] of [
+          [0.5, '#fff27a', 0.35],
+          [0.22, '#fff8c0', 0.8],
+          [0.08, '#ffffff', 1],
+        ] as const) {
+          b.strokeStyle = rgba(col, al * fade);
+          b.lineWidth = Math.max(1, v.S * w);
+          b.lineJoin = 'round';
+          b.beginPath();
+          pts.forEach(([px, py], i) => (i ? b.lineTo(px, py) : b.moveTo(px, py)));
+          b.stroke();
+        }
+        // Une branche qui part d'un coude.
+        const [fx0, fy0] = pts[fork];
+        line(b, fx0, fy0, fx0 + v.S * 1.4, fy0 + v.S * 1.6, Math.max(1, v.S * 0.08), '#fff8c0', 0.8 * fade);
+        glow(b, v.X(x), v.Y(y, 0), v.S * 1.8, '#ffffff', '#fff27a', fade);
+      },
+    });
+  }
+
+  /**
+   * Un rocher arraché au sol en (x, y), soulevé dans un halo de couleur `aura`, qui tremble puis
+   * file tout droit sur `len` cases dans le sens (dx, dy) au bout de `dur` s : la marque en bande
+   * (Combat.enemyArea, `line`) est sa trajectoire.
+   */
+  hurl(x: number, y: number, dx: number, dy: number, len: number, dur: number, aura: string): void {
+    const seed = Math.random() * 1000;
+    const FLY = 0.24;
+    const RISE = 1.4;
+    this.effects.push({
+      t: 0,
+      end: dur + FLY,
+      draw(b, v) {
+        const t = this.t;
+        const s = v.S * 0.55;
+        // Le vol commence juste avant l'impact (la bande frappe d'un coup) : une traînée le suit.
+        const f = clamp01((t - (dur - FLY / 2)) / FLY);
+        const lift = RISE * easeOut(clamp01(t / (dur * 0.45)));
+        const shake = t > dur * 0.6 && f === 0 ? Math.sin(t * 60) * 0.06 : 0;
+        const along = f * len;
+        const px = v.X(x + dx * along + shake);
+        const py = v.Y(y + dy * along, lift);
+        if (f > 0) {
+          b.globalCompositeOperation = 'lighter';
+          line(b, v.X(x + dx * Math.max(0, along - 4)), v.Y(y + dy * Math.max(0, along - 4), lift), px, py, s * 1.1, aura, 0.45 * (1 - f * 0.5));
+          b.globalCompositeOperation = 'source-over';
+        } else {
+          b.globalCompositeOperation = 'lighter';
+          glow(b, px, py, s * 2.2, '#ffffff', aura, 0.55 + 0.25 * Math.sin(t * 14));
+          b.globalCompositeOperation = 'source-over';
+          // Des miettes tombent du rocher qui monte.
+          for (let i = 0; i < 4; i++) {
+            const u = (t * 1.6 + i * 0.25) % 1;
+            b.fillStyle = rgba('#8a7660', 1 - u);
+            b.fillRect(px + (((i * 53 + seed) % 7) - 3) * v.k * 2, py + u * lift * v.S, Math.max(1, v.k * 1.5), Math.max(1, v.k * 1.5));
+          }
+        }
+        rockShape(b, px, py, s, seed, '#6b5a4a', '#9a8670', '#2e241c', v.k);
+      },
+    });
+  }
+
+  /** Une averse sur le disque (x, y, r) pendant `dur` s, qui forcit puis s'arrête : des traits qui tombent et des ronds au sol. */
+  rain(x: number, y: number, r: number, dur: number): void {
+    const N = 160;
+    const drops = Array.from({ length: N }, () => {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * r;
+      return { gx: x + Math.cos(a) * d, gy: y + Math.sin(a) * d, ph: Math.random(), sp: 1.6 + Math.random() * 0.8 };
+    });
+    const OUT = 0.6;
+    this.effects.push({
+      t: 0,
+      end: dur + OUT,
+      draw(b, v) {
+        const t = this.t;
+        const n = Math.floor(N * clamp01(t / (dur * 0.4)));
+        const fade = t < dur ? 1 : clamp01((dur + OUT - t) / OUT);
+        b.lineWidth = Math.max(1, v.k);
+        for (let i = 0; i < n; i++) {
+          const d = drops[i];
+          const c = (d.ph + t * d.sp) % 1;
+          const h = (1 - c) * 6;
+          const gx = v.X(d.gx);
+          if (h > 0.25) {
+            b.strokeStyle = rgba('#a8d8ff', 0.6 * fade);
+            b.beginPath();
+            b.moveTo(gx - v.S * 0.06, v.Y(d.gy, h + 0.55));
+            b.lineTo(gx, v.Y(d.gy, h));
+            b.stroke();
+          } else {
+            b.strokeStyle = rgba('#d8f0ff', 0.5 * fade);
+            b.beginPath();
+            b.ellipse(gx, v.Y(d.gy, 0), v.S * (0.3 - h) * 0.8, v.S * (0.3 - h) * 0.35, 0, 0, Math.PI * 2);
+            b.stroke();
+          }
+        }
+      },
+    });
   }
 }
 

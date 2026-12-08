@@ -6,13 +6,14 @@ import type { Options } from '../ui/options';
 import { blobTile, useGrid, type WorldMap, type WorldObject } from '../world/generate';
 import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type Tile } from '../world/tiles';
 import type { FieldFx } from './fieldfx';
-import type { Combat } from '../combat/combat';
+import type { AimPlan, Combat } from '../combat/combat';
 import type { RoomDirector } from '../run/room';
 import { STATUS } from '../combat/pokemon';
 import { drawStar, typeColor, type Projector } from './combatfx';
 import type { Footprints } from './footprints';
 import type { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
+import { ArenaTerrain } from './arenaterrain';
 
 // Rendu Canvas 2D au pixel près :
 // - tout est dessiné dans un petit tampon (la « résolution interne »), puis
@@ -55,6 +56,8 @@ export class Renderer {
   private ground: HTMLCanvasElement | null = null;
   private glowMap: HTMLCanvasElement | null = null;
   private readonly waves = new ShoreWaves();
+  /** Le dehors de l'arène du gardien, en vraies tuiles (lave, eau, glace, roche) : render/arenaterrain.ts. */
+  private readonly arenaTerrain: ArenaTerrain;
   /** Pixels du sol à l'ombre d'un bâtiment ou d'un arbre (1 octet par px de décor). */
   private shadowMask: Uint8Array | null = null;
   private shadowW = 0;
@@ -87,6 +90,7 @@ export class Renderer {
   ) {
     this.sctx = screen.getContext('2d')!;
     this.bctx = this.buf.getContext('2d')!;
+    this.arenaTerrain = new ArenaTerrain(tileset);
   }
 
   /**
@@ -604,11 +608,18 @@ export class Renderer {
     const slot = combat.selected;
     const ready = combat.ready(slot);
     const a = 0.16 + combat.ringFlash * 0.45;
+    // La visée (tour du temple) : la forme du coup au sol, dans le sens visé, à la place de l'anneau.
+    const plan = combat.aimed ? combat.aimPlan(player, slot) : null;
+    if (plan) this.drawAim(player, plan, cx, cy, ready, a, alpha);
     b.lineWidth = k;
     b.strokeStyle = ready ? `rgba(242,194,79,${a})` : `rgba(217,89,64,${a})`;
-    b.beginPath();
-    b.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, combat.reach(player, slot) * TILE * k, 0, Math.PI * 2);
-    b.stroke();
+    if (!plan || plan.kind === 'zone') {
+      // (Pour une pluie, l'anneau pâle dit jusqu'où on peut la poser.)
+      if (plan) b.strokeStyle = ready ? `rgba(242,194,79,${a * 0.5})` : `rgba(217,89,64,${a * 0.5})`;
+      b.beginPath();
+      b.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, combat.reach(player, slot) * TILE * k, 0, Math.PI * 2);
+      b.stroke();
+    }
     const rmin = combat.minReach(player, slot);
     if (rmin > 0) {
       b.strokeStyle = `rgba(217,89,64,${a})`;
@@ -616,6 +627,76 @@ export class Renderer {
       b.arc(Math.round(cx) + 0.5, Math.round(cy) + 0.5, rmin * TILE * k, 0, Math.PI * 2);
       b.stroke();
     }
+  }
+
+  /**
+   * Le coup visé au sol (Combat.aimPlan, retour du 8 décembre 2026) : l'arc ou le cône devant soi,
+   * la bande d'un tir ou d'un rayon, le disque d'une pluie ; doré s'il est prêt, rouge sinon, et
+   * des crochets sur l'ennemi qui attire la visée.
+   */
+  private drawAim(player: Actor, plan: AimPlan, cx: number, cy: number, ready: boolean, a: number, alpha: number): void {
+    const b = this.bctx;
+    const k = this.k;
+    const s = TILE * k;
+    const rgb = ready ? '242,194,79' : '217,89,64';
+    const ang = Math.atan2(plan.dy, plan.dx);
+    b.save();
+    // Plus marqué que l'anneau de portée : c'est lui qui dit où le coup va tomber.
+    b.lineWidth = Math.max(1, Math.round(k * 1.5));
+    b.fillStyle = `rgba(${rgb},${0.14 + a * 0.3})`;
+    b.strokeStyle = `rgba(${rgb},${Math.min(1, 0.5 + a)})`;
+    b.beginPath();
+    switch (plan.kind) {
+      case 'arc':
+      case 'cone':
+        b.moveTo(cx, cy);
+        b.arc(cx, cy, plan.r * s, ang - plan.half, ang + plan.half);
+        b.closePath();
+        break;
+      case 'around':
+        b.arc(cx, cy, plan.r * s, 0, Math.PI * 2);
+        break;
+      case 'shot':
+      case 'beam': {
+        const nx = -plan.dy * plan.half * s;
+        const ny = plan.dx * plan.half * s;
+        const L = plan.r * s;
+        const ex = cx + plan.dx * L;
+        const ey = cy + plan.dy * L;
+        b.moveTo(cx + nx, cy + ny);
+        b.lineTo(ex + nx, ey + ny);
+        // Le tir finit en pointe : il s'arrête au premier touché ; le rayon, lui, traverse.
+        if (plan.kind === 'shot') b.lineTo(ex + plan.dx * plan.half * s, ey + plan.dy * plan.half * s);
+        b.lineTo(ex - nx, ey - ny);
+        b.lineTo(cx - nx, cy - ny);
+        b.closePath();
+        break;
+      }
+      case 'zone': {
+        const zx = cx + (plan.x - player.x) * s;
+        const zy = cy + (plan.y - player.y) * s;
+        b.arc(zx, zy, plan.r * s, 0, Math.PI * 2);
+        break;
+      }
+    }
+    b.fill();
+    b.stroke();
+    const t = plan.target;
+    if (t) {
+      // Sous ses pieds (le sprite cacherait des crochets) : un anneau en quatre arcs, comme une mire.
+      const tx = (lerp(t.prevX, t.x, alpha) * TILE - this.camX) * k;
+      const ty = (lerp(t.prevY, t.y, alpha) * TILE - this.camY) * k;
+      const R = 0.95 * s;
+      b.lineWidth = Math.max(2, Math.round(k * 2));
+      b.strokeStyle = `rgba(255,236,170,${ready ? 0.95 : 0.55})`;
+      for (let i = 0; i < 4; i++) {
+        const a0 = (i * Math.PI) / 2 + 0.35;
+        b.beginPath();
+        b.ellipse(tx, ty, R, R * 0.55, 0, a0, a0 + Math.PI / 2 - 0.7);
+        b.stroke();
+      }
+    }
+    b.restore();
   }
 
   /**
@@ -705,7 +786,7 @@ export class Renderer {
 
   /** Px de tampon par px de planche PMD, selon le mode d'échelle choisi. */
   spriteScale(a: Actor, opts: Options): number {
-    return this.baseSpriteScale(a, opts) * (a.role === 'boss' ? 1.7 : a.role === 'champion' ? 1.35 : 1) * introScale(a);
+    return this.baseSpriteScale(a, opts) * (a.role === 'boss' ? 1.7 : a.role === 'champion' ? 1.35 : 1) * a.sizeMult * introScale(a);
   }
 
   /**
@@ -842,6 +923,9 @@ export class Renderer {
       }
     }
 
+    // L'arène du gardien qui se ferme : son dehors prend le terrain de son élément (lave, eau…).
+    this.arenaTerrain.draw(b, combat.arena, world, camX, camY, this.viewW, this.viewH, k, time, combat.arenaClosing);
+
     const put = (tile: Tile, wx: number, wy: number) =>
       b.drawImage(this.tileset, tile[0] * TILE, tile[1] * TILE, TILE, TILE, Math.round((wx - camX) * k), Math.round((wy - camY) * k), TILE * k, TILE * k);
     const cx0 = Math.max(0, Math.floor(camX / TILE));
@@ -872,14 +956,14 @@ export class Renderer {
       // (FieldFx) qui anime le passage, pas le vent.
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
-          if (world.tall[cy * world.w + cx]) put(tallDef.base, cx * TILE, cy * TILE);
+          if (world.tall[cy * world.w + cx] && !this.arenaTerrain.covers(cx * TILE, cy * TILE)) put(tallDef.base, cx * TILE, cy * TILE);
         }
       }
     }
 
     // Fleurs : même vent, plus doux.
     for (const f of world.flat) {
-      if (f.x < cx0 || f.x > cx1 || f.y < cy0 || f.y > cy1) continue;
+      if (f.x < cx0 || f.x > cx1 || f.y < cy0 || f.y > cy1 || this.arenaTerrain.covers(f.x * TILE, f.y * TILE)) continue;
       this.drawSwaying(f.tile, f.x * TILE, f.y * TILE, Math.sin(time * 1.6 - f.x * 0.45 - f.y * 0.2) * 1.2, 4);
     }
 
@@ -924,6 +1008,8 @@ export class Renderer {
       const [, , w, h] = o.sprite.rect;
       const top = o.y - o.sprite.foot;
       if (o.x + w / 2 < camX || o.x - w / 2 > camX + this.viewW || top > camY + this.viewH || top + h < camY) continue;
+      // Touffes et fleurs prises par le dehors de l'arène (la lave, l'eau…) : plus rien n'y pousse.
+      if ((o.sprite.grass || o.sprite.trunk === 0) && this.arenaTerrain.covers(o.x, o.y - 1)) continue;
       items.push({ y: o.y, obj: o });
     }
     for (const p of placed) items.push({ y: p.y, actor: p });
@@ -1157,6 +1243,18 @@ export class Renderer {
           sqx *= a.mega;
           sqy *= a.mega;
           this.drawMegaAura(b, midX, footY, (sheet.fh - sheet.footRow) * s, k, time);
+        }
+        // Dans un trou de l'arène (Actor.fall) : il rapetisse vers le fond, de plus en plus vite, et s'efface.
+        if (a.fall) {
+          const u = Math.min(1, a.fall.t / a.fall.dur);
+          const f = Math.max(0.04, 1 - u * u);
+          const footY = dy + (footRow + 1) * s;
+          const midX = dx + (fw / 2) * s;
+          dx = midX - (midX - dx) * f;
+          dy = footY - (footY - dy) * f + u * 5 * k;
+          sqx *= f;
+          sqy *= f;
+          b.globalAlpha = 1 - u * 0.7;
         }
         // Enfoncement : la case descend et sa partie sous la ligne des pieds disparaît.
         const sink = a.deathT >= 0 && !a.downed ? Math.min(1, a.deathT / 0.4) * 0.45 * TILE * k : 0;

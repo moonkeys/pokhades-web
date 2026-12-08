@@ -596,6 +596,9 @@ div.touch {
 /* Méga-évolution : au-dessus de l'ultime, aux couleurs du symbole Méga. */
 .touch-btn.ult.mega { --b: 172px; font-size: calc(var(--t) * 12px); }
 .touch-btn.ult.mega.full { background: linear-gradient(135deg, #8c6eff, #ff7ad9 60%, #6edcff); }
+/* Potion de combat de la tour (touche X) : à gauche de la Méga, au-dessus du changement de Pokémon, en vert. */
+.touch-btn.ult.potion { --r: 112px; --b: 160px; font-size: calc(var(--t) * 12px); }
+.touch-btn.ult.potion.full { background: linear-gradient(135deg, #b8ffc4, #59f273); }
 @keyframes touch-ult {
   to {
     box-shadow: 0 0 calc(var(--t) * 14px) var(--spray);

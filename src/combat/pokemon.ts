@@ -66,6 +66,8 @@ export class Pokemon implements Fighter {
    * Déf. Spé, et VIT accélère le déplacement.
    */
   readonly buffs = new Map<BuffStat, { mult: number; t: number }>();
+  /** Temps (s) pendant lequel chaque coup est critique : l'esquive parfaite (Combat.perfectDodge). */
+  sureCrit = 0;
   /**
    * Multiplicateurs permanents de la run (dons de statistique, PokemonInstance.*_mult) :
    * Attaque, Défense, Atq. Spé, Déf. Spé, Vitesse, portée, cadence ; et points
@@ -181,6 +183,8 @@ export class Pokemon implements Fighter {
   }
 
   get critChance(): number {
+    // Esquive parfaite (Combat.perfectDodge) : critique assuré, au-delà du plafond de 60 %.
+    if (this.sureCrit > 0) return 1;
     return Math.min(0.6, this.baseCrit + this.mult.crit + this.buff('crit') - 1 + (SNIPER.has(this.id) ? SNIPER_CHANCE : 0));
   }
 
@@ -244,6 +248,7 @@ export class Pokemon implements Fighter {
   }
 
   tickBuffs(dt: number): void {
+    this.sureCrit = Math.max(0, this.sureCrit - dt);
     for (const [stat, b] of this.buffs) {
       b.t -= dt;
       if (b.t <= 0) this.buffs.delete(stat);

@@ -494,6 +494,33 @@
 .hud-mega.ready {
   animation: hud-ult-glow 0.7s ease-in-out infinite alternate;
 }
+/* Évolution de la tour (main.ts) : la jauge dorée se remplit dans le ruban, blanc d'or quand elle est pleine. */
+.hud-mega.evo {
+  color: var(--ink);
+  background: linear-gradient(90deg, #f2c24f var(--fill, 0%), rgba(242, 194, 79, 0.3) var(--fill, 0%));
+}
+.hud-mega.evo.ready {
+  background: linear-gradient(90deg, #fff3b0, #f2c24f 60%, #fff3b0);
+}
+/* Potions de combat de la tour (main.ts, drinkPotion) : un ruban vert, terne pendant l'attente, gris sans potion. */
+.hud-potion {
+  width: fit-content;
+  margin-top: calc(0.4 * var(--u));
+  padding: 0 calc(0.8 * var(--u));
+  font-family: var(--head);
+  font-size: calc(1.15 * var(--u));
+  line-height: calc(1.6 * var(--u));
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: rgba(89, 242, 115, 0.35);
+}
+.hud-potion.ready {
+  background: linear-gradient(90deg, #b8ffc4, #59f273 60%, #b8ffc4);
+}
+.hud-potion.empty {
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.12);
+}
 /* Attaques en 2 × 2, comme dans les jeux Pokémon : une bande de papier chacune, un trait
    de feutre à la couleur du type, le type collé au nom, la touche sur ruban noir. */
 .hud-moves {
@@ -2251,6 +2278,13 @@
   color: var(--muted);
 }
 .shop-prompt.refused .shop-note {
+  color: #c0392b;
+}
+/* Objet à double tranchant du palier de la tour (meta/temple.ts, `drawback`) : sa contrepartie, en rouge. */
+.shop-drawback {
+  grid-column: 1 / -1;
+  font-size: calc(1.2 * var(--u));
+  font-weight: 700;
   color: #c0392b;
 }
 .shop-buy {

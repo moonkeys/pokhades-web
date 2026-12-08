@@ -12,7 +12,7 @@
 // Mémorisé dans le navigateur, à part des options et de la sauvegarde : ce
 // sont les mains du joueur, pas la partie.
 
-export type Action = 'up' | 'down' | 'left' | 'right' | 'dash' | 'move1' | 'move2' | 'move3' | 'move4' | 'ult' | 'mega' | 'interact' | 'swap' | 'stats';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'dash' | 'move1' | 'move2' | 'move3' | 'move4' | 'ult' | 'mega' | 'potion' | 'interact' | 'swap' | 'stats';
 
 export interface ActionInfo {
   id: Action;
@@ -34,6 +34,8 @@ export const ACTIONS: readonly ActionInfo[] = [
   // R, ou W d'un clavier AZERTY (position KeyZ), comme Controls.CATALOG.
   { id: 'ult', label: 'Ultime', defaults: ['KeyR', 'KeyZ'] },
   { id: 'mega', label: 'Méga-évolution', defaults: ['KeyF'] },
+  // Les potions de combat de la tour du temple (main.ts, drinkPotion ; 8 décembre 2026). X : sous S et D, libre en AZERTY comme en QWERTY.
+  { id: 'potion', label: 'Potion (tour du temple)', defaults: ['KeyX'] },
   { id: 'interact', label: 'Interagir (parler, ouvrir…)', defaults: ['KeyE'] },
   { id: 'swap', label: 'Changer de Pokémon', defaults: ['Tab'] },
   { id: 'stats', label: 'Fiche de l’équipe', defaults: ['KeyC'] },

@@ -2167,7 +2167,7 @@ export class CampScreen {
     if (this.templeTab === 'foes') return this.renderTempleFoes(main, ctx);
     const card = el('div', 'cs-card da-paper cs-temple', main);
     el('div', 'cs-head', card).append(el('b', '', undefined, 'La tour'));
-    el('small', 'cs-info', card, `${TEMPLE_FLOORS.length} étages de ${TEMPLE_FLOOR_WAVES} vagues, tirés au sort à chaque essai : seul le hall de Lugia reste au sommet. Pas de porte : on en sort en tombant.`);
+    el('small', 'cs-info', card, `${TEMPLE_FLOORS.length} étages de ${TEMPLE_FLOOR_WAVES} vagues, tirés au sort à chaque essai : seul le sommet reste le dernier. Pas de porte : on en sort en tombant.`);
     el('small', 'cs-info', card, 'Tu entres seul, avec ton meneur. Entre deux étages, Roigada te soigne, t’offre trois objets, et un des tiens te rejoint : à toi de choisir lequel.');
     el('small', 'cs-info', card, 'Au sommet de chaque étage, un gardien : bats-le, il rejoint la rébellion.');
     el('small', 'cs-info', card, 'Pas besoin de me parler pour entrer : monte les marches du temple et passe la porte.');
@@ -2187,7 +2187,7 @@ export class CampScreen {
    * Ce qu'on combat dans la tour : un terrain par ligne. Les étages étant tirés au sort à chaque
    * essai (meta/temple.ts, shuffleFloors), une ligne ne dit plus « étage 2 » : un terrain n'est
    * dévoilé qu'une fois atteint (save.temple.seen), son gardien qu'une fois affronté (`met`) — en
-   * couleur une fois battu. Le hall de Lugia, toujours au sommet, ferme la liste. Le reste : des « ? ».
+   * couleur une fois battu. Le sommet, toujours le dernier, ferme la liste. Le reste : des « ? ».
    */
   private renderTempleFoes(main: HTMLElement, ctx: CampCtx): void {
     const t = ctx.save.temple;

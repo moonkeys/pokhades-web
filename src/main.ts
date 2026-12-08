@@ -9,6 +9,7 @@ import '@fontsource/bangers';
 import { audio, cry, sfx } from './audio/audio';
 import { MUSIC, type MusicId } from './audio/sounds';
 import { buildAtlas } from './assets/atlas';
+import { useFuryAtlas } from './combat/fury';
 import { PLAYER_ACTIONS, WILD_ACTIONS, artUrl, loadImage, loadInfo, loadSheet } from './assets/pmd';
 import { sheetIdOf } from './data/forms';
 import { megaById, megaFormsOf, type MegaForm } from './data/megas';
@@ -32,7 +33,7 @@ import { RunSummary } from './ui/runsummary';
 import { SettingsMenu, type LeaveOffer } from './ui/settingsmenu';
 import { RunStats } from './meta/runstats';
 import { Dialogue, type Speaker } from './ui/dialogue';
-import { Combat, DEATH_TIME } from './combat/combat';
+import { Combat, DEATH_TIME, SLOWMO_SCALE } from './combat/combat';
 import { CompanionBrain } from './combat/companion';
 import { EnemyBrain } from './combat/enemy';
 import { BOONS, DONORS, RARITY_COLOR, RARITY_NAME, STAT_BOONS, ULT_MAX, type BoonOffer } from './combat/boons';
@@ -70,7 +71,34 @@ import { Residents } from './run/residents';
 import { MAX_ERRANDS, ROOM_AT, claimErrand, errandDone, errandEvent, errandOf, rewardLines, rewardOf, rollErrand } from './meta/errands';
 import { INTIMIDATE, INTIMIDATE_MULT, INTIMIDATE_RANGE, INTIMIDATE_TIME, WEATHER_ABILITIES } from './data/abilities';
 import { evolveMove, rollSkillOffer, upgradeMove, type SkillOffer } from './run/rewards';
-import { TEMPLE_REST_HEAL, TOWER_RECRUIT_OFFER, applyTowerItem, claimFloorBoss, drawTowerItems, noteTemple, noteTempleFloor, shuffleFloors, templeReward, towerItem, type TowerItem, type TowerItemId } from './meta/temple';
+import {
+  RULE_FAST_COOLDOWN,
+  RULE_FAST_SPEED,
+  RULE_GIANT_HP,
+  RULE_GIANT_SIZE,
+  RULE_GIANT_SPEED,
+  RULE_IRON_DEF,
+  TEMPLE_REST_HEAL,
+  TOWER_EGG_XP,
+  TOWER_POTIONS_MAX,
+  TOWER_POTIONS_START,
+  TOWER_POTION_HEAL,
+  TOWER_POTION_WAIT,
+  TOWER_RECRUIT_OFFER,
+  applyTowerItem,
+  claimFloorBoss,
+  drawTowerItems,
+  drawTowerRules,
+  noteTemple,
+  noteTempleFloor,
+  shuffleFloors,
+  templeReward,
+  towerItem,
+  towerRule,
+  type TowerItem,
+  type TowerItemId,
+  type TowerRuleId,
+} from './meta/temple';
 import { COMBATS_PER_ACT, CURSES, LEAGUE_MASTER, ROOMS_PER_ACT, Run } from './run/run';
 import { Hud } from './ui/hud';
 import { loadOptions, saveOptions, type Options } from './ui/options';
@@ -198,6 +226,8 @@ async function boot(): Promise<void> {
     loadImage(FIELD_FX.url).catch(() => null),
   ]);
   const atlas = await buildAtlas(tileset);
+  // Les stalagmites des pics de la fureur du gardien se dessinent depuis l'atlas (combat/fury.ts).
+  useFuryAtlas(atlas);
   loading.remove();
 
   const opts: Options = loadOptions();
@@ -455,8 +485,17 @@ async function boot(): Promise<void> {
   /** Le meneur a-t-il encaissé un coup dans cette salle (quête « Sans une égratignure ») ? */
   let roomHurt = false;
   combat.hurt = () => (roomHurt = true);
-  combat.dealtBy = (by, n) => mode === 'run' && stats.dealtBy(by, n);
-  combat.taken = (m, n) => mode === 'run' && stats.takenBy(m, n);
+  combat.dealtBy = (by, n) => {
+    if (mode !== 'run') return;
+    stats.dealtBy(by, n);
+    // La jauge d'évolution de la tour (towerEvoGain) : frapper la remplit.
+    if (by?.pokemon) towerEvoGain(by, n / (EVO_DEALT * by.pokemon.maxHp));
+  };
+  combat.taken = (m, n) => {
+    if (mode !== 'run') return;
+    stats.takenBy(m, n);
+    if (m.pokemon) towerEvoGain(m, n / (EVO_TAKEN * m.pokemon.maxHp));
+  };
   // Arbres à baies de la salle (A-FAIRE 1.4) : seulement dehors, en run — en
   // grotte, la salle du dehors (et ses baies au sol) attend, figée.
   const berries = new BerryGrove({
@@ -517,8 +556,11 @@ async function boot(): Promise<void> {
       if (team.length >= MAX_TOWER_TEAM || (net.role === 'host' && net.inRun) || net.role === 'client') return [];
       const here = new Set(team.filter((a) => !a.remote).map((a) => a.baseId));
       const left = save.team.filter((id) => !here.has(id));
+      // Au niveau du meneur (retour du 8 décembre 2026 : il a pris des niveaux en montant, la recrue
+      // arrivait à son niveau de départ et ne suivait pas).
+      const lead = Math.max(0, ...team.filter((a) => !a.remote).map((a) => a.pokemon?.level ?? 0));
       const out: Actor[] = [];
-      while (out.length < TOWER_RECRUIT_OFFER && left.length) out.push(teamMember(left.splice(towerRoll(left.length), 1)[0], world.hub.x, world.hub.y));
+      while (out.length < TOWER_RECRUIT_OFFER && left.length) out.push(teamMember(left.splice(towerRoll(left.length), 1)[0], world.hub.x, world.hub.y, lead));
       return out;
     },
     // Il rejoint, avec les objets déjà pris (ils valent pour toute l'équipe) ; les vagues de l'étage
@@ -526,7 +568,7 @@ async function boot(): Promise<void> {
     recruit: (m) => {
       for (const id of towerItems) {
         const it = towerItem(id);
-        if (it.stat && m.pokemon) applyTowerItem(m.pokemon, it);
+        if (m.pokemon) applyTowerItem(m.pokemon, it);
       }
       m.ally?.reset();
       team.push(m);
@@ -772,8 +814,11 @@ async function boot(): Promise<void> {
     const next = regionalEvolution(plain, mode === 'run' ? run.biome : null);
     beginEvolution(m, mon, next);
   };
-  /** Charge la forme `next` puis joue l'évolution de `m` (combat.evolve). */
-  const beginEvolution = (m: Actor, mon: Pokemon, next: number) => {
+  /**
+   * Charge la forme `next` puis joue l'évolution de `m` (combat.evolve). `after` : une fois la forme
+   * prise, avec la part de PV d'avant (l'évolution de la tour ne soigne que EVO_HEAL).
+   */
+  const beginEvolution = (m: Actor, mon: Pokemon, next: number, after?: (evo: Pokemon, ratio: number) => void) => {
     evolving.add(m);
     // Planche, fiche et stats de la forme suivante d'abord : l'échange, au pic
     // de blanc, doit être instantané.
@@ -785,6 +830,7 @@ async function boot(): Promise<void> {
       if (!sheet || !prev || prev.id !== mon.id || prev.fainted || m.deathT >= 0 || !team.includes(m)) return;
       combat.evolve(m, () => {
         const old = m.pokemon!;
+        const ratio = old.hp / old.maxHp;
         // Le nom de l'espèce avant que le surnom ne passe à la forme évoluée.
         const species = evo.name;
         evo.inherit(old);
@@ -792,6 +838,7 @@ async function boot(): Promise<void> {
         m.sheet = sheet;
         m.info = info;
         m.pokemon = evo;
+        after?.(evo, ratio);
         runHud.notify({ title: 'Évolution', text: `${old.name} évolue en ${species} !`, art: next, color: 'var(--yel)' });
         // Phénix Doré (duo Ho-Oh + Jirachi) : l'évolution remplit la jauge d'ultime.
         if (mode === 'run' && run.boons.has('duo_goldphoenix')) {
@@ -903,11 +950,132 @@ async function boot(): Promise<void> {
     }
     megaFrom.clear();
   };
+  // ── Évolution de la tour (8 décembre 2026, étape 3 du plan « plus nerveux » : « l'évolution en
+  // plein combat, qui reste jusqu'au sommet, ça colle avec le départ en solo », comme dans Poké Arena
+  // 2D) ─────────────────────────────────────────────────────────────────────
+  // Dans la tour, chaque membre qui peut encore évoluer remplit une jauge en frappant, en encaissant
+  // et un peu avec le temps de combat. Pleine, le Pokémon joué évolue à la touche F (un compagnon,
+  // seul), même sous le niveau de son évolution, et se soigne de EVO_HEAL. La forme tient jusqu'à la
+  // fin de l'essai : la run suivante repart de la sauvegarde (evolvedStart), comme toute évolution
+  // en run. Écart voulu avec les jeux : on n'évolue d'habitude qu'au niveau.
+  /** Jauge pleine : dégâts infligés égaux à EVO_DEALT fois ses PV max, ou PV perdus EVO_TAKEN fois. */
+  const EVO_DEALT = 15;
+  const EVO_TAKEN = 3;
+  /** Part de jauge par seconde de combat (salle avec des ennemis debout). */
+  const EVO_PASSIVE = 1 / 150;
+  /** L'évolution de la tour soigne de cette part des PV max (pas entièrement, comme au niveau). */
+  const EVO_HEAL = 0.3;
+  const canTowerEvolve = (m: Actor): boolean =>
+    templeRun && mode === 'run' && !m.remote && !!m.pokemon && !m.pokemon.fainted && m.deathT < 0 && !m.evolve && !evolving.has(m) && !megaFrom.has(m) && evolutionsOf(m.pokemon.id).length > 0;
+  const towerEvoGain = (m: Actor | null, amount: number) => {
+    if (!m || !canTowerEvolve(m) || m.towerEvo >= 1) return;
+    m.towerEvo = Math.min(1, m.towerEvo + amount);
+    if (m.towerEvo >= 1 && m === player) {
+      sfx('statUp');
+      runHud.notify({ title: 'Évolution prête', text: `${m.pokemon!.name} peut évoluer : appuie sur F.`, art: m.speciesId, color: '#f2c24f' });
+    }
+  };
+  /** Fait évoluer `m` si sa jauge est pleine ; Évoli et ses semblables : le joueur choisit la forme. */
+  const towerEvolve = (m: Actor): boolean => {
+    if (m.towerEvo < 1 || !canTowerEvolve(m)) return false;
+    const mon = m.pokemon!;
+    const forms = evolutionsOf(mon.id).map((e) => e.next);
+    m.towerEvo = 0;
+    const go = (next: number) =>
+      beginEvolution(m, mon, regionalEvolution(next, run.biome), (evo, ratio) => {
+        evo.hp = Math.min(evo.maxHp, Math.round(evo.maxHp * (ratio + EVO_HEAL)));
+      });
+    if (forms.length > 1 && m === player) {
+      evolutionScreen.show(
+        { id: mon.id, name: mon.name, level: mon.level, shiny: m.shiny },
+        forms,
+        (picked) => {
+          input.flush();
+          if (picked !== null && m.pokemon === mon) go(picked);
+          else m.towerEvo = 1;
+        },
+        { title: `${mon.name} évolue !`, sub: 'Choisis sa forme', go: 'Évoluer !' },
+      );
+      return true;
+    }
+    go(forms[0]);
+    return true;
+  };
   addEventListener('keydown', (e) => {
     if (actionOf(e.code) !== 'mega' || e.repeat || e.metaKey || e.ctrlKey || paused() || dialogue.open) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-    megaEvolve();
+    // Dans la tour, F fait d'abord évoluer (jauge pleine) ; sinon, la Méga.
+    if (!towerEvolve(player)) megaEvolve();
   });
+
+  // ── Étape 4 du plan « plus nerveux » (8 décembre 2026) : l'économie de la tour ───────────────
+  /**
+   * Une potion de combat (touche X, meta/temple.ts, TOWER_POTIONS_START et suivantes) : le Pokémon
+   * joué reprend TOWER_POTION_HEAL de ses PV max. Pas sur un K.O., ni à PV pleins, ni pendant
+   * l'attente ; rend vrai si elle a été bue.
+   */
+  const drinkPotion = (): boolean => {
+    const mon = player.pokemon;
+    if (!templeRun || mode !== 'run' || !mon || mon.fainted || player.deathT >= 0 || player.evolve) return false;
+    if (towerPotions <= 0) return refuse('Plus de potion');
+    if (potionWait > 0) return refuse(`Potion dans ${Math.ceil(potionWait)} s`);
+    if (mon.hp >= mon.maxHp) return refuse('PV déjà pleins');
+    const gain = Math.min(mon.maxHp - mon.hp, Math.max(1, Math.round(mon.maxHp * TOWER_POTION_HEAL)));
+    mon.hp += gain;
+    towerPotions--;
+    potionWait = TOWER_POTION_WAIT;
+    fx.attackAnim('fx_heal', player.x, player.y);
+    fx.number('heal', player.x, player.y, gain, `+${gain}`);
+    return true;
+  };
+  const refuse = (text: string): false => {
+    fx.number('dodge', player.x, player.y - 0.4, 0, text);
+    sfx('buzzer', -6);
+    return false;
+  };
+  addEventListener('keydown', (e) => {
+    if (actionOf(e.code) !== 'potion' || e.repeat || e.metaKey || e.ctrlKey || paused() || dialogue.open) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+    drinkPotion();
+  });
+  /**
+   * La règle d'un gardien (meta/temple.ts, TOWER_RULES), posée quand son Pokémon arrive : GÉANT, FER
+   * et RAPIDE touchent ses stats, sa taille et sa cadence ; FURIE allume la fureur de l'arène tout de
+   * suite (combat/fury.ts) ; ESCORTE, elle, a déjà ajouté son mini-boss à la vague (run/room.ts).
+   */
+  const applyTowerRule = (a: Actor, mon: Pokemon, rule: TowerRuleId) => {
+    switch (rule) {
+      case 'geant':
+        mon.boostMaxHp(RULE_GIANT_HP);
+        mon.hp = mon.maxHp;
+        mon.mult.speed *= RULE_GIANT_SPEED;
+        a.sizeMult = RULE_GIANT_SIZE;
+        break;
+      case 'rapide':
+        mon.mult.speed *= RULE_FAST_SPEED;
+        a.cooldownMult = RULE_FAST_COOLDOWN;
+        break;
+      case 'fer':
+        mon.mult.def *= RULE_IRON_DEF;
+        mon.mult.spDef *= RULE_IRON_DEF;
+        break;
+      case 'furie':
+        combat.fury.rage();
+        break;
+      case 'escorte':
+        break;
+    }
+  };
+  /** En arrivant à l'étage `f` de la tour : la règle de son gardien, annoncée. */
+  const announceRule = (f: number) => {
+    const id = run.templeRules[f];
+    const floor = run.templeFloors[f];
+    if (!id || !floor) return;
+    const r = towerRule(id);
+    // Au sommet, son maître reste un mystère jusqu'à son arrivée (run/room.ts, FINAL_ENTRANCE).
+    if (floor.hall) runHud.notify({ title: `Règle du gardien : ${r.name}`, text: `Le maître du sommet ${r.desc}`, art: ISLAND_NPCS.hermits[0], color: r.color });
+    else runHud.notify({ title: `Règle du gardien : ${r.name}`, text: `${floor.name} ${r.desc}`, art: floor.boss, color: r.color });
+  };
 
   /** Offres de la récompense de la salle : tirées quand elle apparaît, fixes ensuite. */
   let boonOffer: BoonOffer | null = null;
@@ -930,7 +1098,7 @@ async function boot(): Promise<void> {
   const newRunState = (biome?: BiomeId) =>
     new Run(opts.seed, biome ?? (opts.biome === 'run' ? null : opts.biome === 'grotte' ? 'rocailleux' : opts.biome), { cs: [...save.cs], league: leagueOpen(save), teamSize: save.team.length, beaten: save.beaten });
   /**
-   * L'épreuve du temple de Lugia est en cours (meta/temple.ts) : une « run » d'une seule salle, sans
+   * L'épreuve du temple est en cours (meta/temple.ts) : une « run » d'une seule salle, sans
    * porte, qui ne compte ni comme run ni dans les records ; sa fin ramène au Repaire avec ses
    * récompenses, sans bilan de run.
    */
@@ -939,6 +1107,18 @@ async function boot(): Promise<void> {
   let templeShiny = false;
   /** Les objets pris aux paliers de la tour pendant cet essai (meta/temple.ts) : les cumuls, les Pièces Rune. */
   let towerItems: TowerItemId[] = [];
+  /** Les potions de combat de la tour (meta/temple.ts, TOWER_POTIONS_START et suivantes), et l'attente avant la prochaine (s). */
+  /** Ce qui part plus tard, au temps du jeu (l'entrée du maître du sommet, finalEntrance). */
+  let cues: { t: number; run: () => void }[] = [];
+  let towerPotions = 0;
+  let potionWait = 0;
+  /** Le gardien d'un étage et sa règle (TOWER_RULES), posée quand son Pokémon arrive (attach). */
+  const towerRuleOf = new WeakMap<Actor, TowerRuleId>();
+  /**
+   * La visée (Combat.aimed, retour du 8 décembre 2026) : essayée d'abord dans la tour du temple ;
+   * `?visee` dans l'adresse (ou `pokhades.aimAll = true` sous ?debug) l'allume dans toutes les runs.
+   */
+  let aimAll = new URLSearchParams(location.search).has('visee');
   let run = newRunState();
   /** Au Repaire entre deux runs, ou en run. */
   let mode: 'camp' | 'run' = 'camp';
@@ -1018,6 +1198,9 @@ async function boot(): Promise<void> {
           mon.hp = mon.maxHp;
         }
       }
+      // La règle du gardien de la tour (meta/temple.ts, TOWER_RULES), une fois ses bonus de boss posés.
+      const rule = towerRuleOf.get(a);
+      if (rule) applyTowerRule(a, mon, rule);
       // L'archétype dépend des capacités : le cerveau naît avec la fiche.
       a.brain = new EnemyBrain(a);
       // L'as d'un champion prend le jeu d'attaques choisi pour lui (data/champions.ts, ACE_MOVES) ;
@@ -1114,8 +1297,8 @@ async function boot(): Promise<void> {
     });
   };
   /** Un membre de l'équipe du Repaire, PV pleins, tel qu'il part en run (ou rejoint la tour à un palier). */
-  const teamMember = (id: number, x: number, y: number) => {
-    const m = newMember(id, x, y, startLevel(save, id, BASE_TEAM_LEVEL), true);
+  const teamMember = (id: number, x: number, y: number, atLeast = 0) => {
+    const m = newMember(id, x, y, Math.max(atLeast, startLevel(save, id, BASE_TEAM_LEVEL)), true);
     // Charges de dash achetées au Repaire ; au camp, on ne nage qu'avec la CS Surf (en run, toujours).
     m.dashMax = m.dashCharges = 1 + level(save, 'dash');
     m.canSwim = mode === 'run' ? director.swim : save.cs.includes('surf');
@@ -1277,6 +1460,8 @@ async function boot(): Promise<void> {
     const floorBoss = templeRun && role === 'boss' && run.templeFloors[run.templeFloor]?.boss === id;
     // Le gardien affronté : l'écran de Roigada le dévoile désormais (les étages sont tirés au sort).
     if (floorBoss && mode === 'run' && net.role !== 'client' && noteTempleFloor(save, id, 'met')) writeSave(save);
+    const rule = floorBoss ? run.templeRules[run.templeFloor] : undefined;
+    if (rule) towerRuleOf.set(a, rule);
     a.shiny =
       shiny ??
       (mode === 'run' &&
@@ -1296,6 +1481,8 @@ async function boot(): Promise<void> {
     }
     attach(a, false, level);
     wild.push(a);
+    // Le gardien d'un étage de la tour : l'arène se ferme sur le hall (Combat.closeArena).
+    if (floorBoss && mode === 'run') combat.closeArena(world.hub.x, world.hub.y);
     // Le Pokédex note l'espèce dès qu'on la croise.
     if (markSeen(save, id)) writeSave(save);
     return a;
@@ -1778,7 +1965,7 @@ async function boot(): Promise<void> {
 
   /**
    * `temple` : la tour du temple (meta/temple.ts) : cinq étages, chacun le hall du temple habillé
-   * aux couleurs de son terrain, le dernier avec l'autel de Lugia (world/arena.ts, decorateTemple).
+   * aux couleurs de son terrain, le dernier avec son autel (world/arena.ts, decorateTemple).
    * Ne compte pas comme une run.
    */
   const newRun = (temple = false) => {
@@ -1786,6 +1973,8 @@ async function boot(): Promise<void> {
     templeRun = temple;
     templeShiny = false;
     towerItems = [];
+    towerPotions = temple ? TOWER_POTIONS_START : 0;
+    potionWait = 0;
     camp.clear();
     campScreen.close();
     cave.clear();
@@ -1798,6 +1987,7 @@ async function boot(): Promise<void> {
       // frais, pas la graine de la run (opts.seed n'avance qu'à la fin d'une run ordinaire : deux
       // essais de suite auraient eu le même ordre, les mêmes objets, les mêmes recrues).
       run.templeFloors = shuffleFloors(towerRoll);
+      run.templeRules = drawTowerRules(towerRoll, run.templeFloors.length);
       run.templeBiome = run.templeFloors[0].biome;
       run.templeTeam = 1;
       noteTempleFloor(save, run.templeFloors[0].boss, 'seen');
@@ -1816,6 +2006,9 @@ async function boot(): Promise<void> {
     runNuzlocke = opts.nuzlocke && !net.inRun;
     nuzCaptured.clear();
     if (runNuzlocke) runHud.notify({ title: 'Mode Nuzlocke', text: 'Un Pokémon encore K.O. ou capturé en fin de run sera relâché pour de bon.', icon: 'faint', color: '#e84040' });
+    // La visée (Combat.aimed) ne vaut que dans la tour : on le dit en entrant, sinon les coups qui ratent surprennent.
+    if (temple) announceRule(0);
+    if (temple || aimAll) runHud.notify({ title: 'Ici, on vise', text: 'Tes coups s’accrochent à l’ennemi le plus proche (anneau doré) : marche vers un autre pour changer de cible. La forme au sol montre où ils tombent.', art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
     runBaies = 0;
     for (const r of RESOURCE_IDS) runRes[r] = 0;
     stats.reset();
@@ -2512,6 +2705,7 @@ async function boot(): Promise<void> {
       input.flush();
       loadRoom(false);
       runHud.announce(`Étage ${f + 1}`, '#9fc4e8', floorPlace(f));
+      announceRule(f);
     },
     setTimer: (seconds, goal) => runHud.setTimer(seconds, goal),
     // Défi raté : les sauvages encore debout s'enfuient dans un nuage.
@@ -2524,6 +2718,28 @@ async function boot(): Promise<void> {
     },
     // Ligne de front : la vague qui arrive fait trembler le sol (coupé avec les secousses, comme les autres).
     rumble: () => combat.addShake(0.25),
+    // Le maître du sommet de la tour se fait attendre (run/room.ts, FINAL_ENTRANCE ; retour du 8 décembre
+    // 2026 : « encore un peu plus de suspense ») : le ciel s'assombrit, son ombre passe deux fois, deux
+    // cris de plus en plus proches, le sol qui tremble de plus en plus, son nom, puis il se pose.
+    finalEntrance: (x, y, delay, name) => {
+      fx.skyShadow(x, y, delay, player.x, player.y);
+      runHud.toast('Le ciel s’assombrit…');
+      const id = run.templeFloors[run.templeFloor]?.boss ?? 0;
+      const floor = run.templeFloor;
+      // Au temps du jeu (cues), comme l'arrivée elle-même : une pause ne les décale pas.
+      const at = (s: number, f: () => void) => cues.push({ t: s, run: () => templeRun && mode === 'run' && run.templeFloor === floor && f() });
+      at(0.2, () => combat.addShake(0.12));
+      at(0.9, () => {
+        cry(id, -16, 0.8);
+        combat.addShake(0.2);
+      });
+      at(2.1, () => combat.addShake(0.25));
+      at(2.6, () => {
+        cry(id, -8, 0.9);
+        combat.addShake(0.3);
+      });
+      at(delay - 0.7, () => runHud.announce(name, '#7fe0b0', 'Le maître du sommet'));
+    },
     capture: (a, by) => captureMember(a, by),
     release: (captives, x, y) => releaseMembers(captives, x, y),
     // Retour de test : même seul, on peut être capturé — « il n'a qu'à faire le QTE pour s'en sortir ».
@@ -2625,8 +2841,8 @@ async function boot(): Promise<void> {
     runHud.toast('Défaite…', `${run.room} salle${run.room > 1 ? 's' : ''} traversée${run.room > 1 ? 's' : ''}`);
     earn(BAIES.defeat(run.room));
   };
-  /** Le lieu d'un étage de la tour : son terrain, ou le hall de Lugia au dernier (plutôt que « Village »). */
-  const floorPlace = (f: number) => (run.templeFloors[f].hall ? 'Hall de Lugia' : BIOMES[run.templeFloors[f].biome].name);
+  /** Le lieu d'un étage de la tour : son terrain, ou le sommet au dernier (plutôt que « Village »). */
+  const floorPlace = (f: number) => (run.templeFloors[f].hall ? 'Le sommet' : BIOMES[run.templeFloors[f].biome].name);
   /**
    * Un étage de la tour vaincu. Son boss, battu pour la première fois, rejoint la rébellion (recrue
    * chez Dracolosse). Puis le palier : chacun reprend la moitié de ses PV (les K.O. se relèvent
@@ -2668,6 +2884,14 @@ async function boot(): Promise<void> {
       fx.attackAnim('fx_heal', m.x, m.y, undefined, true);
     }
     runHud.toast(`Étage ${f + 1} vaincu`, 'Roigada t’attend');
+    // Une potion de combat rendue (TOWER_POTIONS_MAX au plus), et Roigada dit la règle du gardien
+    // d'au-dessus, sans le nommer (le terrain reste une surprise) : de quoi choisir ses objets.
+    if (towerPotions < TOWER_POTIONS_MAX) towerPotions++;
+    const nextRule = run.templeRules[f + 1];
+    if (nextRule) {
+      const r = towerRule(nextRule);
+      window.setTimeout(() => runHud.notify({ title: `Plus haut : ${r.name}`, text: `Roigada : « Le gardien d’au-dessus ${r.desc} »`, art: ISLAND_NPCS.hermits[0], color: r.color }), 1400);
+    }
     // Le palier (run/landing.ts) : Roigada surgit devant l'escalier avec six objets qui flottent ;
     // les trois pris, il lève l'éboulis et l'escalier s'ouvre (landing → done). Tirés chez l'hôte ;
     // en ligne, chacun peut prendre, et ce qui est pris vaut pour toute l'équipe.
@@ -2680,6 +2904,8 @@ async function boot(): Promise<void> {
    */
   const takeTowerItem = (it: TowerItem) => {
     towerItems.push(it.id);
+    if (it.id === 'potion') towerPotions = Math.min(TOWER_POTIONS_MAX, towerPotions + 2);
+    if (it.id === 'lucky-egg') combat.hooks.metaXp *= 1 + TOWER_EGG_XP;
     if (it.id === 'max-potion') {
       for (const m of team) {
         const mon = m.pokemon;
@@ -2694,7 +2920,9 @@ async function boot(): Promise<void> {
       }
     }
     for (const m of team) if (m.pokemon && !m.runAlly) applyTowerItem(m.pokemon, it);
-    runHud.message(`Pris : ${it.name} (${it.label} ${it.value}), pour toute l’équipe`);
+    // Les potions ne sont pas « pour toute l'équipe » : une réserve, bue par le Pokémon joué.
+    if (it.id === 'potion') runHud.message(`Pris : ${it.name} (${towerPotions}/${TOWER_POTIONS_MAX}, touche X)`);
+    else runHud.message(`Pris : ${it.name} (${it.label} ${it.value}${it.drawback ? `, ${it.drawback}` : ''}), pour toute l’équipe`);
   };
 
   /**
@@ -3382,7 +3610,7 @@ async function boot(): Promise<void> {
     ...altar.extras(time),
     ...spring.extras(time),
     ...cave.extras(),
-    ...(outside() ? [...berries.extras(), ...chests.extras(), ...hazards.extras(time), ...director.captureExtras()] : []),
+    ...(outside() ? [...berries.extras(), ...chests.extras(), ...hazards.extras(time), ...combat.fury.extras(time), ...director.captureExtras()] : []),
   ];
 
   /** Hôte : un gain de la run, versé aussi dans la sauvegarde de chaque invité. */
@@ -3682,7 +3910,7 @@ async function boot(): Promise<void> {
             ? cave.guardianTitle
             : templeRun
               ? champ.role === 'boss'
-                ? `Gardien de l’étage ${run.templeFloor + 1}`
+                ? `Gardien de l’étage ${run.templeFloor + 1}${run.templeRules[run.templeFloor] ? ` · ${towerRule(run.templeRules[run.templeFloor]).name}` : ''}`
                 : 'Mini-boss de la tour'
               : `${champ.role === 'boss' ? 'As' : 'Équipe'} de ${director.duelName ?? run.champion.name}`,
           ace: champ.role === 'boss',
@@ -4138,6 +4366,13 @@ async function boot(): Promise<void> {
   let time = 0;
   let fps = 60;
   const update = (dt: number) => {
+    // Ce qui part plus tard, au temps du jeu (finalEntrance).
+    if (cues.length && !paused()) {
+      for (const c of cues) c.t -= dt;
+      const due = cues.filter((c) => c.t <= 0);
+      cues = cues.filter((c) => c.t > 0);
+      for (const c of due) c.run();
+    }
     // Départ sous l'arche : le temps ralentit, puis la run commence.
     if (departing) {
       departing.t += dt;
@@ -4184,6 +4419,12 @@ async function boot(): Promise<void> {
       combat.hitstop = Math.max(0, combat.hitstop - dt);
       return;
     }
+    // Esquive parfaite (Combat.perfectDodge) : tout ralentit un instant. Pas chez un hôte en ligne,
+    // dont la simulation fait aussi jouer ses invités (ils n'ont rien esquivé, eux).
+    if (combat.slowmo > 0) {
+      combat.slowmo = Math.max(0, combat.slowmo - dt);
+      if (!(net.role === 'host' && net.inRun)) dt *= SLOWMO_SCALE;
+    }
     time += dt;
     // Scène du prologue en cours : tout attend qu'elle finisse.
     if (playScene(dt)) return;
@@ -4211,7 +4452,17 @@ async function boot(): Promise<void> {
       c.updatePlayer(dt, { mx: go.mx, my: go.my, dash: false, move: -1, interact: false, ult: false, swap: false }, world);
     }
     for (const a of wild) a.updateWild(dt, world, wildRng);
+    combat.aimed = mode === 'run' && (templeRun || aimAll);
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
+    potionWait = Math.max(0, potionWait - dt);
+    // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
+    // dont elle est pleine évolue seul (le Pokémon joué attend F).
+    if (templeRun && wild.some((e) => e.deathT < 0 && e.pokemon && !e.pokemon.fainted)) {
+      for (const m of team) {
+        towerEvoGain(m, EVO_PASSIVE * dt);
+        if (m !== player && m.towerEvo >= 1) towerEvolve(m);
+      }
+    }
     // Les attaques des invités, reçues depuis le dernier pas.
     for (const r of remoteMoves.splice(0)) if (team.includes(r.a)) combat.remoteAttack(r.a, r.slot, r.mx, r.my, wild);
     // L'ultime d'un invité : la jauge est commune, n'importe quel joueur la lance (R).
@@ -4443,6 +4694,8 @@ async function boot(): Promise<void> {
     cave.placeLabels(proj);
     camp.placeLabels(proj);
     hud.setMega(megaReady() ? 'ready' : megaFrom.has(player) ? 'on' : null);
+    hud.setEvo(canTowerEvolve(player) ? player.towerEvo : null);
+    hud.setPotions(templeRun && mode === 'run' ? { n: towerPotions, max: TOWER_POTIONS_MAX, wait: potionWait } : null);
     hud.update(frameDt, player, combat, wild, proj, time, team);
     // L'équipe à gauche, au Repaire aussi (retour de test) : les cartes de ceux qui partiront, tenues à jour.
     if (mode === 'camp') refreshCampTeam();
@@ -4524,6 +4777,13 @@ async function boot(): Promise<void> {
         },
         renderer,
         combat,
+        /** La visée dans toutes les runs, pas seulement dans la tour (essais, banc d'équilibrage). */
+        get aimAll() {
+          return aimAll;
+        },
+        set aimAll(on: boolean) {
+          aimAll = on;
+        },
         hazards,
         opts,
         /** Lance le départ en run (ralenti et halo), comme en passant l'arche. */

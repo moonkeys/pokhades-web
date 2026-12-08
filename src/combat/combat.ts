@@ -1,8 +1,9 @@
-import { cry, sfx } from '../audio/audio';
+import { cry, moveSfx, sfx } from '../audio/audio';
 import { dirFromVector, type Actor } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import { CombatFx, kindFromMultiplier, typeColor, type NumberKind } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
+import { TILE } from '../world/tiles';
 import { calculateDamage, currentWeather } from './damage';
 import { CONTACT_CHANCE, CONTACT_TALENTS } from '../data/abilities';
 import { CHIP, chips } from '../world/weather';
@@ -15,6 +16,9 @@ import { BUFF_LABEL, STATUS, XP_MULTIPLIER } from './pokemon';
 import { PowerUps } from '../render/powerup';
 import type { Status } from './pokemon';
 import type { StrikeSnap } from '../net/net';
+import { styleOf } from '../data/movestyles';
+import { GuardianFury } from './fury';
+import { drawArenaWall, wallPoint, wallStyle, WALL_BODY, WALL_EVERY, WALL_PUSH, WALL_PUSH_T, WALL_SHARE, WALLS, type WallStyle } from './arenawall';
 
 // Combat de l'équipe, porté de TeamMember.gd (_attack, _ranged_attack, combo,
 // recharges) et de la réception des coups d'EnemyAI.gd (recul, ténacité,
@@ -29,6 +33,9 @@ import type { StrikeSnap } from '../net/net';
 // Pas de hitbox, comme le jeu : une attaque physique touche tout ce qui est
 // dans le disque de sa portée, autour du Pokémon ; une attaque spéciale frappe
 // l'ennemi le plus proche à portée, directement sur lui (voir Strike).
+// Écart voulu dans la tour du temple (la visée, Combat.aimed, 8 décembre 2026) :
+// le Pokémon joué y vise, en arc devant lui, en tir, rayon, cône ou pluie
+// annoncée (voir AIM_ASSIST et aimPlan).
 
 /** TeamMember.GLOBAL_LOCK : délai minimal entre deux capacités. */
 const GLOBAL_LOCK = 0.34;
@@ -95,16 +102,145 @@ export const EVOLVE = { dur: 1.6, swapAt: 0.85 };
 /** Durée du fondu de K.O. avant retrait (EnemyAI.gd:1351-1373). */
 export const DEATH_TIME = 0.5;
 
-/** StatusFx.gd:23-31 : statut tiré à chaque coup selon le type. */
-const STATUS_ROLL: Record<string, [Status, number]> = {
-  fire: ['burn', 0.25],
-  poison: ['poison', 0.3],
-  electric: ['paralysis', 0.25],
-  ice: ['freeze', 0.15],
-  psychic: ['sleep', 0.12],
-  grass: ['poison', 0.1],
-  ghost: ['sleep', 0.1],
+/**
+ * Le statut de chaque type, et le nombre de coups de ce type qui le déclenchent (dans
+ * STATUS_WINDOW). Écart voulu avec StatusFx.gd, qui le tirait au hasard à chaque coup (25 % pour
+ * le Feu…) : retour du 8 décembre 2026, « rendre le gameplay plus nerveux », après un essai de
+ * Poké Arena 2D, où trois coups d'un même type en trois secondes posent son statut, annoncé en
+ * gros. Plus de hasard : on sait qu'au troisième coup de Flammèche, il brûle ; on voit venir la
+ * paralysie, on peut l'esquiver. Les seuils reprennent les anciennes chances (un statut tous les
+ * quatre coups au Feu, à peu près ; les sommeils, plus rares, demandent cinq coups).
+ */
+const STATUS_BUILD: Record<string, [Status, number]> = {
+  fire: ['burn', 3],
+  poison: ['poison', 3],
+  electric: ['paralysis', 3],
+  ice: ['freeze', 4],
+  psychic: ['sleep', 5],
+  grass: ['poison', 5],
+  ghost: ['sleep', 5],
 };
+/** Fenêtre (s) dans laquelle les coups d'un type s'additionnent vers son statut. */
+const STATUS_WINDOW = 4;
+/** Le mot qui s'affiche quand le statut prend (fx.number, à la couleur du statut). */
+const STATUS_WORD: Record<Status, string> = { burn: 'BRÛLÉ !', poison: 'EMPOISONNÉ !', paralysis: 'PARALYSÉ !', freeze: 'GELÉ !', sleep: 'ENDORMI !' };
+/**
+ * Gel à l'impact d'un coup du Pokémon joué, selon la part des PV qu'il emporte (même retour) : de
+ * HITSTOP_MIN pour une égratignure à HITSTOP_MIN + HITSTOP_SPAN pour un coup qui emporte un tiers
+ * des PV ou plus. Poké Arena 2D gèle de 35 à 130 ms selon les dégâts ; ici 45 ms fixes avant.
+ */
+const HITSTOP_MIN = 0.035;
+const HITSTOP_SPAN = 0.085;
+/** Un rebond, un écho : à peine un accroc, sinon une chaîne figeait l'écran. */
+const HITSTOP_EXTRA = 0.012;
+/**
+ * Esquive parfaite (même retour) : un coup évité en plein dash par le Pokémon joué ralentit le
+ * temps (SLOWMO_TIME secondes réelles, à SLOWMO_SCALE), rend une charge de dash et garantit le
+ * critique pendant PERFECT_CRIT secondes. Pas plus d'une toutes les PERFECT_COOLDOWN secondes : un
+ * dash à travers un groupe n'en déclenche qu'une.
+ */
+export const SLOWMO_SCALE = 0.35;
+const SLOWMO_TIME = 0.45;
+const PERFECT_CRIT = 1.5;
+const PERFECT_COOLDOWN = 1.2;
+
+/**
+ * La visée (Combat.aimed), deuxième étape du plan « plus nerveux » du 8 décembre 2026, essayée
+ * d'abord dans la tour du temple : « le physique frappe en arc devant soi, les spéciales deviennent
+ * de vrais tirs, cônes et pluies annoncées, avec une aide qui attire le tir vers la cible ; au
+ * clavier, on vise dans la direction où l'on regarde ». Écart voulu avec TeamMember.gd, où le coup
+ * au contact touchait tout le disque autour du Pokémon et le tir allait seul au plus proche : on
+ * frappait sans viser, et les compagnons, qui ne ratent rien, faisaient quatre fois nos dégâts.
+ * Seul le Pokémon joué vise ; les compagnons gardent leur façon de faire.
+ *
+ * AIM_ASSIST : un ennemi à moins de cet angle (rad, ~29°) de la visée l'attire vers lui.
+ */
+const AIM_ASSIST = 0.5;
+/**
+ * La cible accrochée (8 décembre 2026, retour du joueur : « c'est compliqué de viser ; c'est
+ * rectiligne, quand c'est tout droit c'est pas évident ; tu es obligé d'avancer »). Au clavier, le
+ * sens visé était celui de la marche : pour toucher, il fallait marcher vers l'ennemi, et l'on ne
+ * pouvait pas fuir en tirant. Désormais le coup s'accroche à un ennemi à portée (le plus proche
+ * d'abord) et le garde tant qu'il est debout et à portée, même dans le dos. Marcher vers un autre
+ * ennemi, à moins de LOCK_SWITCH de l'axe de la marche, et plus dans l'axe que la cible actuelle,
+ * fait changer de cible. Sans ennemi à portée, le coup part devant soi. Le stick droit d'une
+ * manette garde la visée libre (l'aide AIM_ASSIST seule), comme le pilote du banc (aimAt).
+ */
+const LOCK_SWITCH = 0.8;
+/** Demi-angle (rad, ~63°) de l'arc d'un coup au contact visé. */
+const MELEE_ARC = 1.1;
+/** Un ennemi collé (cases) est touché même hors de l'arc : on ne rate pas ce qu'on a dans les pattes. */
+const MELEE_HUG = 1.2;
+/** Demi-largeur (cases) d'un tir et d'un rayon ; le corps de la cible (AREA_BODY) s'y ajoute. */
+const SHOT_HALF_W = 0.5;
+const BEAM_HALF_W = 0.45;
+/** Vitesse d'un tir (cases/s) au-delà de son départ (STRIKE_DELAY − 0,04 s) : on le voit voler. */
+const SHOT_SPEED = 28;
+/** Demi-angle (rad) d'un souffle (Lance-Flammes, ~26°) et d'une onde (Surf, ~40°). */
+const STREAM_HALF = 0.45;
+const WAVE_HALF = 0.7;
+/** Un souffle ou une onde porte moins loin qu'un tir (part de la portée de la capacité) : il couvre large. */
+const CONE_REACH = 0.65;
+/** Pluie annoncée (Tonnerre, Psyko, Séisme…) : rayon du disque, marqué au sol ZONE_DELAY s avant de frapper. */
+const ZONE_R = 1.6;
+const QUAKE_R = 1.9;
+const ZONE_DELAY = 0.28;
+/** Sans cible attirée, la pluie tombe devant soi, à cette distance au plus (cases). */
+const ZONE_AHEAD = 4.5;
+
+/**
+ * L'arène du gardien, troisième étape du plan « plus nerveux » (8 décembre 2026 : « le gardien de la
+ * tour en duel, une arène fermée qui rétrécit », comme Poké Arena 2D qui resserre la sienne après
+ * 45 s) : quand le gardien d'un étage paraît, un cercle de ARENA_R0 cases se pose sur le hall ;
+ * ARENA_WAIT s plus tard, il se resserre de ARENA_SHRINK cases/s jusqu'à ARENA_MIN, puis ne bouge
+ * plus. Son bord est un mur à l'élément du gardien (combat/arenawall.ts, même jour : « un champ
+ * électrique qui touche l'extérieur, ça fait perdre des dégâts et ça fait reculer le Pokémon ») :
+ * le toucher coûte des PV et rejette vers le centre, et l'on ne passe pas (plus de dehors où l'on
+ * brûlait, ARENA_BURN 8 %/s jusque-là). Le gardien et ses sbires sont ramenés dedans. Le gardien
+ * tombé, l'arène s'efface.
+ */
+const ARENA_R0 = 15;
+const ARENA_WAIT = 15;
+const ARENA_SHRINK = 0.3;
+const ARENA_MIN = 5;
+/**
+ * Le choc des rayons (même étape) : un Pokémon de boss (gardien de la tour, as d'un champion) lance
+ * un rayon ou un souffle sur le Pokémon joué, qui riposte avant l'impact d'une attaque spéciale
+ * visée vers lui (à CLASH_ANGLE près) : les deux jets se heurtent. Le point de rencontre glisse vers
+ * le plus faible, poussé par la force de chacun et par des poussées critiques toutes les CLASH_PULSE
+ * s, plus fréquentes pour qui a peu de PV ; de CLASH_STEP au plus par poussée. La force : la
+ * puissance de l'attaque (combo compris : le coup final pousse ×1,55) fois son efficacité contre
+ * l'autre, ±CLASH_LUCK de chance au départ. Pas les niveaux ni les stats : un légendaire de la tour,
+ * plus fort par construction, gagnait tous les chocs (simulé : à force 0,8 contre 1, on en gagne
+ * 18 %). Au bout de CLASH_TIME, ou si le point touche un lanceur, le jet perdant s'effondre : son
+ * lanceur prend le coup de l'autre (les vrais dégâts), ×CLASH_MULT. Pas de martelage, comme dans
+ * Poké Arena 2D : ça se gagne au bon type et au bon coup.
+ */
+const CLASH_ANGLE = 0.5;
+const CLASH_TIME = 1.4;
+const CLASH_PULSE = 0.14;
+const CLASH_LUCK = 0.25;
+const CLASH_STEP = 0.12;
+const CLASH_MULT = 1.5;
+
+/** Ce que fait un coup visé : arc devant soi, disque autour (Séisme, Explosion), tir, rayon, cône, pluie. */
+export type AimKind = 'arc' | 'around' | 'shot' | 'beam' | 'cone' | 'zone';
+/** Le coup visé de l'emplacement choisi, tel qu'il partirait maintenant (Combat.aimPlan, dessiné par le renderer). */
+export interface AimPlan {
+  kind: AimKind;
+  /** Sens visé, unitaire, après l'aide à la visée. */
+  dx: number;
+  dy: number;
+  /** L'ennemi qui attire la visée (réticule), ou null. */
+  target: Actor | null;
+  /** Portée (arc, tir, rayon, cône), ou rayon de la pluie. */
+  r: number;
+  /** Demi-angle (arc, cône), ou demi-largeur (tir, rayon). */
+  half: number;
+  /** Centre de la pluie (zone). */
+  x: number;
+  y: number;
+}
 
 /**
  * Attaques de zone des champions et de leur as (EnemyBrain), posées au sol
@@ -134,6 +270,8 @@ interface Area {
   source: Actor;
   power: number;
   cls: string;
+  /** La fureur du gardien dessine elle-même sa marque (fissures, eau qui monte : combat/fury.ts). */
+  hidden?: boolean;
 }
 
 interface Strike {
@@ -183,6 +321,58 @@ export class Combat {
   hitstop = 0;
   /** Secousse de caméra (cases), plafonnée à 0,45 et décroissant de 2,2/s. */
   shake = 0;
+  /** Ralenti de l'esquive parfaite (s réelles qui restent) : main.ts réduit le pas tant qu'il dure. */
+  slowmo = 0;
+  /** Attente avant la prochaine esquive parfaite (s). */
+  private perfectCd = 0;
+  /** Horloge du combat (s) : les séries de coups vers un statut (STATUS_BUILD). */
+  private clock = 0;
+  /** La visée (AIM_ASSIST et suivantes) : main.ts l'allume dans la tour du temple. */
+  aimed = false;
+  /** Sens où vise le Pokémon joué (unitaire) : le stick droit, sinon la marche, sinon le dernier. */
+  aimDx = 0;
+  aimDy = 1;
+  private aimSet = false;
+  /** Le sens visé vient du stick droit (ou du banc, aimAt) : visée libre, sans cible accrochée. */
+  private aimStick = false;
+  /** La cible accrochée (LOCK_SWITCH) : celle du Pokémon joué, dans la tour. */
+  locked: Actor | null = null;
+  /** La carte du dernier pas : les rayons visés s'arrêtent au premier mur. */
+  private world: WorldMap | null = null;
+  /**
+   * L'arène du gardien (ARENA_R0 et suivantes) : centre, rayon, temps depuis qu'elle s'est posée ;
+   * son mur (combat/arenawall.ts), choisi au type du gardien dès que son Pokémon est chargé.
+   */
+  arena: { x: number; y: number; r: number; t: number; style: WallStyle | null } | null = null;
+  /** Prochain contact du mur qui coûte des PV, par membre (temps de l'arène). */
+  private readonly wallCd = new Map<Actor, number>();
+  /** La fureur du gardien : ce que l'arène lui lance en plus de ses coups (combat/fury.ts). */
+  readonly fury: GuardianFury;
+  /** Le choc des rayons en cours (CLASH_ANGLE et suivantes). */
+  private clash: {
+    player: Actor;
+    boss: Actor;
+    /** Où chacun est tenu pendant le choc. */
+    px: number;
+    py: number;
+    bx: number;
+    by: number;
+    t: number;
+    pulse: number;
+    /** Point de rencontre, de 0 (sur le joueur) à 1 (sur le boss). */
+    u: number;
+    /** Force de chaque jet (puissance × efficacité, chance comprise) et dégâts qu'il fera s'il gagne. */
+    forceP: number;
+    forceB: number;
+    dmgP: number;
+    dmgB: number;
+    critP: boolean;
+    critB: boolean;
+    type: string;
+    bossType: string;
+    move?: string;
+    bossMove?: string;
+  } | null = null;
   /** Temps depuis la dernière attaque du joueur : dans l'herbe, il reste repérable 2,5 s. */
   sinceAttack = Infinity;
   private strikes: Strike[] = [];
@@ -240,11 +430,27 @@ export class Combat {
     private readonly random: () => number = Math.random,
   ) {
     this.hooks = new BoonHooks(this, () => this.run);
+    this.fury = new GuardianFury({
+      fx,
+      random: () => this.random(),
+      area: (boss, shape, x, y, power, delay, type, cls, hidden) => this.enemyArea(boss, shape, x, y, null, power, delay, { type, cls, hidden }),
+      hitPlayer: (m, damage, fromX, fromY, type) => this.hitPlayer(m, damage, fromX, fromY, type),
+      burn: (m, share) => this.burn(m, share),
+      addShake: (n) => this.addShake(n),
+      notify: (text) => this.notify(text),
+      callout: (e, text) => this.callout(e, text),
+    });
   }
 
   reset(): void {
     this.st.reset();
-    this.hitstop = this.shake = 0;
+    this.hitstop = this.shake = this.slowmo = this.perfectCd = 0;
+    this.aimSet = false;
+    this.aimStick = false;
+    this.locked = null;
+    this.arena = null;
+    this.clash = null;
+    this.fury.reset();
     this.sinceAttack = Infinity;
     this.strikes = [];
     this.psyWaves = [];
@@ -443,7 +649,7 @@ export class Combat {
    * lance l'emplacement choisi vers sa cible, avec ses propres recharges.
    */
   companionAttack(a: Actor, slot: number, target: Actor, enemies: readonly Actor[]): void {
-    if (!a.pokemon?.canAct || a.deathT >= 0 || a.evolve || !this.canLaunch(a, enemies, slot)) return;
+    if (!a.pokemon?.canAct || a.deathT >= 0 || a.evolve || a.fall || !this.canLaunch(a, enemies, slot)) return;
     const prev = this.st;
     this.st = a.atk;
     a.atk.selected = slot;
@@ -465,7 +671,7 @@ export class Combat {
    * chez lui, l'hôte le lance ici, vers où il visait, avec ses propres recharges.
    */
   remoteAttack(a: Actor, slot: number, mx: number, my: number, enemies: readonly Actor[]): void {
-    if (!a.pokemon?.canAct || a.deathT >= 0 || a.evolve || a.trapped || !a.pokemon.moves[slot]) return;
+    if (!a.pokemon?.canAct || a.deathT >= 0 || a.evolve || a.fall || a.trapped || !a.pokemon.moves[slot]) return;
     a.atk.selected = slot;
     if (!a.atk.ready(slot) || !this.minRangeOk(a, enemies, slot)) return;
     const prev = this.st;
@@ -510,10 +716,31 @@ export class Combat {
     this.ringFlash = Math.max(0, this.ringFlash - dt * 4);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.sinceAttack += dt;
+    this.clock += dt;
+    this.perfectCd = Math.max(0, this.perfectCd - dt);
 
     this.player = player;
     this.enemies = enemies;
+    this.world = world;
     const mon = player.pokemon;
+    // La visée : le stick droit d'une manette, sinon le sens de la marche ; à l'arrêt, on garde le dernier.
+    const ax = input.ax ?? 0;
+    const ay = input.ay ?? 0;
+    const stick = Math.hypot(ax, ay) > 0.3;
+    const [vx, vy] = stick ? [ax, ay] : [input.mx, input.my];
+    const vl = Math.hypot(vx, vy);
+    if (vl > 0.3) {
+      this.aimDx = vx / vl;
+      this.aimDy = vy / vl;
+      this.aimSet = true;
+      this.aimStick = stick;
+    } else if (!this.aimSet) {
+      const a = (player.dir * Math.PI) / 4;
+      this.aimDx = Math.sin(a);
+      this.aimDy = Math.cos(a);
+    }
+    if (this.aimed && !this.aimStick) this.updateLock(player, vl > 0.3);
+    else this.locked = null;
     // Début de dash : les dons de dash frappent le segment balayé, pour le joueur comme pour un
     // invité en ligne (son dash arrive avec sa position ; sa direction, celle de son regard).
     for (const a of [player, ...allies]) {
@@ -525,7 +752,7 @@ export class Combat {
         this.hooks.onDashStart(a, dx, dy, enemies);
       } else if (a.dashT <= 0) this.dashing.delete(a);
     }
-    if (input.ult && mon && player.deathT < 0 && !player.evolve && !player.trapped) {
+    if (input.ult && mon && player.deathT < 0 && !player.evolve && !player.fall && !player.trapped) {
       this.hooks.ultimate(player, enemies, world, () => this.psyWaves.push(0.35 * this.psyWaves.length));
     }
     if (this.psyWaves.length) {
@@ -535,7 +762,8 @@ export class Combat {
         if (mon?.moves[this.st.selected]) this.attack(player, input, enemies, this.st.selected);
       }
     }
-    if (input.move >= 0 && mon?.moves[input.move] && mon.canAct && player.deathT < 0 && !player.evolve && !player.trapped) {
+    if (this.clash) this.updateClash(dt);
+    if (input.move >= 0 && !this.clash && mon?.moves[input.move] && mon.canAct && player.deathT < 0 && !player.evolve && !player.fall && !player.trapped) {
       // Une touche sélectionne l'emplacement, puis le lance s'il est prêt et que rien n'est trop près.
       this.st.selected = input.move;
       if (this.ready(input.move) && this.minRangeOk(player, enemies, input.move)) this.attack(player, input, enemies, input.move);
@@ -543,7 +771,11 @@ export class Combat {
 
     // Les sauvages choisissent leur cible dans toute l'équipe sur le terrain (EnemyAI._find_target).
     const team = [player, ...allies];
-    for (const e of enemies) e.brain?.update(dt, team, enemies, world, this);
+    // (Le boss pris dans un choc de rayons ne décide plus rien tant qu'il dure.)
+    for (const e of enemies) if (e !== this.clash?.boss) e.brain?.update(dt, team, enemies, world, this);
+    if (this.arena) this.updateArena(dt, team, enemies);
+    const guardian = this.arena ? enemies.find((e) => e.role === 'boss' && e.deathT < 0 && e.pokemon && !e.pokemon.fainted) : undefined;
+    this.fury.update(dt, this.arena, guardian ?? null, team, world, !!this.clash);
     this.updateIntros(dt, enemies);
     this.updateEvolutions(dt, team);
     this.updateStrikes(dt, world, team);
@@ -649,14 +881,24 @@ export class Combat {
    * frappe après `delay` tous les membres encore dedans (dash et Abri
    * l'évitent, via hitPlayer). `x, y` : centre du disque, ou origine du rayon
    * et du cône. Une fois posée, elle part même si le lanceur est repoussé —
-   * seul son K.O. l'annule.
+   * seul son K.O. l'annule. `opts` : type et classe imposés, marque cachée (la
+   * fureur du gardien, combat/fury.ts, qui n'a pas de capacité derrière).
    */
-  enemyArea(e: Actor, shape: AreaShape, x: number, y: number, move: Move | null, power: number, delay: number): void {
+  enemyArea(
+    e: Actor,
+    shape: AreaShape,
+    x: number,
+    y: number,
+    move: Move | null,
+    power: number,
+    delay: number,
+    opts: { type?: string; cls?: 'physical' | 'special'; hidden?: boolean } = {},
+  ): void {
     if (!e.pokemon) return;
-    const type = move?.type ?? e.pokemon.types[0];
+    const type = opts.type ?? move?.type ?? e.pokemon.types[0];
     this.strikes.push({
       hostile: true,
-      area: { shape, source: e, power, cls: move?.damageClass === 'special' ? 'special' : 'physical' },
+      area: { shape, source: e, power, cls: opts.cls ?? (move?.damageClass === 'special' ? 'special' : 'physical'), hidden: opts.hidden },
       target: null,
       x,
       y,
@@ -703,11 +945,14 @@ export class Combat {
       }
       if (Math.hypot(x - o.x, y - o.y) <= ENEMY_STRIKE_RADIUS + 0.35) return { x: o.x, y: o.y };
     }
-    return null;
+    // Le mur de l'arène (combat/arenawall.ts) : s'en écarter.
+    const a = this.arena;
+    if (a && Math.hypot(x - a.x, y - a.y) > a.r - 1.6) return wallPoint(a, x, y);
+    return this.fury.threatAt(x, y);
   }
 
   /** Le point (px, py) est-il dans la zone ? */
-  private inArea(o: Strike, shape: AreaShape, px: number, py: number): boolean {
+  private inArea(o: { x: number; y: number }, shape: AreaShape, px: number, py: number): boolean {
     const rx = px - o.x;
     const ry = py - o.y;
     const d = Math.hypot(rx, ry);
@@ -733,6 +978,229 @@ export class Combat {
         // (Les zones sûres pardonnent un peu : on y est dès que le centre du corps y entre.)
         return d <= shape.r + AREA_BODY && !shape.safe.some((z) => Math.hypot(px - z.x, py - z.y) <= z.r);
     }
+  }
+
+  /** Pose l'arène du gardien sur (x, y) (main.ts, quand le gardien d'un étage de la tour paraît). */
+  closeArena(x: number, y: number): void {
+    this.arena = { x, y, r: ARENA_R0, t: 0, style: null };
+    this.wallCd.clear();
+  }
+
+  /**
+   * L'arène se resserre ; son mur rejette l'équipe (combat/arenawall.ts), les ennemis sont ramenés
+   * dedans. Plus de boss debout : elle s'efface.
+   */
+  /** L'arène se resserre (son terrain bat plus fort, render/arenaterrain.ts). */
+  get arenaClosing(): boolean {
+    const a = this.arena;
+    return !!a && a.t >= ARENA_WAIT && a.r > ARENA_MIN;
+  }
+
+  private updateArena(dt: number, team: readonly Actor[], enemies: readonly Actor[]): void {
+    const a = this.arena!;
+    // (Un boss qui vient d'arriver n'a pas encore son Pokémon : attach le charge à part.)
+    if (!enemies.some((e) => e.role === 'boss' && e.deathT < 0 && !e.pokemon?.fainted)) {
+      this.arena = null;
+      return;
+    }
+    if (!a.style) {
+      const boss = enemies.find((e) => e.role === 'boss' && e.pokemon);
+      if (boss?.pokemon) {
+        a.style = wallStyle(boss.pokemon.types);
+        this.notify(WALLS[a.style].call);
+      }
+    }
+    const wasWaiting = a.t < ARENA_WAIT;
+    a.t += dt;
+    if (a.t >= ARENA_WAIT) {
+      if (wasWaiting) this.notify('L’arène se resserre !');
+      a.r = Math.max(ARENA_MIN, a.r - ARENA_SHRINK * dt);
+    }
+    for (const e of enemies) {
+      if (e.deathT >= 0 || !e.pokemon) continue;
+      const d = Math.hypot(e.x - a.x, e.y - a.y);
+      const max = a.r - 0.6;
+      if (d > max && d > 0.01) {
+        e.x = a.x + ((e.x - a.x) / d) * max;
+        e.y = a.y + ((e.y - a.y) / d) * max;
+      }
+    }
+    for (const m of team) this.touchWall(a, m);
+  }
+
+  /**
+   * Le mur de l'arène (combat/arenawall.ts) : qui le touche est rejeté vers le centre et perd
+   * WALL_SHARE de ses PV max (une fois par WALL_EVERY s) ; personne ne passe, pas même en dash.
+   * Le mur qui se resserre pousse devant lui.
+   */
+  private touchWall(a: NonNullable<Combat['arena']>, m: Actor): void {
+    const mon = m.pokemon;
+    if (!mon || mon.fainted || m.deathT >= 0 || m.remote || m.fall) return;
+    const dx = m.x - a.x;
+    const dy = m.y - a.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= a.r - WALL_BODY || d < 0.01) return;
+    const ux = dx / d;
+    const uy = dy / d;
+    const max = a.r - 0.25;
+    if (d > max) {
+      m.x = m.prevX = a.x + ux * max;
+      m.y = m.prevY = a.y + uy * max;
+    }
+    m.dashT = 0;
+    m.kbVx = -ux * WALL_PUSH;
+    m.kbVy = -uy * WALL_PUSH;
+    m.kbT = WALL_PUSH_T;
+    if ((this.wallCd.get(m) ?? -Infinity) > a.t) return;
+    this.wallCd.set(m, a.t + WALL_EVERY);
+    const wall = WALLS[a.style ?? 'rock'];
+    const p = wallPoint(a, m.x, m.y);
+    this.fx.impact(p.x, p.y, wall.color, -ux, -uy);
+    moveSfx(wall.type, undefined, -6);
+    this.burn(m, WALL_SHARE);
+  }
+
+  /**
+   * Une part `share` des PV max de `m`, sans esquive possible (ni dash ni Abri) : le dehors de
+   * l'arène, une chute dans un trou, le sol en feu (combat/fury.ts). Le Pokémon flashe en rouge.
+   */
+  private burn(m: Actor, share: number): void {
+    const mon = m.pokemon;
+    if (!mon || mon.fainted || m.deathT >= 0 || m.evolve) return;
+    const dmg = Math.min(mon.hp, Math.max(1, Math.round(mon.maxHp * share)));
+    mon.hp -= dmg;
+    this.taken(m, dmg);
+    this.fx.number('player', m.x, m.y, dmg);
+    m.flash = { color: '#ff4d4d', t: 0.12, dur: 0.12, alpha: 0.5 };
+    if (m === this.player) this.addShake(0.05);
+    if (mon.fainted) m.deathT = 0;
+  }
+
+  /**
+   * Le Pokémon joué riposte d'un coup visé (`plan`) : y a-t-il un rayon ou un souffle de boss sur
+   * le point de le frapper, parti du boss, qui le couvre, et la riposte vise-t-elle ce boss ? Alors
+   * le choc commence (le jet du boss est retiré : il se jouera dans le choc).
+   */
+  private tryClash(player: Actor, plan: AimPlan, power: number, type: string, moveApi?: string): boolean {
+    for (const o of this.strikes) {
+      const area = o.area;
+      if (!o.hostile || !area || o.t >= o.dur || (area.shape.kind !== 'line' && area.shape.kind !== 'cone')) continue;
+      const boss = area.source;
+      if (boss.role !== 'boss' || !boss.pokemon || boss.pokemon.fainted || boss.deathT >= 0 || !player.pokemon) continue;
+      if (Math.hypot(o.x - boss.x, o.y - boss.y) > 1.2 || !this.inArea(o, area.shape, player.x, player.y)) continue;
+      const d = Math.hypot(boss.x - player.x, boss.y - player.y);
+      if (d < 0.5) continue;
+      const cos = ((boss.x - player.x) * plan.dx + (boss.y - player.y) * plan.dy) / d;
+      if (Math.acos(Math.max(-1, Math.min(1, cos))) > CLASH_ANGLE) continue;
+      const t = this.hooks.morph(type, boss);
+      const mine = calculateDamage(player.pokemon, boss.pokemon, power, t, 'special', this.random);
+      const theirs = calculateDamage(boss.pokemon, player.pokemon, area.power, o.type, area.cls, this.random);
+      const dmgP = Math.max(1, Math.round(mine.damage * this.hooks.dmgOut(player, boss)));
+      const dmgB = Math.max(1, theirs.damage);
+      const luck = () => 1 - CLASH_LUCK + 2 * CLASH_LUCK * this.random();
+      this.strikes.splice(this.strikes.indexOf(o), 1);
+      this.clash = {
+        player,
+        boss,
+        px: player.x,
+        py: player.y,
+        bx: boss.x,
+        by: boss.y,
+        t: 0,
+        pulse: 0,
+        u: 0.5,
+        forceP: power * mine.effectiveness * luck(),
+        forceB: area.power * theirs.effectiveness * luck(),
+        dmgP,
+        dmgB,
+        critP: mine.crit,
+        critB: theirs.crit,
+        type: t,
+        bossType: o.type,
+        move: t === type ? moveApi : undefined,
+        bossMove: o.move,
+      };
+      this.face(player, boss.x, boss.y);
+      boss.dir = dirFromVector(player.x - boss.x, player.y - boss.y);
+      boss.brain?.cancelWindup();
+      const c = this.clash;
+      this.fx.clash(() => (this.clash === c ? { ax: c.px, ay: c.py, bx: c.bx, by: c.by, u: c.u, ta: c.type, tb: c.bossType } : null));
+      this.fx.number('super', (player.x + boss.x) / 2, (player.y + boss.y) / 2 - 0.4, 0, 'CHOC !', '#ffd959');
+      sfx('ability');
+      this.addShake(0.12);
+      this.freeze(0.08);
+      player.playAction(['Shoot', 'Charge', 'Attack'], CLASH_TIME);
+      boss.playAction(['Shoot', 'Charge', 'Attack'], CLASH_TIME);
+      return true;
+    }
+    return false;
+  }
+
+  /** Un pas du choc : chacun tenu en place, les poussées, et la fin (CLASH_TIME, ou un jet qui touche son lanceur). */
+  private updateClash(dt: number): void {
+    const c = this.clash!;
+    const { player, boss } = c;
+    // Le joueur a changé de Pokémon, ou l'un des deux est tombé : le choc s'éteint sans vainqueur.
+    if (player !== this.player || !player.pokemon || player.pokemon.fainted || player.deathT >= 0 || !boss.pokemon || boss.pokemon.fainted || boss.deathT >= 0) {
+      this.clash = null;
+      return;
+    }
+    player.x = player.prevX = c.px;
+    player.y = player.prevY = c.py;
+    boss.x = boss.prevX = c.bx;
+    boss.y = boss.prevY = c.by;
+    c.t += dt;
+    c.pulse += dt;
+    while (c.pulse >= CLASH_PULSE) {
+      c.pulse -= CLASH_PULSE;
+      // Plus on a peu de PV, plus la poussée critique vient souvent (Poké Arena 2D).
+      const critP = 0.12 + 0.35 * (1 - player.pokemon.hp / player.pokemon.maxHp);
+      const critB = 0.12 + 0.35 * (1 - boss.pokemon.hp / boss.pokemon.maxHp);
+      const fp = c.forceP * (this.random() < critP ? 1.8 : 1) * (0.85 + 0.3 * this.random());
+      const fb = c.forceB * (this.random() < critB ? 1.8 : 1) * (0.85 + 0.3 * this.random());
+      c.u = Math.max(0, Math.min(1, c.u + (CLASH_STEP * (fp - fb)) / (fp + fb)));
+      this.addShake(0.03);
+    }
+    if (c.t < CLASH_TIME && c.u > 0.05 && c.u < 0.95) return;
+    this.clash = null;
+    this.addShake(0.35);
+    this.freeze(0.12);
+    if (c.u >= 0.5) {
+      // Le jet du boss s'effondre sur lui.
+      this.fx.number('super', boss.x, boss.y - 0.6, 0, 'CHOC GAGNÉ !', '#ffd959');
+      this.hitEnemy(boss, Math.round(c.dmgP * CLASH_MULT), player.x, player.y, c.type, typeColor(c.type), true, 'crit', true, c.move, player);
+    } else {
+      this.fx.number('debuff', player.x, player.y - 0.6, 0, 'CHOC PERDU…', '#ff6b59');
+      this.hitPlayer(player, Math.round(c.dmgB * CLASH_MULT), boss.x, boss.y, c.bossType, 'crit');
+      this.fx.attackAnim(c.bossType, player.x, player.y, c.bossMove);
+    }
+  }
+
+  /**
+   * Une pluie visée du Pokémon joué (Combat.aimed, aimedShot) tombe : chaque ennemi encore dedans,
+   * dégâts calculés maintenant, recul depuis le centre. Le premier touché déclenche les dons ; rien
+   * dessous : elle éclate au sol (et frappe l'arbre à baies qui s'y trouve).
+   */
+  private resolveZone(o: Strike, area: Area): void {
+    const src = area.source;
+    const r = area.shape.kind === 'circle' ? area.shape.r : 1;
+    let first = true;
+    for (const e of this.alive(this.enemies)) {
+      if (!this.inArea(o, area.shape, e.x, e.y)) continue;
+      const t = this.hooks.morph(o.type, e);
+      const res = calculateDamage(src.pokemon!, e.pokemon!, area.power, t, area.cls, this.random);
+      const dmg = Math.max(1, Math.round(res.damage * this.hooks.dmgOut(src, e)));
+      this.hitEnemy(e, dmg, o.x, o.y, t, typeColor(t), false, res.crit ? 'crit' : kindFromMultiplier(res.effectiveness), true, t === o.type ? o.move : undefined, src, !first);
+      first = false;
+    }
+    if (first) {
+      this.fx.impact(o.x, o.y, o.color);
+      this.fx.attackAnim(o.type, o.x, o.y, o.move);
+      this.breakables(o.x, o.y, r);
+    }
+    // Les pics de l'arène sous la pluie (combat/fury.ts).
+    this.fury.smash((x, y) => this.inArea(o, area.shape, x, y));
+    if (src === this.player) this.addShake(first ? 0.04 : 0.1);
   }
 
   /** Une zone frappe : chaque membre dedans, dégâts selon sa propre défense ; l'animation couvre la forme. */
@@ -782,16 +1250,7 @@ export class Combat {
       this.useStatusMove(player, enemies, slot, move.effect);
       return;
     }
-    // Capacité sans puissance (Rugissement, Charme…) : comme le jeu, elle
-    // frappe au contact avec le type et la puissance de la première capacité.
-    let { type, power } = move;
-    let cls: Move['damageClass'] = move.damageClass;
-    if (power <= 0) {
-      const first = mon.moves[0];
-      type = first?.type ?? mon.types[0];
-      power = first && first.power > 0 ? first.power : 40;
-      cls = 'physical';
-    }
+    const { type, power, cls } = this.basis(player, slot);
 
     // Combo : il avance à chaque lancer, même dans le vide.
     this.st.comboStep = this.st.comboStep >= 3 ? 1 : this.st.comboStep + 1;
@@ -802,11 +1261,18 @@ export class Combat {
     const color = typeColor(type);
     const targets = this.alive(enemies);
 
+    // La visée (tour du temple) : seul le Pokémon joué vise ; ses compagnons frappent comme avant.
+    const plan = this.aimed && own ? this.aimPlan(player, slot) : null;
+    const api = move.power > 0 ? move.api : undefined;
     let lock: number;
-    if (cls === 'special') {
-      lock = this.rangedAttack(player, input, targets, reach, dmgPower, type, color, move.power > 0 ? move.api : undefined);
+    if (plan && cls === 'special' && plan.kind !== 'zone' && this.tryClash(player, plan, dmgPower, type, api)) {
+      lock = CLASH_TIME;
+    } else if (plan && cls === 'special') {
+      lock = this.aimedShot(player, plan, targets, reach, dmgPower, type, api);
+    } else if (cls === 'special') {
+      lock = this.rangedAttack(player, input, targets, reach, dmgPower, type, color, api);
     } else {
-      lock = this.meleeAttack(player, input, targets, reach, dmgPower, type, cls, color, finisher, move.power > 0 ? move.api : undefined);
+      lock = this.meleeAttack(player, input, targets, reach, dmgPower, type, cls, color, finisher, api, plan);
     }
 
     // Recharge, mise à l'échelle par la Vitesse : de ×0,6 (très rapide) à ×1,3 (très lent).
@@ -819,6 +1285,296 @@ export class Combat {
     // Coups 1-2 en mêlée : l'animation ne bride pas la chaîne (le tir, lui, garde son verrou, comme le jeu).
     this.st.actionLock = !finisher && cls !== 'special' ? Math.min(lock, COMBO_ANIM_LOCK) : lock;
     if (own) this.ringFlash = 1;
+  }
+
+  /**
+   * Type, puissance et classe du coup de l'emplacement. Capacité sans puissance (Rugissement,
+   * Charme…) : comme le jeu, elle frappe au contact avec le type et la puissance de la première.
+   */
+  private basis(player: Actor, slot: number): { type: string; power: number; cls: Move['damageClass'] } {
+    const mon = player.pokemon!;
+    const move = mon.moves[slot];
+    if (move.power > 0) return { type: move.type, power: move.power, cls: move.damageClass };
+    const first = mon.moves[0];
+    return { type: first?.type ?? mon.types[0], power: first && first.power > 0 ? first.power : 40, cls: 'physical' };
+  }
+
+  /** Impose le sens visé (unitaire) jusqu'au prochain mouvement : le pilote du banc d'équilibrage. */
+  aimAt(dx: number, dy: number): void {
+    this.aimDx = dx;
+    this.aimDy = dy;
+    this.aimSet = true;
+    this.aimStick = true;
+  }
+
+  /** Un ennemi qu'on peut viser : debout, visible, à portée `reach` du Pokémon joué. */
+  private aimable(player: Actor, e: Actor | null, reach: number): e is Actor {
+    return !!e && e.deathT < 0 && !!e.pokemon && !e.pokemon.fainted && !e.hidden && this.enemies.includes(e) && Math.hypot(e.x - player.x, e.y - player.y) <= reach + AREA_BODY;
+  }
+
+  /**
+   * La cible accrochée (LOCK_SWITCH), à chaque pas : en marchant, l'ennemi le plus dans l'axe de la
+   * marche la prend s'il l'est nettement plus que l'actuelle ; sinon on garde l'actuelle ; plus de
+   * cible (tombée, hors de portée) : la plus proche. Portée : celle du coup choisi.
+   */
+  private updateLock(player: Actor, moving: boolean): void {
+    const reach = player.pokemon?.moves[this.st.selected] ? this.reach(player, this.st.selected) : 0;
+    const angle = (e: Actor) => {
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      return d < 0.05 ? 0 : Math.acos(Math.max(-1, Math.min(1, ((e.x - player.x) * this.aimDx + (e.y - player.y) * this.aimDy) / d)));
+    };
+    const cands = this.alive(this.enemies).filter((e) => this.aimable(player, e, reach));
+    const held = this.aimable(player, this.locked, reach) ? this.locked : null;
+    if (moving) {
+      let best: Actor | null = null;
+      let bestA = LOCK_SWITCH;
+      for (const e of cands) {
+        const a = angle(e);
+        if (a <= bestA) [best, bestA] = [e, a];
+      }
+      if (best && best !== held && (!held || bestA + 0.15 < angle(held))) {
+        this.locked = best;
+        return;
+      }
+    }
+    if (held) return;
+    this.locked = cands.reduce<Actor | null>((a, e) => (!a || Math.hypot(e.x - player.x, e.y - player.y) < Math.hypot(a.x - player.x, a.y - player.y) ? e : a), null);
+  }
+
+  /**
+   * Le coup visé que lancerait maintenant l'emplacement `slot` du Pokémon joué (Combat.aimed) :
+   * sa forme selon la famille de la capacité (data/movestyles.ts), son sens après l'aide à la
+   * visée, et l'ennemi qui l'attire. null pour une capacité de statut (soin, renforcement…),
+   * qui ne se vise pas. Le renderer le dessine au sol ; attack le suit à la lettre.
+   */
+  aimPlan(player: Actor, slot: number): AimPlan | null {
+    const move = player.pokemon?.moves[slot];
+    if (!move || move.effect) return null;
+    const { type, cls } = this.basis(player, slot);
+    const api = move.power > 0 ? move.api : undefined;
+    const style = styleOf(api, type, cls === 'special');
+    const kind: AimKind =
+      cls !== 'special'
+        ? style === 'quake' || style === 'blast'
+          ? 'around'
+          : 'arc'
+        : style === 'beam'
+          ? 'beam'
+          : style === 'stream' || style === 'wave'
+            ? 'cone'
+            : style === 'sky' || style === 'mind' || style === 'vortex' || style === 'quake'
+              ? 'zone'
+              : 'shot';
+    const reach = this.reach(player, slot);
+    let dx = this.aimDx;
+    let dy = this.aimDy;
+    // La cible accrochée d'abord (si ce coup-ci la porte) ; sinon l'aide sur le sens visé ; au clavier,
+    // sinon le plus proche à portée de ce coup (une capacité au contact porte moins loin que l'accroche).
+    const lock = !this.aimStick && this.aimable(player, this.locked, reach) ? this.locked : null;
+    const target = kind === 'around' ? null : (lock ?? this.assist(player, dx, dy, reach) ?? (this.aimStick ? null : this.nearestIn(player, reach)));
+    // Pas d'ennemi à portée : au clavier, le coup vise le pic le plus proche de l'arène (combat/fury.ts),
+    // pour qu'on puisse le briser en tapant dessus.
+    const toward = target ?? (kind === 'around' || this.aimStick ? null : this.fury.nearSpike(player.x, player.y, kind === 'cone' ? reach * CONE_REACH : reach));
+    if (toward) {
+      const d = Math.hypot(toward.x - player.x, toward.y - player.y);
+      if (d > 0.05) {
+        dx = (toward.x - player.x) / d;
+        dy = (toward.y - player.y) / d;
+      }
+    }
+    const plan: AimPlan = { kind, dx, dy, target, r: reach, half: 0, x: player.x, y: player.y };
+    switch (kind) {
+      case 'arc':
+        plan.half = MELEE_ARC;
+        break;
+      case 'around':
+        plan.half = Math.PI;
+        break;
+      case 'shot':
+        plan.half = SHOT_HALF_W;
+        break;
+      case 'beam':
+        plan.half = BEAM_HALF_W;
+        break;
+      case 'cone':
+        plan.half = style === 'wave' ? WAVE_HALF : STREAM_HALF;
+        plan.r = reach * CONE_REACH;
+        break;
+      case 'zone': {
+        const d = toward ? Math.hypot(toward.x - player.x, toward.y - player.y) : Math.min(reach, ZONE_AHEAD);
+        plan.r = style === 'quake' ? QUAKE_R : ZONE_R;
+        plan.x = player.x + dx * d;
+        plan.y = player.y + dy * d;
+        break;
+      }
+    }
+    return plan;
+  }
+
+  /**
+   * L'ennemi que la visée (dx, dy) attire : visible, à portée, à moins de AIM_ASSIST de l'axe
+   * (un peu plus de près : son corps compte), le plus dans l'axe d'abord, le plus près ensuite.
+   */
+  private assist(player: Actor, dx: number, dy: number, reach: number): Actor | null {
+    let best: Actor | null = null;
+    let bestScore = Infinity;
+    for (const e of this.alive(this.enemies)) {
+      if (e.hidden) continue;
+      const rx = e.x - player.x;
+      const ry = e.y - player.y;
+      const d = Math.hypot(rx, ry);
+      if (d > reach + AREA_BODY) continue;
+      const ang = d < 0.05 ? 0 : Math.acos(Math.max(-1, Math.min(1, (rx * dx + ry * dy) / d)));
+      if (ang > AIM_ASSIST + Math.atan2(AREA_BODY * 2, d)) continue;
+      const score = ang + d * 0.03;
+      if (score < bestScore) {
+        best = e;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  /** L'ennemi visible le plus proche à portée `reach`, ou null. */
+  private nearestIn(player: Actor, reach: number): Actor | null {
+    let best: Actor | null = null;
+    let bd = Infinity;
+    for (const e of this.alive(this.enemies)) {
+      if (!this.aimable(player, e, reach)) continue;
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d < bd) [best, bd] = [e, d];
+    }
+    return best;
+  }
+
+  /** Un coup visé au contact touche-t-il `e` : dans l'arc et à portée, ou collé au Pokémon. */
+  private inSwing(player: Actor, plan: AimPlan, e: { x: number; y: number }): boolean {
+    const rx = e.x - player.x;
+    const ry = e.y - player.y;
+    const d = Math.hypot(rx, ry);
+    if (d > plan.r) return false;
+    if (plan.kind === 'around' || d <= MELEE_HUG) return true;
+    const cos = (rx * plan.dx + ry * plan.dy) / d;
+    return Math.acos(Math.max(-1, Math.min(1, cos))) <= plan.half + Math.atan2(AREA_BODY, d);
+  }
+
+  /**
+   * Un tir visé (Combat.aimed) : le premier ennemi sur la trajectoire (tir), tous ceux du rayon ou
+   * du cône, ou une pluie posée au sol qui frappe ce qui s'y trouve encore après ZONE_DELAY. Rien
+   * sur la ligne : le coup part dans le vide, jusqu'au premier mur. Les dégâts de chaque cible sont
+   * figés au tir, comme rangedAttack ; la première déclenche les dons (rebonds, échos), les
+   * suivantes frappent en `extra` (ni on_hit, ni long gel).
+   */
+  private aimedShot(player: Actor, plan: AimPlan, targets: Actor[], reach: number, power: number, type: string, moveApi?: string): number {
+    const { dx, dy } = plan;
+    const startCell = Math.floor(player.y) * 4096 + Math.floor(player.x);
+    const color = typeColor(type);
+    this.face(player, player.x + dx, player.y + dy);
+    const anim = () => player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
+    if (plan.kind === 'zone') {
+      this.strikes.push({
+        hostile: false,
+        area: { shape: { kind: 'circle', r: plan.r }, source: player, power, cls: 'special' },
+        target: null,
+        x: plan.x,
+        y: plan.y,
+        fromX: player.x,
+        fromY: player.y,
+        startCell,
+        t: 0,
+        dur: ZONE_DELAY,
+        type,
+        move: moveApi,
+        owner: player,
+        power,
+        color,
+        damage: 0,
+        kind: 'normal',
+      });
+      const at = { x: plan.x, y: plan.y };
+      this.fx.moveCast(moveApi, type, true, () => player, () => at, ZONE_DELAY, power);
+      return anim();
+    }
+    // Jusqu'où porte le coup : sa portée (plus courte pour un cône), ou le premier mur.
+    const range = plan.kind === 'cone' ? plan.r : reach;
+    const far = { x: player.x + dx * range, y: player.y + dy * range };
+    const wall = this.world ? this.lineBlocked({ fromX: player.x, fromY: player.y, x: far.x, y: far.y, startCell } as Strike, this.world) : null;
+    const len = wall ? Math.hypot(wall.x - player.x, wall.y - player.y) : range;
+    const along = (e: Actor) => (e.x - player.x) * dx + (e.y - player.y) * dy;
+    let hit: Actor[];
+    if (plan.kind === 'cone') {
+      const cone: AreaShape = { kind: 'cone', r: len, half: plan.half, dx, dy };
+      hit = targets.filter((e) => this.inArea(player, cone, e.x, e.y));
+    } else {
+      hit = targets.filter((e) => {
+        const a = along(e);
+        return a >= -AREA_BODY && a <= len + AREA_BODY && Math.abs((e.x - player.x) * dy - (e.y - player.y) * dx) <= plan.half + AREA_BODY;
+      });
+    }
+    hit.sort((a, c) => along(a) - along(c));
+    if (plan.kind === 'shot') hit = hit.slice(0, 1);
+    // Les pics de l'arène (combat/fury.ts) : tous ceux du rayon ou du souffle ; le tir, le premier
+    // sur sa route avant l'ennemi qu'il touche.
+    {
+      const stop = plan.kind === 'shot' && hit.length ? along(hit[0]) : len;
+      const at = (x: number, y: number) => (x - player.x) * dx + (y - player.y) * dy;
+      const cone: AreaShape = { kind: 'cone', r: len, half: plan.half, dx, dy };
+      const covers = (x: number, y: number) =>
+        plan.kind === 'cone'
+          ? this.inArea(player, cone, x, y)
+          : at(x, y) >= -AREA_BODY && at(x, y) <= stop + AREA_BODY && Math.abs((x - player.x) * dy - (y - player.y) * dx) <= plan.half + AREA_BODY;
+      this.fury.smash(covers, plan.kind === 'shot' ? 1 : Infinity, at);
+    }
+    const end = { x: player.x + dx * len, y: player.y + dy * len };
+    const delay = (d: number) => (plan.kind === 'shot' ? STRIKE_DELAY - 0.04 + d / SHOT_SPEED : STRIKE_DELAY);
+    const shots = hit.map((e, i) => this.shotAt(player, e, power, type, moveApi, startCell, delay(Math.max(0, along(e))), i > 0));
+    if (!shots.length && plan.kind === 'shot') {
+      // Dans le vide : jusqu'au bout de la portée, ou contre le mur (lineBlocked, à l'impact).
+      const miss: Strike = { hostile: false, target: null, x: far.x, y: far.y, fromX: player.x, fromY: player.y, startCell, t: 0, dur: delay(reach), type, color, damage: 0, kind: 'normal', owner: player, move: moveApi, power };
+      this.strikes.push(miss);
+      this.fx.moveCast(moveApi, type, true, () => player, () => miss, miss.dur, power);
+      return anim();
+    }
+    this.strikes.push(...shots);
+    if (plan.kind === 'shot') {
+      const s0 = shots[0];
+      this.fx.moveCast(s0.move, s0.type, true, () => player, () => s0, s0.dur, power);
+    } else {
+      // Rayon et cône : un seul effet, jusqu'au bout de la portée (le rayon) ou aux trois quarts (le souffle).
+      const tip = plan.kind === 'beam' ? end : { x: player.x + dx * len * 0.75, y: player.y + dy * len * 0.75 };
+      this.fx.moveCast(moveApi, type, true, () => player, () => tip, STRIKE_DELAY, power);
+      if (!shots.length) {
+        this.fx.impact(tip.x, tip.y, color);
+        this.breakables(tip.x, tip.y, 1.2);
+      }
+    }
+    if (shots.length) this.shotBoons(player, shots[0], hit[0], targets, reach, power, type, moveApi, new Set(hit));
+    return anim();
+  }
+
+  /** Un tir de `player` sur `e`, dégâts figés au tir (morphing, dons et facteur du coup compris). */
+  private shotAt(player: Actor, e: Actor, power: number, type: string, moveApi: string | undefined, startCell: number, dur: number, extra: boolean): Strike {
+    const t = this.hooks.morph(type, e);
+    const res = calculateDamage(player.pokemon!, e.pokemon!, power, t, 'special', this.random);
+    return {
+      hostile: false,
+      target: e,
+      x: e.x,
+      y: e.y,
+      fromX: player.x,
+      fromY: player.y,
+      startCell,
+      t: 0,
+      dur,
+      type: t,
+      color: typeColor(t),
+      move: t === type ? moveApi : undefined,
+      power,
+      damage: Math.max(1, Math.round(res.damage * this.hooks.dmgOut(player, e) * this.hitScale)),
+      kind: res.crit ? 'crit' : kindFromMultiplier(res.effectiveness),
+      owner: player,
+      extra: extra || undefined,
+    };
   }
 
   /**
@@ -913,14 +1669,25 @@ export class Combat {
     finisher: boolean,
     /** Capacité lancée : sa propre planche d'animation, s'il y en a une. */
     moveApi?: string,
+    /** Coup visé (Combat.aimed) : l'arc devant soi, ou le disque de Séisme ; sinon tout le disque. */
+    plan: AimPlan | null = null,
   ): number {
-    const hit = targets.filter((e) => Math.hypot(e.x - player.x, e.y - player.y) <= reach);
-    let aimX: number;
-    let aimY: number;
-    if (hit.length) {
+    const hit = plan ? targets.filter((e) => this.inSwing(player, plan, e)) : targets.filter((e) => Math.hypot(e.x - player.x, e.y - player.y) <= reach);
+    if (plan?.kind === 'arc') this.fx.swing(type, player.x, player.y, plan.dx, plan.dy, plan.r, plan.half, moveApi);
+    // Les pics de l'arène dans le coup (combat/fury.ts) en prennent un aussi.
+    this.fury.smash((x, y) => (plan ? this.inSwing(player, plan, { x, y }) : Math.hypot(x - player.x, y - player.y) <= reach));
+    let aimX = 0;
+    let aimY = 0;
+    if (hit.length && plan?.kind === 'arc') {
+      // Coup visé : la fente suit la visée, pas le barycentre.
+      aimX = player.x + plan.dx;
+      aimY = player.y + plan.dy;
+    } else if (hit.length) {
       // Fente vers le barycentre des cibles touchées.
       aimX = hit.reduce((s, e) => s + e.x, 0) / hit.length;
       aimY = hit.reduce((s, e) => s + e.y, 0) / hit.length;
+    }
+    if (hit.length) {
       let first = 0;
       for (const e of hit) {
         // Morphing : une attaque Normal prend le type le plus efficace contre chaque cible.
@@ -942,7 +1709,8 @@ export class Combat {
     } else {
       // Pas d'ennemi à portée : un arbre à baies tout près prend le coup (sa
       // case est bloquée, on se tient au moins à une case de son centre).
-      const p = this.breakables(player.x, player.y, Math.max(reach, 1.4)) ?? this.swingPoint(player, input, Math.min(reach, 2));
+      const ahead = plan && plan.kind !== 'around' ? { x: player.x + plan.dx * Math.min(reach, 2), y: player.y + plan.dy * Math.min(reach, 2) } : null;
+      const p = this.breakables(player.x, player.y, Math.max(reach, 1.4)) ?? ahead ?? this.swingPoint(player, input, Math.min(reach, 2));
       aimX = p.x;
       aimY = p.y;
       this.fx.attackAnim(type, aimX, aimY, moveApi);
@@ -997,14 +1765,24 @@ export class Combat {
     this.strikes.push(strike);
     // Le rayon, le projectile ou le souffle part du tireur et suit la marque (qui suit la cible).
     this.fx.moveCast(strike.move, strike.type, true, () => player, () => strike, STRIKE_DELAY, power);
+    if (best) this.shotBoons(player, strike, best, targets, reach, power, type, moveApi);
+    return player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
+  }
+
+  /**
+   * Les dons d'un tir qui touche `best` : Surtension (le tir rebondira à l'impact) et Écho (des
+   * tirs en plus vers d'autres ennemis à portée). `skip` : ceux que le coup touche déjà (rayon,
+   * cône visés), que l'Écho laisse aux autres.
+   */
+  private shotBoons(player: Actor, strike: Strike, best: Actor, targets: Actor[], reach: number, power: number, type: string, moveApi: string | undefined, skip?: ReadonlySet<Actor>): void {
     const boons = this.run?.boons;
-    if (best && boons) {
+    if (boons) {
       // Surtension : le tir rebondira à l'impact (updateStrikes), un rebond par rareté.
       if (boons.has('elec_split')) strike.chain = { left: extraShots(boons.owned.get('elec_split')), hit: new Set([best]), scale: this.hitScale };
       // Écho : des tirs en plus, chacun vers un autre ennemi à portée, du plus proche au plus loin.
       if (boons.has('psy_echo')) {
         const others = targets
-          .filter((e) => e !== best && !e.hidden && Math.hypot(e.x - player.x, e.y - player.y) <= reach)
+          .filter((e) => e !== best && !skip?.has(e) && !e.hidden && Math.hypot(e.x - player.x, e.y - player.y) <= reach)
           .sort((a, c) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(c.x - player.x, c.y - player.y))
           .slice(0, extraShots(boons.owned.get('psy_echo')));
         for (const e of others) {
@@ -1029,7 +1807,6 @@ export class Combat {
         }
       }
     }
-    return player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
   }
 
   private face(a: Actor, x: number, y: number): void {
@@ -1045,7 +1822,8 @@ export class Combat {
         if (o.area.source.deathT >= 0 || !o.area.source.pokemon) return false;
         o.t += dt;
         if (o.t < o.dur) return true;
-        this.resolveArea(o, o.area, team);
+        if (o.hostile) this.resolveArea(o, o.area, team);
+        else this.resolveZone(o, o.area);
         return false;
       }
       const t = o.target;
@@ -1191,13 +1969,19 @@ export class Combat {
     // Le « pac » des jeux selon l'efficacité, coup fatal compris (le cri du K.O. suit, dans kill).
     sfx(kind === 'super' || kind === 'crit' ? 'hitSuper' : kind === 'weak' || kind === 'immune' ? 'hitWeak' : 'hit');
     const own = by === this.player;
-    if (own) this.freeze(fatal ? 0.09 : 0.045);
+    if (own) {
+      const share = damage / Math.max(1, e.pokemon?.maxHp ?? damage);
+      const t = extra ? HITSTOP_EXTRA : HITSTOP_MIN + HITSTOP_SPAN * Math.min(1, share * 3);
+      this.freeze(fatal ? Math.max(t, 0.09) : t);
+    }
     if (!fatal) {
-      // Un don peut imposer le statut (Braises, Souffle Gelé, Cauchemar) ; sinon le type le tire.
+      // Un don peut imposer le statut (Braises, Souffle Gelé, Cauchemar) ; sinon le type le monte.
       const forced = this.run ? forcedStatus(this.run.boons, this.random) : null;
-      const roll = STATUS_ROLL[type];
       if (forced) this.hooks.inflict(e, forced, true);
-      else if (roll && this.random() < roll[1]) this.hooks.inflict(e, roll[0]);
+      else {
+        const kind = this.buildStatus(e, type);
+        if (kind && this.hooks.inflict(e, kind)) this.statusWord(e, kind);
+      }
     }
     if (ranged !== null && by && !extra) this.hooks.onHit(by, e, damage, ranged, this.enemies);
     if (fatal) this.kill(e, by);
@@ -1254,14 +2038,16 @@ export class Combat {
    */
   hitPlayer(player: Actor, damage: number, fromX: number, fromY: number, type: string, kind: NumberKind = 'player'): void {
     const mon = player.pokemon;
-    if (!mon || mon.fainted || player.deathT >= 0 || player.evolve || player.trapped) return;
+    // (Au fond d'un trou de l'arène, rien ne l'atteint : la chute coûte déjà ses PV.)
+    if (!mon || mon.fainted || player.deathT >= 0 || player.evolve || player.fall || player.trapped) return;
     const own = player === this.player;
     // Un Pokémon mené par un joueur : celui de cet écran, ou celui d'un invité en ligne.
     const led = own || !!player.remote;
     // Esquivé : en plein dash (et juste après, Ombre Portée comprise), sous Abri, ou par chance (Reflet).
     const dashing = player.dashT > 0 || (led && player.sinceDash < DASH_IFRAMES_AFTER + this.hooks.dashGrace());
     if (dashing || player.protectT > 0 || this.random() < mon.dodgeChance) {
-      this.fx.number('dodge', player.x, player.y);
+      if (dashing && own && this.perfectCd <= 0) this.perfectDodge(player);
+      else this.fx.number('dodge', player.x, player.y);
       if (dashing && led) this.hooks.onDodgedByDash(player, damage, this.enemies);
       return;
     }
@@ -1280,6 +2066,7 @@ export class Combat {
     player.flash = { color: '#ff4d4d', t: 0.15, dur: 0.15, alpha: 0.65 };
     const len = Math.hypot(player.x - fromX, player.y - fromY) || 1;
     this.fx.impact(player.x, player.y, '#ff6b59', (player.x - fromX) / len, (player.y - fromY) / len);
+    player.dodgeStreak = 0;
     this.fx.number(kind, player.x, player.y, damage);
     if (own) {
       this.freeze(0.05);
@@ -1288,8 +2075,8 @@ export class Combat {
     }
     // Phénix, Souhait, Renaissance peuvent encore empêcher le K.O. de n'importe quel membre ; Épines renvoie.
     this.hooks.onHurt(player, damage, this.enemies, led);
-    const roll = STATUS_ROLL[type];
-    if (!mon.fainted && roll && this.random() < roll[1]) mon.applyStatus(roll[0]);
+    const status = mon.fainted ? null : this.buildStatus(player, type);
+    if (status && mon.applyStatus(status)) this.statusWord(player, status);
     if (mon.fainted) {
       // Sacrifice (duo Mew + Darkrai) : le Pokémon joué absorbe la force du compagnon tombé.
       if (!own) this.hooks.onCompanionDown();
@@ -1299,6 +2086,43 @@ export class Combat {
       player.atk.comboStep = 0;
       if (own) this.addShake(0.2);
     }
+  }
+
+  /**
+   * Un coup de `type` sur `a` : un de plus dans sa série (STATUS_BUILD) ; le statut à poser quand la
+   * série est complète (elle repart de zéro), null sinon. Un statut déjà là laisse la série monter.
+   */
+  private buildStatus(a: Actor, type: string): Status | null {
+    const rule = STATUS_BUILD[type];
+    if (!rule) return null;
+    let s = a.statusBuild.get(type);
+    if (!s || this.clock - s.t0 > STATUS_WINDOW) a.statusBuild.set(type, (s = { n: 0, t0: this.clock }));
+    s.n++;
+    if (s.n < rule[1]) return null;
+    a.statusBuild.delete(type);
+    return rule[0];
+  }
+
+  /** Le statut qui prend, écrit en gros au-dessus du Pokémon, à sa couleur. */
+  private statusWord(a: Actor, kind: Status): void {
+    this.fx.number('debuff', a.x, a.y - 0.4, 0, STATUS_WORD[kind], STATUS[kind].color);
+  }
+
+  /**
+   * Esquive parfaite : le temps ralentit (main.ts lit `slowmo`), une charge de dash revient, et les
+   * coups qui suivent sont critiques un court instant. « PARFAIT ! » en doré.
+   */
+  private perfectDodge(player: Actor): void {
+    this.perfectCd = PERFECT_COOLDOWN;
+    this.slowmo = SLOWMO_TIME;
+    player.dashCharges = Math.min(player.dashMax, player.dashCharges + 1);
+    player.dodgeStreak++;
+    const mon = player.pokemon;
+    if (mon) mon.sureCrit = Math.max(mon.sureCrit, PERFECT_CRIT);
+    this.fx.number('dodge', player.x, player.y, 0, player.dodgeStreak > 1 ? `PARFAIT ×${player.dodgeStreak} !` : 'PARFAIT !', '#ffd959');
+    this.fx.attackAnim('fx_boost', player.x, player.y);
+    this.addShake(0.08);
+    sfx('ability', -2);
   }
 
   /** Statuts des sauvages : tics de brûlure et de poison. */
@@ -1317,8 +2141,12 @@ export class Combat {
   /** Marques au sol des attaques spéciales sur le point de frapper, sous les Pokémon. */
   drawStrikes(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
     this.powerUps.drawGround(b, camX, camY, k);
+    const ar = this.arena;
+    if (ar) drawArenaWall(b, (ar.x * TILE - camX) * k, (ar.y * TILE - camY) * k, ar.r * TILE * k, k, ar.style ?? 'rock', this.arenaClosing, performance.now() / 1000);
+    this.fury.drawGround(b, camX, camY, k);
     for (const o of this.strikes) {
-      if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color);
+      if (o.area?.hidden) continue;
+      if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color, o.hostile);
       else this.fx.drawMark(b, camX, camY, k, o.x, o.y, o.hostile ? ENEMY_STRIKE_RADIUS : STRIKE_RADIUS, o.t / o.dur, o.color, o.hostile);
     }
   }
