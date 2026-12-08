@@ -13,6 +13,7 @@ import { drawStar, typeColor, type Projector } from './combatfx';
 import type { Footprints } from './footprints';
 import type { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
+import { ArenaTerrain } from './arenaterrain';
 
 // Rendu Canvas 2D au pixel près :
 // - tout est dessiné dans un petit tampon (la « résolution interne »), puis
@@ -55,6 +56,8 @@ export class Renderer {
   private ground: HTMLCanvasElement | null = null;
   private glowMap: HTMLCanvasElement | null = null;
   private readonly waves = new ShoreWaves();
+  /** Le dehors de l'arène du gardien, en vraies tuiles (lave, eau, glace, roche) : render/arenaterrain.ts. */
+  private readonly arenaTerrain: ArenaTerrain;
   /** Pixels du sol à l'ombre d'un bâtiment ou d'un arbre (1 octet par px de décor). */
   private shadowMask: Uint8Array | null = null;
   private shadowW = 0;
@@ -87,6 +90,7 @@ export class Renderer {
   ) {
     this.sctx = screen.getContext('2d')!;
     this.bctx = this.buf.getContext('2d')!;
+    this.arenaTerrain = new ArenaTerrain(tileset);
   }
 
   /**
@@ -919,6 +923,9 @@ export class Renderer {
       }
     }
 
+    // L'arène du gardien qui se ferme : son dehors prend le terrain de son élément (lave, eau…).
+    this.arenaTerrain.draw(b, combat.arena, world, camX, camY, this.viewW, this.viewH, k, time, combat.arenaClosing);
+
     const put = (tile: Tile, wx: number, wy: number) =>
       b.drawImage(this.tileset, tile[0] * TILE, tile[1] * TILE, TILE, TILE, Math.round((wx - camX) * k), Math.round((wy - camY) * k), TILE * k, TILE * k);
     const cx0 = Math.max(0, Math.floor(camX / TILE));
@@ -949,14 +956,14 @@ export class Renderer {
       // (FieldFx) qui anime le passage, pas le vent.
       for (let cy = cy0; cy <= cy1; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
-          if (world.tall[cy * world.w + cx]) put(tallDef.base, cx * TILE, cy * TILE);
+          if (world.tall[cy * world.w + cx] && !this.arenaTerrain.covers(cx * TILE, cy * TILE)) put(tallDef.base, cx * TILE, cy * TILE);
         }
       }
     }
 
     // Fleurs : même vent, plus doux.
     for (const f of world.flat) {
-      if (f.x < cx0 || f.x > cx1 || f.y < cy0 || f.y > cy1) continue;
+      if (f.x < cx0 || f.x > cx1 || f.y < cy0 || f.y > cy1 || this.arenaTerrain.covers(f.x * TILE, f.y * TILE)) continue;
       this.drawSwaying(f.tile, f.x * TILE, f.y * TILE, Math.sin(time * 1.6 - f.x * 0.45 - f.y * 0.2) * 1.2, 4);
     }
 
@@ -1001,6 +1008,8 @@ export class Renderer {
       const [, , w, h] = o.sprite.rect;
       const top = o.y - o.sprite.foot;
       if (o.x + w / 2 < camX || o.x - w / 2 > camX + this.viewW || top > camY + this.viewH || top + h < camY) continue;
+      // Touffes et fleurs prises par le dehors de l'arène (la lave, l'eau…) : plus rien n'y pousse.
+      if ((o.sprite.grass || o.sprite.trunk === 0) && this.arenaTerrain.covers(o.x, o.y - 1)) continue;
       items.push({ y: o.y, obj: o });
     }
     for (const p of placed) items.push({ y: p.y, actor: p });

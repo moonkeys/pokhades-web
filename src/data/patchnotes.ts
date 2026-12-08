@@ -40,6 +40,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-terrain',
+    date: '8 décembre 2026',
+    title: 'Une arène au milieu de la lave',
+    sections: [
+      {
+        title: 'Le mur de l’arène',
+        items: [
+          'Autour de l’arène du gardien, la vraie lave du Volcan, la vraie eau des mares, la glace hérissée de cristaux ou un massif de rochers : l’arène devient une île, avec sa berge.',
+          'Les typhons des eaux en furie sont plus gros.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-boss',
     date: '8 décembre 2026',
     title: 'Des gardiens plus redoutables',

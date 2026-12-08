@@ -9,6 +9,7 @@
 // rejette le Pokémon vers le centre ; même un dash n'y passe pas. Quand l'arène se resserre, le mur
 // pousse devant lui. Il se dessine ici ; Combat.updateArena le fait toucher.
 
+import { BLOB, type Blob } from '../world/tiles';
 import { drawTwister } from './fury';
 
 /** Ce qui ferme l'arène. */
@@ -31,6 +32,21 @@ export const WALLS: Record<WallStyle, { call: string; type: string; color: strin
   rock: { call: 'Des rochers ferment l’arène !', type: 'rock', color: '#c8a878' },
 };
 
+/**
+ * Les murs qui sont un terrain (8 décembre 2026, « quand c'est de la lave, tu mets vraiment les
+ * sprites de lave qu'on a ; pour l'eau, vraiment les sprites d'eau ») : le dehors prend les tuiles
+ * du jeu, posées par render/arenaterrain.ts. La lave du Volcan et sa berge rocheuse, la mare et sa
+ * berge de terre, la glace de la Montagne glacée hérissée de ses cristaux (sans eux, elle se lisait comme un sol où
+ * glisser, pas comme un mur), le massif de roche des grottes. Le champ
+ * électrique et le Courant-Delta ne sont pas des terrains : ils se dessinent ici, en cercle.
+ */
+export const TERRAIN: Partial<Record<WallStyle, Blob>> = {
+  lava: BLOB.lava,
+  water: BLOB.pond,
+  ice: BLOB.ice,
+  rock: BLOB.caveRock,
+};
+
 /** Le contact (Combat.updateArena) : à moins de WALL_BODY du bord, WALL_SHARE des PV max au plus une fois par WALL_EVERY s, rejeté à WALL_PUSH cases/s. */
 export const WALL_BODY = 0.4;
 export const WALL_SHARE = 0.08;
@@ -46,15 +62,30 @@ const hash = (i: number, j = 0) => {
 
 /**
  * Le dehors de l'arène, pris par son élément, et le bord : (px, py, R) en pixels de tampon, `k` le
- * zoom, `closing` quand elle se resserre (tout bat plus fort), `time` en secondes.
+ * zoom, `closing` quand elle se resserre (tout bat plus fort), `time` en secondes. Un mur qui est un
+ * terrain (TERRAIN) a déjà ses tuiles, posées avant (render/arenaterrain.ts) : ici, seulement les
+ * typhons des eaux en furie. Le champ électrique et le Courant-Delta se dessinent en entier.
  */
 export function drawArenaWall(b: CanvasRenderingContext2D, px: number, py: number, R: number, k: number, style: WallStyle, closing: boolean, time: number): void {
   const W = b.canvas.width;
   const H = b.canvas.height;
-  const beat = closing ? 0.85 + 0.15 * Math.sin(time * 8) : 0.75;
-  const band = 30 * k;
   // Les points du bord à dessiner : seulement ceux qui tombent à l'écran (le cercle fait 15 cases).
   const seen = (x: number, y: number, m = 60 * k) => x > -m && y > -m && x < W + m && y < H + m;
+  if (style === 'water') {
+    // Les typhons font le tour de l'arène, au large de la berge (retour du 8 décembre : « l'eau, avec
+    // les tornades », et plus gros).
+    const twisters = Math.max(4, Math.round((Math.PI * 2 * R) / (130 * k)));
+    for (let i = 0; i < twisters; i++) {
+      const a = (i / twisters) * Math.PI * 2 + time * 0.1;
+      const x = px + Math.cos(a) * (R + 34 * k);
+      const y = py + Math.sin(a) * (R + 34 * k);
+      if (seen(x, y, 140 * k)) drawTwister(b, x, y, k * 1.15, time + i * 3.1, 0.95, 'water');
+    }
+    return;
+  }
+  if (style !== 'electric' && style !== 'wind') return;
+  const beat = closing ? 0.85 + 0.15 * Math.sin(time * 8) : 0.75;
+  const band = 30 * k;
   b.save();
   // Tout le dehors.
   b.beginPath();
@@ -78,172 +109,89 @@ export function drawArenaWall(b: CanvasRenderingContext2D, px: number, py: numbe
     const a = (i / n) * Math.PI * 2;
     return [px + Math.cos(a) * (R + out), py + Math.sin(a) * (R + out), a] as const;
   };
-  switch (style) {
-    case 'electric': {
-      // Un arc qui court tout le long, et qui change de forme dix fois par seconde.
-      const f = Math.floor(time * 10);
-      for (const [w, c] of [
-        [9, `rgba(255, 220, 60, ${0.3 * beat})`],
-        [4, `rgba(255, 236, 110, ${0.6 * beat})`],
-        [1.8, `rgba(255, 255, 230, ${beat})`],
-      ] as const) {
-        b.lineWidth = Math.max(1, w * k);
-        b.strokeStyle = c;
-        b.beginPath();
-        let open = false;
-        for (let i = 0; i <= n; i++) {
-          const [x, y] = at(i, (hash(i % n, f) - 0.3) * 7 * k);
-          if (!seen(x, y)) {
-            open = false;
-            continue;
-          }
-          if (open) b.lineTo(x, y);
-          else b.moveTo(x, y);
-          open = true;
+  if (style === 'electric') {
+    // Un arc qui court tout le long, et qui change de forme dix fois par seconde.
+    const f = Math.floor(time * 10);
+    for (const [w, c] of [
+      [9, `rgba(255, 220, 60, ${0.3 * beat})`],
+      [4, `rgba(255, 236, 110, ${0.6 * beat})`],
+      [1.8, `rgba(255, 255, 230, ${beat})`],
+    ] as const) {
+      b.lineWidth = Math.max(1, w * k);
+      b.strokeStyle = c;
+      b.beginPath();
+      let open = false;
+      for (let i = 0; i <= n; i++) {
+        const [x, y] = at(i, (hash(i % n, f) - 0.3) * 7 * k);
+        if (!seen(x, y)) {
+          open = false;
+          continue;
         }
-        b.stroke();
+        if (open) b.lineTo(x, y);
+        else b.moveTo(x, y);
+        open = true;
       }
-      // Le champ : des éclairs qui zèbrent tout le dehors, et des étincelles.
-      b.strokeStyle = `rgba(255, 245, 150, ${0.9 * beat})`;
-      b.lineWidth = Math.max(1, 1.4 * k);
-      for (let i = 0; i < n; i++) {
-        if (hash(i, f) > 0.4) continue;
-        let [x, y, a] = at(i, hash(i, f + 3) * band * 2.5);
-        if (!seen(x, y)) continue;
-        a += Math.PI / 2 + (hash(i, f + 5) - 0.5) * 2;
-        b.beginPath();
-        b.moveTo(x, y);
-        for (let s = 1; s <= 4; s++) {
-          a += (hash(i, f + s) - 0.5) * 1.4;
-          x += Math.cos(a) * 9 * k;
-          y += Math.sin(a) * 9 * k;
-          b.lineTo(x, y);
-        }
-        b.stroke();
-      }
-      b.fillStyle = '#fffbd0';
-      for (let i = 0; i < n; i += 2) {
-        if (hash(i, f + 7) > 0.3) continue;
-        const [x, y] = at(i, hash(i, f + 9) * band);
-        if (seen(x, y)) b.fillRect(Math.round(x), Math.round(y), Math.max(1, 2 * k), Math.max(1, 2 * k));
-      }
-      break;
+      b.stroke();
     }
-    case 'lava': {
-      // Une croûte sombre au bord, des bulles qui gonflent et crèvent dans la lave.
-      for (let i = 0; i < n; i++) {
-        const [x, y] = at(i, 2 * k);
-        if (!seen(x, y)) continue;
-        b.fillStyle = i % 2 ? '#2a0c04' : '#3e1608';
-        b.beginPath();
-        b.arc(x, y, (3 + 2 * hash(i)) * k, 0, Math.PI * 2);
-        b.fill();
+    // Le champ : des éclairs qui zèbrent tout le dehors, et des étincelles.
+    b.strokeStyle = `rgba(255, 245, 150, ${0.9 * beat})`;
+    b.lineWidth = Math.max(1, 1.4 * k);
+    for (let i = 0; i < n; i++) {
+      if (hash(i, f) > 0.4) continue;
+      let [x, y, a] = at(i, hash(i, f + 3) * band * 2.5);
+      if (!seen(x, y)) continue;
+      a += Math.PI / 2 + (hash(i, f + 5) - 0.5) * 2;
+      b.beginPath();
+      b.moveTo(x, y);
+      for (let s = 1; s <= 4; s++) {
+        a += (hash(i, f + s) - 0.5) * 1.4;
+        x += Math.cos(a) * 9 * k;
+        y += Math.sin(a) * 9 * k;
+        b.lineTo(x, y);
       }
-      for (let i = 0; i < n; i += 2) {
-        const u = (time * (0.5 + hash(i, 3) * 0.6) + hash(i, 1)) % 1;
-        const [x, y] = at(i + hash(i, 2) * 2, (0.2 + hash(i, 4) * 0.8) * band);
-        if (!seen(x, y)) continue;
-        const r = (1 + u * 4) * k;
-        b.fillStyle = u > 0.85 ? `rgba(255, 240, 160, ${1 - u})` : 'rgba(255, 170, 60, 0.85)';
-        b.beginPath();
-        b.arc(x, y, r, 0, Math.PI * 2);
-        b.fill();
-        if (u > 0.85) continue;
-        b.strokeStyle = 'rgba(120, 30, 0, 0.6)';
-        b.lineWidth = Math.max(1, k);
-        b.stroke();
-      }
-      break;
+      b.stroke();
     }
-    case 'ice': {
-      // Des pics de glace dressés tout autour, pointés vers le dehors, et des reflets qui scintillent.
-      for (let i = 0; i < n; i++) {
-        const [x, y, a] = at(i, -1 * k);
-        if (!seen(x, y)) continue;
-        const h = (9 + 9 * hash(i, 5)) * k;
-        const half = 4 * k;
-        const tx = x + Math.cos(a) * h;
-        const ty = y + Math.sin(a) * h - h * 0.6;
-        const nx = -Math.sin(a) * half;
-        const ny = Math.cos(a) * half;
-        b.fillStyle = i % 3 ? '#cfeeff' : '#a8dcff';
-        b.strokeStyle = 'rgba(70, 130, 190, 0.8)';
-        b.lineWidth = Math.max(1, k);
-        b.beginPath();
-        b.moveTo(x + nx, y + ny);
-        b.lineTo(tx, ty);
-        b.lineTo(x - nx, y - ny);
-        b.closePath();
-        b.fill();
-        b.stroke();
-        if (Math.sin(time * 3 + i * 1.7) > 0.93) {
-          b.fillStyle = '#ffffff';
-          b.fillRect(Math.round(tx - k), Math.round(ty), Math.max(1, 2 * k), Math.max(1, 2 * k));
-        }
-      }
-      break;
+    b.fillStyle = '#fffbd0';
+    for (let i = 0; i < n; i += 2) {
+      if (hash(i, f + 7) > 0.3) continue;
+      const [x, y] = at(i, hash(i, f + 9) * band);
+      if (seen(x, y)) b.fillRect(Math.round(x), Math.round(y), Math.max(1, 2 * k), Math.max(1, 2 * k));
     }
-    case 'water':
-    case 'wind': {
-      // Des traînées qui tournent autour de l'arène (le courant), et des typhons qui en font le tour.
-      const water = style === 'water';
-      b.lineWidth = Math.max(1, 1.5 * k);
-      for (let i = 0; i < n; i += 2) {
-        const out = (0.15 + hash(i, 6) * 0.85) * band;
-        const a0 = (i / n) * Math.PI * 2 + time * (water ? 0.12 : 0.35) * (R / (R + out));
-        const x = px + Math.cos(a0) * (R + out);
-        const y = py + Math.sin(a0) * (R + out);
-        if (!seen(x, y)) continue;
-        const len = (water ? 6 : 14) * k / (R + out);
-        b.strokeStyle = water ? `rgba(210, 240, 255, ${0.55 * beat})` : `rgba(210, 255, 232, ${0.85 * beat})`;
-        b.beginPath();
-        b.arc(px, py, R + out, a0, a0 + len);
-        b.stroke();
-      }
-      const spin = water ? 0.1 : 0.22;
-      const twisters = Math.max(4, Math.round((Math.PI * 2 * R) / (150 * k)));
-      for (let i = 0; i < twisters; i++) {
-        const a = (i / twisters) * Math.PI * 2 + time * spin;
-        const x = px + Math.cos(a) * (R + band * 0.55);
-        const y = py + Math.sin(a) * (R + band * 0.55);
-        if (!seen(x, y, 120 * k)) continue;
-        drawTwister(b, x, y, k * 0.75, time + i * 3.1, 0.9, water ? 'water' : 'dragon');
-      }
-      break;
+  } else {
+    // Le Courant-Delta : des traînées qui tournent autour de l'arène, et des typhons qui en font le tour.
+    b.lineWidth = Math.max(1, 1.5 * k);
+    for (let i = 0; i < n; i += 2) {
+      const out = (0.15 + hash(i, 6) * 0.85) * band;
+      const a0 = (i / n) * Math.PI * 2 + time * 0.35 * (R / (R + out));
+      const x = px + Math.cos(a0) * (R + out);
+      const y = py + Math.sin(a0) * (R + out);
+      if (!seen(x, y)) continue;
+      b.strokeStyle = `rgba(210, 255, 232, ${0.85 * beat})`;
+      b.beginPath();
+      b.arc(px, py, R + out, a0, a0 + (14 * k) / (R + out));
+      b.stroke();
     }
-    case 'rock': {
-      for (let i = 0; i < n; i++) {
-        const [x, y] = at(i, 3 * k);
-        if (!seen(x, y)) continue;
-        b.fillStyle = i % 2 ? '#5a4632' : '#7a6248';
-        b.beginPath();
-        b.arc(x, y - 2 * k, (4 + 3 * hash(i, 8)) * k, 0, Math.PI * 2);
-        b.fill();
-      }
-      break;
+    const twisters = Math.max(4, Math.round((Math.PI * 2 * R) / (150 * k)));
+    for (let i = 0; i < twisters; i++) {
+      const a = (i / twisters) * Math.PI * 2 + time * 0.22;
+      const x = px + Math.cos(a) * (R + band * 0.55);
+      const y = py + Math.sin(a) * (R + band * 0.55);
+      if (seen(x, y, 120 * k)) drawTwister(b, x, y, k * 0.75, time + i * 3.1, 0.9, 'dragon');
     }
   }
   b.restore();
 }
 
-/** Le dehors de l'arène, selon son élément. */
-const FILL: Record<WallStyle, string> = {
+/** Le dehors de l'arène, pour les murs qui ne sont pas un terrain. */
+const FILL: Record<'electric' | 'wind', string> = {
   electric: 'rgba(28, 24, 105, 0.62)',
-  lava: 'rgba(90, 18, 4, 0.6)',
-  ice: 'rgba(150, 200, 240, 0.42)',
-  water: 'rgba(16, 70, 170, 0.55)',
   wind: 'rgba(16, 70, 58, 0.55)',
-  rock: 'rgba(40, 28, 18, 0.5)',
 };
 
 /** La lueur au bord, d'opacité `a`. */
-const GLOW: Record<WallStyle, (a: number) => string> = {
+const GLOW: Record<'electric' | 'wind', (a: number) => string> = {
   electric: (a) => `rgba(255, 236, 90, ${0.7 * a})`,
-  lava: (a) => `rgba(255, 120, 30, ${0.85 * a})`,
-  ice: (a) => `rgba(235, 250, 255, ${0.6 * a})`,
-  water: (a) => `rgba(90, 170, 255, ${0.6 * a})`,
   wind: (a) => `rgba(160, 255, 210, ${0.6 * a})`,
-  rock: (a) => `rgba(120, 95, 70, ${0.5 * a})`,
 };
 
 /** Le point du bord le plus proche de (x, y), en cases (pour l'éclat du contact). */

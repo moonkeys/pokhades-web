@@ -1858,6 +1858,31 @@ encore de quoi rendre les boss plus originaux et plus diversifiés ».
 - Pas fait : d'autres pièges (le joueur en a ouvert la porte : « on a encore de quoi rendre les boss
   plus originaux ») ; le mur et les pics en ligne (invités).
 
+## Le dehors de l'arène en vraies tuiles (8 décembre 2026)
+
+Retour du joueur sur le mur de l'arène : « quand c'est de la lave, tu mets vraiment les sprites de
+lave qu'on a ; pour l'eau, avec les tornades, tu mets vraiment les sprites d'eau, et les ronds un peu
+plus gros. […] Dans la délimitation du rond, là où on peut être, de l'arène qui s'est rétrécie, t'as
+mis des espèces de ronds tout moches : tu mets un truc plus crédible. »
+
+- **Le terrain du jeu** (`render/arenaterrain.ts`, `TERRAIN` dans `combat/arenawall.ts`) : le voile
+  brun de la lave, sa rangée de ronds sombres et ses bulles disparaissent. Les cases dont le centre
+  sort du cercle (à 0,15 case près, `TERRAIN_INSET`) prennent les tuiles du jeu, bordées comme un lac
+  des cartes (`blobTile`) : la lave du Volcan et sa berge rocheuse, avec des halos qui respirent et
+  des flammèches ; l'eau des mares et sa berge de terre, avec ses reflets ; la glace de la Montagne
+  glacée, hérissée de ses cristaux sur la berge (sans eux, elle se lisait comme un sol où glisser) ;
+  le massif de roche des grottes, semé de rochers (sans eux, un sol de terre). L'arène devient une
+  île. Le champ électrique et le Courant-Delta, qui ne sont pas des terrains, restent en cercle.
+- **Les typhons des eaux en furie** sont plus gros (×1,15 au lieu de ×0,75) et tournent au large de
+  la berge, à deux cases.
+- Le contact reste au cercle (`Combat.touchWall`) : relevé sur 120 directions, le Pokémon s'arrête
+  en moyenne pile au bord de la berge (de −0,55 à +0,65 case selon l'escalier des cases). Plus rien
+  ne pousse dehors : fleurs, touffes et herbe haute que le terrain couvre ne se dessinent plus.
+- Les cases se dessinent dans un calque à la taille de la carte, seulement quand elles changent et
+  qu'elles sont à l'écran : moins d'un dixième de milliseconde par image.
+- Essayé sous `?debug` : la lave de Sulfura, la glace d'Artikodin, l'eau d'un Tortank gardien, la
+  roche d'un Onix, et le champ d'Électhor, inchangé. Aucune erreur dans la console.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

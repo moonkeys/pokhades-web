@@ -1118,6 +1118,12 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   longue ou trop courte ; Rayquaza au niveau 61 contre l'équipe réelle.
   Pas fait : d'autres pièges et dangers propres aux gardiens (« on a encore
   de quoi rendre les boss plus originaux ») ; en ligne.
+- Le dehors de l'arène en vraies tuiles (8 décembre 2026, README, « Le
+  dehors de l'arène en vraies tuiles ») : la lave, l'eau, la glace et la
+  roche du mur sont les tuiles du jeu, bordées comme un lac ; plus de ronds
+  au bord ; typhons plus gros. À juger en jeu : la berge en escalier assez
+  proche du cercle du contact ; le champ électrique et le Courant-Delta,
+  restés en cercle, à rendre aussi plus crédibles si besoin.
 
 ## 3. Déjà notés, toujours en attente
 

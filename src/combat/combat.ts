@@ -990,6 +990,12 @@ export class Combat {
    * L'arène se resserre ; son mur rejette l'équipe (combat/arenawall.ts), les ennemis sont ramenés
    * dedans. Plus de boss debout : elle s'efface.
    */
+  /** L'arène se resserre (son terrain bat plus fort, render/arenaterrain.ts). */
+  get arenaClosing(): boolean {
+    const a = this.arena;
+    return !!a && a.t >= ARENA_WAIT && a.r > ARENA_MIN;
+  }
+
   private updateArena(dt: number, team: readonly Actor[], enemies: readonly Actor[]): void {
     const a = this.arena!;
     // (Un boss qui vient d'arriver n'a pas encore son Pokémon : attach le charge à part.)
@@ -2136,7 +2142,7 @@ export class Combat {
   drawStrikes(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
     this.powerUps.drawGround(b, camX, camY, k);
     const ar = this.arena;
-    if (ar) drawArenaWall(b, (ar.x * TILE - camX) * k, (ar.y * TILE - camY) * k, ar.r * TILE * k, k, ar.style ?? 'rock', ar.t >= ARENA_WAIT && ar.r > ARENA_MIN, performance.now() / 1000);
+    if (ar) drawArenaWall(b, (ar.x * TILE - camX) * k, (ar.y * TILE - camY) * k, ar.r * TILE * k, k, ar.style ?? 'rock', this.arenaClosing, performance.now() / 1000);
     this.fury.drawGround(b, camX, camY, k);
     for (const o of this.strikes) {
       if (o.area?.hidden) continue;
