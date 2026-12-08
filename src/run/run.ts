@@ -8,7 +8,7 @@ import { BIOMES } from '../world/biomes';
 import { OPPOSITE, type Side } from '../world/generate';
 import { VICTORY_ROAD, WORLD, WORLD_LINKS, type BiomeLink } from '../world/worldmap';
 import { escortPreviousOf } from '../data/evolutions';
-import { TEMPLE_FLOORS, type TempleFloor } from '../meta/temple';
+import { TEMPLE_FLOORS, type TempleFloor, type TowerRuleId } from '../meta/temple';
 import { typeMates } from '../data/trainers';
 import { TYPE_CHART, typeMultiplier } from '../combat/damage';
 
@@ -200,6 +200,8 @@ export class Run {
   templeBiome: BiomeId | null = null;
   /** Tour du temple : l'ordre des étages de cet essai (meta/temple.ts, shuffleFloors). */
   templeFloors: readonly TempleFloor[] = TEMPLE_FLOORS;
+  /** Tour du temple : la règle de chaque gardien de cet essai (meta/temple.ts, drawTowerRules). */
+  templeRules: readonly TowerRuleId[] = [];
   /** Tour du temple : l'équipe sur le terrain (on part seul, on recrute aux paliers) ; la taille des vagues la suit. */
   templeTeam = 1;
   /** Salle de Horde : son espèce (ExitOffer.horde). */

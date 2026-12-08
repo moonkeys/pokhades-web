@@ -782,7 +782,7 @@ export class Renderer {
 
   /** Px de tampon par px de planche PMD, selon le mode d'échelle choisi. */
   spriteScale(a: Actor, opts: Options): number {
-    return this.baseSpriteScale(a, opts) * (a.role === 'boss' ? 1.7 : a.role === 'champion' ? 1.35 : 1) * introScale(a);
+    return this.baseSpriteScale(a, opts) * (a.role === 'boss' ? 1.7 : a.role === 'champion' ? 1.35 : 1) * a.sizeMult * introScale(a);
   }
 
   /**

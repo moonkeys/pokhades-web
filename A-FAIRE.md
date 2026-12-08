@@ -1095,6 +1095,18 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   sauvage qu'on voudrait viser exprès (pas de touche pour changer de cible) ;
   la visée devenue presque automatique (est-ce encore « viser ») ; l'anneau
   doré assez visible pour lire la cible.
+- L'économie de la tour (8 décembre 2026, README, « L'économie de la tour :
+  règle du gardien, objets à double tranchant, potions ») : une règle par
+  gardien (GÉANT, FURIE, RAPIDE, FER, ESCORTE), annoncée à l'étage et au
+  palier d'en dessous ; six objets avec contrepartie (Bandeau, Lunettes et
+  Mouchoir Choix, Orbe Vie, Vive Griffe, Œuf Chance) ; potions de combat
+  (touche X, bouton SOIN sur mobile, 40 % des PV, 3 au plus). À juger en
+  jeu : les règles trop fortes l'une que l'autre (ESCORTE et FURIE au
+  dernier étage ?) ; GÉANT sur un légendaire déjà grand (il couvre une
+  bonne part de l'écran) ; les contreparties assez chères pour hésiter ;
+  le nombre de potions (une par étage, est-ce trop) et l'attente de 5 s.
+  Pas fait : la potion à la manette, en ligne ; un Bandeau Choix pris deux
+  fois cumule. Fin du plan « plus nerveux » : ses quatre étapes sont faites.
 
 ## 3. Déjà notés, toujours en attente
 

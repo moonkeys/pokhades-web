@@ -208,7 +208,8 @@ export class EnemyBrain {
   /** Recharge entre deux attaques, raccourcie pour un champion et son as. */
   private get cooldown(): number {
     const rage = this.actor.enraged ? ENRAGED_COOLDOWN : 1;
-    return this.actor.role === 'wild' ? WILD_COOLDOWN : ATTACK_COOLDOWN * (this.actor.role === 'boss' ? ACE_COOLDOWN_MULT : BOSS_COOLDOWN_MULT) * rage;
+    // (`cooldownMult` : la règle RAPIDE d'un gardien de la tour, Actor.cooldownMult.)
+    return (this.actor.role === 'wild' ? WILD_COOLDOWN : ATTACK_COOLDOWN * (this.actor.role === 'boss' ? ACE_COOLDOWN_MULT : BOSS_COOLDOWN_MULT) * rage) * this.actor.cooldownMult;
   }
 
   get attackRange(): number {

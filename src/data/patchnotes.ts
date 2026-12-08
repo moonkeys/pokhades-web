@@ -40,6 +40,32 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-economie',
+    date: '8 décembre 2026',
+    title: 'Chaque choix compte dans la tour',
+    sections: [
+      {
+        title: 'La règle du gardien',
+        items: [
+          'Chaque gardien a sa règle, tirée à chaque essai : GÉANT (plus de PV, plus grand, plus lent), FURIE (l’arène attaque dès le début), RAPIDE, FER (un tiers de dégâts en moins) ou ESCORTE (un mini-boss de plus).',
+          'Elle est annoncée en arrivant à l’étage, et Roigada te la dit dès le palier d’en dessous : choisis tes objets en conséquence.',
+        ],
+      },
+      {
+        title: 'Des objets à double tranchant',
+        items: [
+          'Nouveaux au palier : Bandeau Choix, Lunettes Choix, Mouchoir Choix, Orbe Vie, Vive Griffe et Œuf Chance. Bien plus forts que les autres, mais leur contrepartie est écrite en rouge.',
+        ],
+      },
+      {
+        title: 'Des potions en plein combat',
+        items: [
+          'Dans la tour, X (ou le bouton SOIN sur mobile) rend 40 % des PV de ton Pokémon. Une potion au départ, une par étage vaincu, deux avec l’objet Potions, trois au plus, et 5 s entre deux.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-accroche',
     date: '8 décembre 2026',
     title: 'Viser sans courir après',

@@ -438,6 +438,8 @@ export class RoomDirector {
           // Le boss de l'étage, et son escorte de formes finales.
           const wave: WaveMon[] = [{ id: floor.boss, level: level + 6, role: 'boss', bars: 3 + f }];
           for (let k = 0; k < 2 + f; k++) wave.push({ id: finalOf(this.rng.pick(pool)), level, role: 'wild' });
+          // Règle ESCORTE (meta/temple.ts, TOWER_RULES) : un mini-boss de plus, comme celui de la cinquième vague.
+          if (run.templeRules[f] === 'escorte') wave.push({ id: finalOf(this.rng.pick(pool)), level: level + 4, role: 'champion', bars: 2 + f });
           this.waves.push(wave);
           continue;
         }

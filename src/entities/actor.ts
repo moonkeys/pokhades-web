@@ -132,6 +132,13 @@ export class Actor {
    * évolue en plein combat (F pour le Pokémon joué, seul pour un compagnon), jusqu'au sommet.
    */
   towerEvo = 0;
+  /**
+   * La règle du gardien de la tour (meta/temple.ts, TOWER_RULES ; main.ts, applyTowerRule) : GÉANT
+   * le grandit (`sizeMult`, renderer), RAPIDE raccourcit l'attente entre ses attaques (`cooldownMult`,
+   * combat/enemy.ts). 1 pour tous les autres.
+   */
+  sizeMult = 1;
+  cooldownMult = 1;
   /** IA d'un membre de l'équipe quand on ne le joue pas (compagnon). */
   ally: CompanionBrain | null = null;
   /** Recharges, verrous et combo de ce Pokémon (les membres de l'équipe attaquent). */

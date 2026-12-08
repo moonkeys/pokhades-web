@@ -41,6 +41,8 @@ const FURY_GAP_LOW = 4.5;
 /** Sous cette part de PV, le gardien entre en fureur : un danger sur FURY_DOUBLE vient en double. */
 const FURY_RAGE = 0.5;
 const FURY_DOUBLE = 3;
+/** La règle FURIE (meta/temple.ts, TOWER_RULES) : en fureur dès le début, et les dangers se suivent à ce facteur près. */
+const FURY_RULE_GAP = 0.75;
 
 /** Éboulement : un rocher sur chaque membre, ROCK_RANDOM au hasard ; rayon, préavis, écart entre deux, puissance (Roche, physique). */
 const ROCK_RANDOM = 3;
@@ -191,6 +193,8 @@ export class GuardianFury {
   private last: Kind | null = null;
   private count = 0;
   private furious = false;
+  /** Facteur de l'attente entre deux dangers : FURY_RULE_GAP sous la règle FURIE, 1 sinon. */
+  private gapMult = 1;
   /** Prochain coup de chaque danger qui use, par membre. */
   private readonly cd = new Map<string, number>();
 
@@ -206,7 +210,14 @@ export class GuardianFury {
     this.last = null;
     this.count = 0;
     this.furious = false;
+    this.gapMult = 1;
     this.cd.clear();
+  }
+
+  /** La règle FURIE : le gardien qui vient d'arriver est en fureur tout de suite (sans l'annoncer : la règle l'a dit). */
+  rage(): void {
+    this.furious = true;
+    this.gapMult = FURY_RULE_GAP;
   }
 
   /** Quelque chose est-il en cours (pour savoir s'il faut tout effacer) ? */
@@ -246,7 +257,7 @@ export class GuardianFury {
         const first = this.pick(boss);
         this.launch(first, boss, arena, team, world);
         if (twice) this.launch(this.pick(boss, first), boss, arena, team, world);
-        this.next = FURY_GAP_LOW + (FURY_GAP_FULL - FURY_GAP_LOW) * ratio;
+        this.next = (FURY_GAP_LOW + (FURY_GAP_FULL - FURY_GAP_LOW) * ratio) * this.gapMult;
       }
     }
     this.updatePatches(dt, team);

@@ -113,6 +113,7 @@ export class Hud {
   /** Méga-évolution (main.ts) : prête (touche F) ou en cours. */
   private readonly mega: HTMLElement;
   private readonly evo: HTMLElement;
+  private readonly potion: HTMLElement;
   private buffKey = '';
   private readonly moves: HTMLElement;
   private readonly combo = el('div', 'hud-combo');
@@ -161,6 +162,8 @@ export class Hud {
     this.mega.hidden = true;
     this.evo = el('div', 'hud-mega evo', card);
     this.evo.hidden = true;
+    this.potion = el('div', 'hud-potion', card);
+    this.potion.hidden = true;
     this.moves = el('div', 'hud-moves', this.root);
     parent.append(this.danger, this.tagLayer, this.teamList, this.root, this.combo, this.ko);
   }
@@ -191,6 +194,19 @@ export class Hud {
     if (this.evo.textContent !== text) this.evo.textContent = text;
     this.evo.style.setProperty('--fill', `${Math.min(100, fill * 100)}%`);
     this.evo.classList.toggle('ready', ready);
+  }
+
+  /**
+   * Les potions de combat de la tour (main.ts, drinkPotion) : combien il en reste, et l'attente avant
+   * la prochaine (s), qui vide le ruban. null le masque (hors de la tour).
+   */
+  setPotions(p: { n: number; max: number; wait: number } | null): void {
+    this.potion.hidden = !p;
+    if (!p) return;
+    const text = p.n <= 0 ? 'Plus de potion' : p.wait > 0 ? `Potion ${p.n}/${p.max} · ${Math.ceil(p.wait)} s` : `Potion ${p.n}/${p.max} — X`;
+    if (this.potion.textContent !== text) this.potion.textContent = text;
+    this.potion.classList.toggle('ready', p.n > 0 && p.wait <= 0);
+    this.potion.classList.toggle('empty', p.n <= 0);
   }
 
   /** Reconstruit la carte et les attaques quand le Pokémon joué change (HUD.set_active). */

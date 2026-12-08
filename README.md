@@ -1756,6 +1756,50 @@ pouvait pas fuir en tirant. L'aide (29° autour de l'axe) ne rattrapait que les 
   proche à l'arrêt, puis Rattata en marchant vers lui, gardé en s'éloignant ; avec Éclair (8,3),
   Tiboudet en marchant vers le haut, et la pluie tombe sur lui.
 
+## L'économie de la tour : règle du gardien, objets à double tranchant, potions (8 décembre 2026)
+
+Quatrième et dernière étape du plan « un combat plus nerveux » (pris à Poké Arena 2D), lancée par
+le joueur avec « on peut passer à l'étape 4 aussi ». Jusqu'ici, au palier, on prenait les trois
+meilleurs objets sans hésiter, et rien ne se décidait en plein combat. Trois ajouts, pour qu'un
+choix coûte quelque chose :
+
+- **La règle du gardien** (`meta/temple.ts`, `TOWER_RULES`, `drawTowerRules`, `Run.templeRules`) :
+  chaque étage a la sienne, tirée au départ, toutes différentes. **GÉANT** : 1,5 fois ses PV, 1,3
+  fois sa taille (`Actor.sizeMult`, `Renderer.spriteScale`), 0,8 fois sa vitesse. **FURIE** : la
+  fureur de l'arène dès le début (`GuardianFury.rage`), dangers 25 % plus serrés
+  (`FURY_RULE_GAP`). **RAPIDE** : 1,4 fois sa vitesse, recharges ×0,7 (`Actor.cooldownMult`, lu par
+  `Enemy.cooldown`). **FER** : Défense et Déf. Spé. ×1,5 (un tiers de dégâts en moins).
+  **ESCORTE** : un mini-boss de plus dans la vague du gardien (`run/room.ts`, comme celui de la
+  cinquième vague). Annoncée en arrivant à l'étage (« Règle du gardien : … »), redite par Roigada
+  au palier d'en dessous (« Plus haut : … ») pour choisir ses objets en conséquence, et écrite sous
+  la barre du gardien (« Gardien de l'étage N · RÈGLE »). Posée quand son Pokémon arrive
+  (`applyTowerRule`, après le renfort des boss) ; le terrain de l'étage, lui, reste une surprise.
+- **Les objets à double tranchant** (`TOWER_ITEMS`, champs `also`, `cost`, `drawback`) : un gain
+  d'environ trois objets simples, payé d'une perte. **Bandeau Choix** (Attaque +30 %, Défense
+  −20 %), **Lunettes Choix** (Atq. Spé. +30 %, Déf. Spé. −20 %), **Mouchoir Choix** (Vitesse +20 %,
+  attaques −10 %), **Orbe Vie** (attaques +25 %, PV max −20 %), **Vive Griffe** (recharges −15 %,
+  défenses −10 %), **Œuf Chance** (expérience +50 %, `TOWER_EGG_XP`, attaques −10 %). La
+  contrepartie s'écrit en rouge sur l'invite du palier (`.shop-drawback`) et dans le message de
+  l'objet pris. Comme les autres, pour toute l'équipe, recrues des paliers suivants comprises.
+  Écarts voulus avec les jeux : le Bandeau Choix ne bloque pas sur une capacité (on en a quatre à
+  enchaîner), l'Orbe Vie coûte des PV max plutôt que des PV à chaque coup, la Vive Griffe raccourcit
+  les recharges (pas de tours ici).
+- **Les potions de combat** (`TOWER_POTIONS_START` 1, `TOWER_POTIONS_MAX` 3, `TOWER_POTION_HEAL`
+  40 %, `TOWER_POTION_WAIT` 5 s) : une au départ, une rendue par étage vaincu, deux de plus avec
+  l'objet **Potions** du palier. Touche **X** (action `potion`, réglable dans les touches) : le
+  Pokémon joué reprend 40 % de ses PV max, puis 5 s d'attente. Refusée (bourdon et mot au-dessus
+  du Pokémon) sans potion, pendant l'attente ou à PV pleins ; rien sur un K.O. Un ruban vert sous
+  le HUD du Pokémon (`Hud.setPotions`) : « Potion 2/3 — X », « Potion 2/3 · 4 s », « Plus de
+  potion ». Sur mobile, un bouton vert **SOIN** au-dessus de l'ultime, visible quand une potion
+  est prête (`input/touch.ts`). Seulement dans la tour.
+- Essayé sous `?debug` : règles tirées et annoncées au départ ; FURIE (fureur allumée, `gapMult`
+  0,75) ; GÉANT sur Sulfura (122 → 183 PV, taille 1,3, vitesse 0,8, barre « GÉANT ») ; ESCORTE (un
+  Magmar de plus dans la vague du gardien) ; palier avec l'Orbe Vie (Attaque 1,15 → 1,44, PV max
+  85 → 68, contrepartie en rouge) et les Potions (3/3) ; X à 31/35 PV (bue), puis sans potion
+  (refusée) ; bouton SOIN sur mobile (+14 PV sur 35, puis caché). RAPIDE et FER : non vus en jeu.
+- Pas fait : de bouton de potion à la manette ; les potions et les règles en ligne (invités) ;
+  d'objet qui ne se prend qu'une fois (un Bandeau Choix pris deux fois cumule).
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

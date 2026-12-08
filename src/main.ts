@@ -70,7 +70,34 @@ import { Residents } from './run/residents';
 import { MAX_ERRANDS, ROOM_AT, claimErrand, errandDone, errandEvent, errandOf, rewardLines, rewardOf, rollErrand } from './meta/errands';
 import { INTIMIDATE, INTIMIDATE_MULT, INTIMIDATE_RANGE, INTIMIDATE_TIME, WEATHER_ABILITIES } from './data/abilities';
 import { evolveMove, rollSkillOffer, upgradeMove, type SkillOffer } from './run/rewards';
-import { TEMPLE_REST_HEAL, TOWER_RECRUIT_OFFER, applyTowerItem, claimFloorBoss, drawTowerItems, noteTemple, noteTempleFloor, shuffleFloors, templeReward, towerItem, type TowerItem, type TowerItemId } from './meta/temple';
+import {
+  RULE_FAST_COOLDOWN,
+  RULE_FAST_SPEED,
+  RULE_GIANT_HP,
+  RULE_GIANT_SIZE,
+  RULE_GIANT_SPEED,
+  RULE_IRON_DEF,
+  TEMPLE_REST_HEAL,
+  TOWER_EGG_XP,
+  TOWER_POTIONS_MAX,
+  TOWER_POTIONS_START,
+  TOWER_POTION_HEAL,
+  TOWER_POTION_WAIT,
+  TOWER_RECRUIT_OFFER,
+  applyTowerItem,
+  claimFloorBoss,
+  drawTowerItems,
+  drawTowerRules,
+  noteTemple,
+  noteTempleFloor,
+  shuffleFloors,
+  templeReward,
+  towerItem,
+  towerRule,
+  type TowerItem,
+  type TowerItemId,
+  type TowerRuleId,
+} from './meta/temple';
 import { COMBATS_PER_ACT, CURSES, LEAGUE_MASTER, ROOMS_PER_ACT, Run } from './run/run';
 import { Hud } from './ui/hud';
 import { loadOptions, saveOptions, type Options } from './ui/options';
@@ -538,7 +565,7 @@ async function boot(): Promise<void> {
     recruit: (m) => {
       for (const id of towerItems) {
         const it = towerItem(id);
-        if (it.stat && m.pokemon) applyTowerItem(m.pokemon, it);
+        if (m.pokemon) applyTowerItem(m.pokemon, it);
       }
       m.ally?.reset();
       team.push(m);
@@ -978,6 +1005,73 @@ async function boot(): Promise<void> {
     if (!towerEvolve(player)) megaEvolve();
   });
 
+  // ── Étape 4 du plan « plus nerveux » (8 décembre 2026) : l'économie de la tour ───────────────
+  /**
+   * Une potion de combat (touche X, meta/temple.ts, TOWER_POTIONS_START et suivantes) : le Pokémon
+   * joué reprend TOWER_POTION_HEAL de ses PV max. Pas sur un K.O., ni à PV pleins, ni pendant
+   * l'attente ; rend vrai si elle a été bue.
+   */
+  const drinkPotion = (): boolean => {
+    const mon = player.pokemon;
+    if (!templeRun || mode !== 'run' || !mon || mon.fainted || player.deathT >= 0 || player.evolve) return false;
+    if (towerPotions <= 0) return refuse('Plus de potion');
+    if (potionWait > 0) return refuse(`Potion dans ${Math.ceil(potionWait)} s`);
+    if (mon.hp >= mon.maxHp) return refuse('PV déjà pleins');
+    const gain = Math.min(mon.maxHp - mon.hp, Math.max(1, Math.round(mon.maxHp * TOWER_POTION_HEAL)));
+    mon.hp += gain;
+    towerPotions--;
+    potionWait = TOWER_POTION_WAIT;
+    fx.attackAnim('fx_heal', player.x, player.y);
+    fx.number('heal', player.x, player.y, gain, `+${gain}`);
+    return true;
+  };
+  const refuse = (text: string): false => {
+    fx.number('dodge', player.x, player.y - 0.4, 0, text);
+    sfx('buzzer', -6);
+    return false;
+  };
+  addEventListener('keydown', (e) => {
+    if (actionOf(e.code) !== 'potion' || e.repeat || e.metaKey || e.ctrlKey || paused() || dialogue.open) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+    drinkPotion();
+  });
+  /**
+   * La règle d'un gardien (meta/temple.ts, TOWER_RULES), posée quand son Pokémon arrive : GÉANT, FER
+   * et RAPIDE touchent ses stats, sa taille et sa cadence ; FURIE allume la fureur de l'arène tout de
+   * suite (combat/fury.ts) ; ESCORTE, elle, a déjà ajouté son mini-boss à la vague (run/room.ts).
+   */
+  const applyTowerRule = (a: Actor, mon: Pokemon, rule: TowerRuleId) => {
+    switch (rule) {
+      case 'geant':
+        mon.boostMaxHp(RULE_GIANT_HP);
+        mon.hp = mon.maxHp;
+        mon.mult.speed *= RULE_GIANT_SPEED;
+        a.sizeMult = RULE_GIANT_SIZE;
+        break;
+      case 'rapide':
+        mon.mult.speed *= RULE_FAST_SPEED;
+        a.cooldownMult = RULE_FAST_COOLDOWN;
+        break;
+      case 'fer':
+        mon.mult.def *= RULE_IRON_DEF;
+        mon.mult.spDef *= RULE_IRON_DEF;
+        break;
+      case 'furie':
+        combat.fury.rage();
+        break;
+      case 'escorte':
+        break;
+    }
+  };
+  /** En arrivant à l'étage `f` de la tour : la règle de son gardien, annoncée. */
+  const announceRule = (f: number) => {
+    const id = run.templeRules[f];
+    const floor = run.templeFloors[f];
+    if (!id || !floor) return;
+    const r = towerRule(id);
+    runHud.notify({ title: `Règle du gardien : ${r.name}`, text: `${floor.name} ${r.desc}`, art: floor.boss, color: r.color });
+  };
+
   /** Offres de la récompense de la salle : tirées quand elle apparaît, fixes ensuite. */
   let boonOffer: BoonOffer | null = null;
   let skillOffer: SkillOffer | null = null;
@@ -1008,6 +1102,11 @@ async function boot(): Promise<void> {
   let templeShiny = false;
   /** Les objets pris aux paliers de la tour pendant cet essai (meta/temple.ts) : les cumuls, les Pièces Rune. */
   let towerItems: TowerItemId[] = [];
+  /** Les potions de combat de la tour (meta/temple.ts, TOWER_POTIONS_START et suivantes), et l'attente avant la prochaine (s). */
+  let towerPotions = 0;
+  let potionWait = 0;
+  /** Le gardien d'un étage et sa règle (TOWER_RULES), posée quand son Pokémon arrive (attach). */
+  const towerRuleOf = new WeakMap<Actor, TowerRuleId>();
   /**
    * La visée (Combat.aimed, retour du 8 décembre 2026) : essayée d'abord dans la tour du temple ;
    * `?visee` dans l'adresse (ou `pokhades.aimAll = true` sous ?debug) l'allume dans toutes les runs.
@@ -1092,6 +1191,9 @@ async function boot(): Promise<void> {
           mon.hp = mon.maxHp;
         }
       }
+      // La règle du gardien de la tour (meta/temple.ts, TOWER_RULES), une fois ses bonus de boss posés.
+      const rule = towerRuleOf.get(a);
+      if (rule) applyTowerRule(a, mon, rule);
       // L'archétype dépend des capacités : le cerveau naît avec la fiche.
       a.brain = new EnemyBrain(a);
       // L'as d'un champion prend le jeu d'attaques choisi pour lui (data/champions.ts, ACE_MOVES) ;
@@ -1351,6 +1453,8 @@ async function boot(): Promise<void> {
     const floorBoss = templeRun && role === 'boss' && run.templeFloors[run.templeFloor]?.boss === id;
     // Le gardien affronté : l'écran de Roigada le dévoile désormais (les étages sont tirés au sort).
     if (floorBoss && mode === 'run' && net.role !== 'client' && noteTempleFloor(save, id, 'met')) writeSave(save);
+    const rule = floorBoss ? run.templeRules[run.templeFloor] : undefined;
+    if (rule) towerRuleOf.set(a, rule);
     a.shiny =
       shiny ??
       (mode === 'run' &&
@@ -1862,6 +1966,8 @@ async function boot(): Promise<void> {
     templeRun = temple;
     templeShiny = false;
     towerItems = [];
+    towerPotions = temple ? TOWER_POTIONS_START : 0;
+    potionWait = 0;
     camp.clear();
     campScreen.close();
     cave.clear();
@@ -1874,6 +1980,7 @@ async function boot(): Promise<void> {
       // frais, pas la graine de la run (opts.seed n'avance qu'à la fin d'une run ordinaire : deux
       // essais de suite auraient eu le même ordre, les mêmes objets, les mêmes recrues).
       run.templeFloors = shuffleFloors(towerRoll);
+      run.templeRules = drawTowerRules(towerRoll, run.templeFloors.length);
       run.templeBiome = run.templeFloors[0].biome;
       run.templeTeam = 1;
       noteTempleFloor(save, run.templeFloors[0].boss, 'seen');
@@ -1893,6 +2000,7 @@ async function boot(): Promise<void> {
     nuzCaptured.clear();
     if (runNuzlocke) runHud.notify({ title: 'Mode Nuzlocke', text: 'Un Pokémon encore K.O. ou capturé en fin de run sera relâché pour de bon.', icon: 'faint', color: '#e84040' });
     // La visée (Combat.aimed) ne vaut que dans la tour : on le dit en entrant, sinon les coups qui ratent surprennent.
+    if (temple) announceRule(0);
     if (temple || aimAll) runHud.notify({ title: 'Ici, on vise', text: 'Tes coups s’accrochent à l’ennemi le plus proche (anneau doré) : marche vers un autre pour changer de cible. La forme au sol montre où ils tombent.', art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
     runBaies = 0;
     for (const r of RESOURCE_IDS) runRes[r] = 0;
@@ -2590,6 +2698,7 @@ async function boot(): Promise<void> {
       input.flush();
       loadRoom(false);
       runHud.announce(`Étage ${f + 1}`, '#9fc4e8', floorPlace(f));
+      announceRule(f);
     },
     setTimer: (seconds, goal) => runHud.setTimer(seconds, goal),
     // Défi raté : les sauvages encore debout s'enfuient dans un nuage.
@@ -2746,6 +2855,14 @@ async function boot(): Promise<void> {
       fx.attackAnim('fx_heal', m.x, m.y, undefined, true);
     }
     runHud.toast(`Étage ${f + 1} vaincu`, 'Roigada t’attend');
+    // Une potion de combat rendue (TOWER_POTIONS_MAX au plus), et Roigada dit la règle du gardien
+    // d'au-dessus, sans le nommer (le terrain reste une surprise) : de quoi choisir ses objets.
+    if (towerPotions < TOWER_POTIONS_MAX) towerPotions++;
+    const nextRule = run.templeRules[f + 1];
+    if (nextRule) {
+      const r = towerRule(nextRule);
+      window.setTimeout(() => runHud.notify({ title: `Plus haut : ${r.name}`, text: `Roigada : « Le gardien d’au-dessus ${r.desc} »`, art: ISLAND_NPCS.hermits[0], color: r.color }), 1400);
+    }
     // Le palier (run/landing.ts) : Roigada surgit devant l'escalier avec six objets qui flottent ;
     // les trois pris, il lève l'éboulis et l'escalier s'ouvre (landing → done). Tirés chez l'hôte ;
     // en ligne, chacun peut prendre, et ce qui est pris vaut pour toute l'équipe.
@@ -2758,6 +2875,8 @@ async function boot(): Promise<void> {
    */
   const takeTowerItem = (it: TowerItem) => {
     towerItems.push(it.id);
+    if (it.id === 'potion') towerPotions = Math.min(TOWER_POTIONS_MAX, towerPotions + 2);
+    if (it.id === 'lucky-egg') combat.hooks.metaXp *= 1 + TOWER_EGG_XP;
     if (it.id === 'max-potion') {
       for (const m of team) {
         const mon = m.pokemon;
@@ -2772,7 +2891,9 @@ async function boot(): Promise<void> {
       }
     }
     for (const m of team) if (m.pokemon && !m.runAlly) applyTowerItem(m.pokemon, it);
-    runHud.message(`Pris : ${it.name} (${it.label} ${it.value}), pour toute l’équipe`);
+    // Les potions ne sont pas « pour toute l'équipe » : une réserve, bue par le Pokémon joué.
+    if (it.id === 'potion') runHud.message(`Pris : ${it.name} (${towerPotions}/${TOWER_POTIONS_MAX}, touche X)`);
+    else runHud.message(`Pris : ${it.name} (${it.label} ${it.value}${it.drawback ? `, ${it.drawback}` : ''}), pour toute l’équipe`);
   };
 
   /**
@@ -3760,7 +3881,7 @@ async function boot(): Promise<void> {
             ? cave.guardianTitle
             : templeRun
               ? champ.role === 'boss'
-                ? `Gardien de l’étage ${run.templeFloor + 1}`
+                ? `Gardien de l’étage ${run.templeFloor + 1}${run.templeRules[run.templeFloor] ? ` · ${towerRule(run.templeRules[run.templeFloor]).name}` : ''}`
                 : 'Mini-boss de la tour'
               : `${champ.role === 'boss' ? 'As' : 'Équipe'} de ${director.duelName ?? run.champion.name}`,
           ace: champ.role === 'boss',
@@ -4297,6 +4418,7 @@ async function boot(): Promise<void> {
     for (const a of wild) a.updateWild(dt, world, wildRng);
     combat.aimed = mode === 'run' && (templeRun || aimAll);
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
+    potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
     // dont elle est pleine évolue seul (le Pokémon joué attend F).
     if (templeRun && wild.some((e) => e.deathT < 0 && e.pokemon && !e.pokemon.fainted)) {
@@ -4537,6 +4659,7 @@ async function boot(): Promise<void> {
     camp.placeLabels(proj);
     hud.setMega(megaReady() ? 'ready' : megaFrom.has(player) ? 'on' : null);
     hud.setEvo(canTowerEvolve(player) ? player.towerEvo : null);
+    hud.setPotions(templeRun && mode === 'run' ? { n: towerPotions, max: TOWER_POTIONS_MAX, wait: potionWait } : null);
     hud.update(frameDt, player, combat, wild, proj, time, team);
     // L'équipe à gauche, au Repaire aussi (retour de test) : les cartes de ceux qui partiront, tenues à jour.
     if (mode === 'camp') refreshCampTeam();
