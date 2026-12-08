@@ -16,6 +16,7 @@ import { PowerUps } from '../render/powerup';
 import type { Status } from './pokemon';
 import type { StrikeSnap } from '../net/net';
 import { styleOf } from '../data/movestyles';
+import { GuardianFury } from './fury';
 
 // Combat de l'équipe, porté de TeamMember.gd (_attack, _ranged_attack, combo,
 // recharges) et de la réception des coups d'EnemyAI.gd (recul, ténacité,
@@ -254,6 +255,8 @@ interface Area {
   source: Actor;
   power: number;
   cls: string;
+  /** La fureur du gardien dessine elle-même sa marque (fissures, eau qui monte : combat/fury.ts). */
+  hidden?: boolean;
 }
 
 interface Strike {
@@ -319,6 +322,8 @@ export class Combat {
   private world: WorldMap | null = null;
   /** L'arène du gardien (ARENA_R0 et suivantes) : centre, rayon, temps depuis qu'elle s'est posée. */
   arena: { x: number; y: number; r: number; t: number; tick: number } | null = null;
+  /** La fureur du gardien : ce que l'arène lui lance en plus de ses coups (combat/fury.ts). */
+  readonly fury: GuardianFury;
   /** Le choc des rayons en cours (CLASH_ANGLE et suivantes). */
   private clash: {
     player: Actor;
@@ -401,6 +406,16 @@ export class Combat {
     private readonly random: () => number = Math.random,
   ) {
     this.hooks = new BoonHooks(this, () => this.run);
+    this.fury = new GuardianFury({
+      fx,
+      random: () => this.random(),
+      area: (boss, shape, x, y, power, delay, type, cls, hidden) => this.enemyArea(boss, shape, x, y, null, power, delay, { type, cls, hidden }),
+      hitPlayer: (m, damage, fromX, fromY, type) => this.hitPlayer(m, damage, fromX, fromY, type),
+      burn: (m, share) => this.burn(m, share),
+      addShake: (n) => this.addShake(n),
+      notify: (text) => this.notify(text),
+      callout: (e, text) => this.callout(e, text),
+    });
   }
 
   reset(): void {
@@ -409,6 +424,7 @@ export class Combat {
     this.aimSet = false;
     this.arena = null;
     this.clash = null;
+    this.fury.reset();
     this.sinceAttack = Infinity;
     this.strikes = [];
     this.psyWaves = [];
@@ -728,6 +744,8 @@ export class Combat {
     // (Le boss pris dans un choc de rayons ne décide plus rien tant qu'il dure.)
     for (const e of enemies) if (e !== this.clash?.boss) e.brain?.update(dt, team, enemies, world, this);
     if (this.arena) this.updateArena(dt, team, enemies);
+    const guardian = this.arena ? enemies.find((e) => e.role === 'boss' && e.deathT < 0 && e.pokemon && !e.pokemon.fainted) : undefined;
+    this.fury.update(dt, this.arena, guardian ?? null, team, world, !!this.clash);
     this.updateIntros(dt, enemies);
     this.updateEvolutions(dt, team);
     this.updateStrikes(dt, world, team);
@@ -833,14 +851,24 @@ export class Combat {
    * frappe après `delay` tous les membres encore dedans (dash et Abri
    * l'évitent, via hitPlayer). `x, y` : centre du disque, ou origine du rayon
    * et du cône. Une fois posée, elle part même si le lanceur est repoussé —
-   * seul son K.O. l'annule.
+   * seul son K.O. l'annule. `opts` : type et classe imposés, marque cachée (la
+   * fureur du gardien, combat/fury.ts, qui n'a pas de capacité derrière).
    */
-  enemyArea(e: Actor, shape: AreaShape, x: number, y: number, move: Move | null, power: number, delay: number): void {
+  enemyArea(
+    e: Actor,
+    shape: AreaShape,
+    x: number,
+    y: number,
+    move: Move | null,
+    power: number,
+    delay: number,
+    opts: { type?: string; cls?: 'physical' | 'special'; hidden?: boolean } = {},
+  ): void {
     if (!e.pokemon) return;
-    const type = move?.type ?? e.pokemon.types[0];
+    const type = opts.type ?? move?.type ?? e.pokemon.types[0];
     this.strikes.push({
       hostile: true,
-      area: { shape, source: e, power, cls: move?.damageClass === 'special' ? 'special' : 'physical' },
+      area: { shape, source: e, power, cls: opts.cls ?? (move?.damageClass === 'special' ? 'special' : 'physical'), hidden: opts.hidden },
       target: null,
       x,
       y,
@@ -887,7 +915,7 @@ export class Combat {
       }
       if (Math.hypot(x - o.x, y - o.y) <= ENEMY_STRIKE_RADIUS + 0.35) return { x: o.x, y: o.y };
     }
-    return null;
+    return this.fury.threatAt(x, y);
   }
 
   /** Le point (px, py) est-il dans la zone ? */
@@ -953,16 +981,23 @@ export class Combat {
     a.tick += dt;
     if (a.tick < 0.5) return;
     a.tick -= 0.5;
-    for (const m of team) {
-      const mon = m.pokemon;
-      if (!mon || mon.fainted || m.deathT >= 0 || m.evolve || Math.hypot(m.x - a.x, m.y - a.y) <= a.r) continue;
-      const dmg = Math.min(mon.hp, Math.max(1, Math.round(mon.maxHp * ARENA_BURN * 0.5)));
-      mon.hp -= dmg;
-      this.taken(m, dmg);
-      this.fx.number('player', m.x, m.y, dmg);
-      if (m === this.player) this.addShake(0.05);
-      if (mon.fainted) m.deathT = 0;
-    }
+    for (const m of team) if (Math.hypot(m.x - a.x, m.y - a.y) > a.r) this.burn(m, ARENA_BURN * 0.5);
+  }
+
+  /**
+   * Une part `share` des PV max de `m`, sans esquive possible (ni dash ni Abri) : le dehors de
+   * l'arène, une chute dans un trou, le sol en feu (combat/fury.ts). Le Pokémon flashe en rouge.
+   */
+  private burn(m: Actor, share: number): void {
+    const mon = m.pokemon;
+    if (!mon || mon.fainted || m.deathT >= 0 || m.evolve) return;
+    const dmg = Math.min(mon.hp, Math.max(1, Math.round(mon.maxHp * share)));
+    mon.hp -= dmg;
+    this.taken(m, dmg);
+    this.fx.number('player', m.x, m.y, dmg);
+    m.flash = { color: '#ff4d4d', t: 0.12, dur: 0.12, alpha: 0.5 };
+    if (m === this.player) this.addShake(0.05);
+    if (mon.fainted) m.deathT = 0;
   }
 
   /**
@@ -1961,7 +1996,9 @@ export class Combat {
   drawStrikes(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
     this.powerUps.drawGround(b, camX, camY, k);
     if (this.arena) this.fx.drawArena(b, camX, camY, k, this.arena.x, this.arena.y, this.arena.r, this.arena.t >= ARENA_WAIT);
+    this.fury.drawGround(b, camX, camY, k);
     for (const o of this.strikes) {
+      if (o.area?.hidden) continue;
       if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color, o.hostile);
       else this.fx.drawMark(b, camX, camY, k, o.x, o.y, o.hostile ? ENEMY_STRIKE_RADIUS : STRIKE_RADIUS, o.t / o.dur, o.color, o.hostile);
     }

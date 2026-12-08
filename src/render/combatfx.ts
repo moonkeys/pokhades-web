@@ -280,6 +280,26 @@ export class CombatFx {
     this.moves.clash(get);
   }
 
+  /** La fureur du gardien (combat/fury.ts) : ce qui tombe du ciel (MoveFx.fall). */
+  fall(kind: 'rock' | 'meteor' | 'hail', x: number, y: number, dur: number, r: number): void {
+    this.moves.fall(kind, x, y, dur, r);
+  }
+
+  /** Un éclair au bout de `dur` s (MoveFx.bolt). */
+  bolt(x: number, y: number, dur: number): void {
+    this.moves.bolt(x, y, dur);
+  }
+
+  /** Un rocher soulevé puis lancé (MoveFx.hurl). */
+  hurl(x: number, y: number, dx: number, dy: number, len: number, dur: number, aura: string): void {
+    this.moves.hurl(x, y, dx, dy, len, dur, aura);
+  }
+
+  /** Une averse sur un disque (MoveFx.rain). */
+  rain(x: number, y: number, r: number, dur: number): void {
+    this.moves.rain(x, y, r, dur);
+  }
+
   /** Le croissant d'un coup visé au contact (MoveFx.swing). */
   swing(type: string, x: number, y: number, dx: number, dy: number, r: number, half: number, api?: string): void {
     this.moves.swing(type, x, y, dx, dy, r, half, api);

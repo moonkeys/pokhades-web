@@ -3460,7 +3460,7 @@ async function boot(): Promise<void> {
     ...altar.extras(time),
     ...spring.extras(time),
     ...cave.extras(),
-    ...(outside() ? [...berries.extras(), ...chests.extras(), ...hazards.extras(time), ...director.captureExtras()] : []),
+    ...(outside() ? [...berries.extras(), ...chests.extras(), ...hazards.extras(time), ...combat.fury.extras(time), ...director.captureExtras()] : []),
   ];
 
   /** Hôte : un gain de la run, versé aussi dans la sauvegarde de chaque invité. */

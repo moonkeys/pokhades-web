@@ -1076,6 +1076,18 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   choc (il faut viser le gardien pendant son rayon) et son équilibre (un
   gardien à la Ball'Météo perd presque tous les chocs) ; le soin de 30 % à
   l'évolution ; F partagé avec la Méga (l'évolution passe d'abord).
+- La fureur du gardien (8 décembre 2026, README, « La fureur du gardien :
+  l'arène attaque ») : éboulement, sol qui cède en trous, rochers lancés,
+  typhons à l'élément du gardien, et sa signature (grêle, foudre qui suit le
+  Pokémon joué, pluie de feu et sol en feu, déluge avec trois îlots). À
+  juger en jeu : la difficulté avec un meneur du niveau réel de la tour
+  (essayé avec Pikachu niveau 30 immobile : un rocher tombé ≈ 45 % de ses
+  PV, un éclair ≈ 30 %) ; le rythme (7 s à 4,5 s, double un sur trois en
+  fureur) ajouté aux coups du gardien ; les trous qui, avec l'arène qui
+  rétrécit, ne laissent plus de place à la fin ; les typhons qui chassent
+  (3,2 cases/s) ; la lisibilité de la pluie de feu sur le sol du Volcan.
+  Pas fait : des dangers propres aux autres types (si d'autres gardiens
+  arrivent), des débris qui restent au sol.
 
 ## 3. Déjà notés, toujours en attente
 

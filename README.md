@@ -1675,6 +1675,60 @@ Poké Arena 2D. Dans la tour du temple seulement (elle ne se joue pas en ligne :
   ne lance pas de choc.
 - Pas fait : le choc et l'arène en ligne (la tour est hors ligne), la jauge pour un invité.
 
+## La fureur du gardien : l'arène attaque (8 décembre 2026)
+
+Retour du joueur, pendant la troisième étape : « dans la tour, je veux que des bouts de sol se
+détruisent, des rochers qui volent et qui m'envoient des dégâts, des attaques vraiment puissantes
+qui fassent vraiment combat de boss ; de l'eau qui tombe du ciel, le sol qui se remplit d'eau, des
+typhons, des tornades, à esquiver ». Tant que l'arène du gardien tient, elle attaque en plus de lui
+(`combat/fury.ts`, `GuardianFury`, branchée sur `Combat.update` et `Combat.drawStrikes`).
+
+- **Le rythme** : premier danger 4 s après que l'arène se pose (`FURY_FIRST`), puis un toutes les
+  7 s à pleine vie du gardien, 4,5 s à vide (`FURY_GAP_FULL`, `FURY_GAP_LOW`). Sous la moitié de
+  ses PV (`FURY_RAGE`), « Ho-Oh entre en fureur ! » : un danger sur trois vient en double
+  (`FURY_DOUBLE`). Rien ne part pendant un choc des rayons. Le gardien crie le nom du danger.
+- **Pour tous les gardiens** :
+  - l'éboulement : un rocher tombe du ciel sur chaque membre de l'équipe et trois au hasard
+    (rayon 1,2 case, 1,3 s de préavis, puissance 50, Roche) ;
+  - le sol cède : trois plaques (une sous le Pokémon joué) se fissurent 1,6 s, puis s'effondrent
+    (puissance 45, Sol) en trous de 1,5 à 2,1 cases ouverts 10 s ; qui y met le pied tombe (10 %
+    de ses PV max, sans esquive) et en est rejeté ; un dash passe par-dessus ; sept trous au plus ;
+  - les rochers lancés : trois rochers se soulèvent à 6,5 cases de leur cible, dans un halo de la
+    couleur du gardien, tremblent, puis filent tout droit à travers l'arène (bande de 1,5 case,
+    puissance 55, Roche) ;
+  - le typhon : deux colonnes qui naissent au bord, chassent le membre le plus proche (3,2 cases/s,
+    virage limité : on les déborde en courant), aspirent dans un rayon de 3,5 cases, frappent toutes
+    les 0,8 s (puissance 35) et recrachent de biais. Leur élément suit le gardien : tornade de feu
+    (Sulfura, Ho-Oh), blizzard (Artikodin), typhon d'orage (Électhor), trombe (Lugia).
+- **La signature** (le premier type du gardien qui en a une, tirée deux fois plus souvent) :
+  - la grêle d'Artikodin : douze grêlons, trois sur l'équipe (puissance 35, Glace) ;
+  - la foudre d'Électhor : cinq éclairs à 0,45 s d'écart, chacun posé là où est le Pokémon joué à
+    cet instant, 0,8 s de préavis (puissance 50, Électrik) : il faut bouger sans arrêt ;
+  - la pluie de feu de Sulfura et d'Ho-Oh : six boules de feu qui tombent en biais (puissance 55,
+    Feu) ; le sol brûle 5 s où elles tombent (4 % des PV max par demi-seconde, sauf Feu) ;
+  - le déluge de Lugia (Psy : le gardien des mers) : la pluie tombe, l'eau monte sur toute l'arène
+    en 2,8 s, sauf trois îlots où courir (liseré vert, comme la grande attaque de l'as), puis frappe
+    (puissance 80, Eau) et se retire.
+- **Comment c'est fait** : chaque impact est une zone de champion (`Combat.enemyArea`, avec un type
+  et une classe imposés par `opts`, et `hidden` quand la fureur dessine elle-même sa marque :
+  fissures, eau). Le dash l'esquive, l'esquive parfaite y compte, les compagnons la fuient
+  (`Combat.threatAt` demande aussi à la fureur : trous, feu, typhons). Les dégâts suivent les stats
+  du gardien et le type du danger. Ce qui tombe du ciel est dessiné par-dessus les Pokémon
+  (`MoveFx.fall`, `bolt`, `hurl`, `rain`), les trous, le feu et l'eau au sol (`drawGround`), les
+  typhons triés avec les Pokémon (`extras`, dans `runExtras`). Les dégâts sans esquive (dehors de
+  l'arène, chute, feu) passent par `Combat.burn`, qui fait aussi flasher le Pokémon. Le gardien à
+  terre, tout s'efface.
+- **Essayé** sous `?debug`, Pikachu niveau 30 immobile, gardiens niveau 21, chaque danger lancé à la
+  main : fissures, trous, « Chute ! » et rejet ; pluie de feu et sol en feu ; typhons ; rochers
+  soulevés autour de Pikachu ; déluge et îlots ; éclairs qui le suivent ; grêle ; fureur à 45 %.
+  Les coups du gardien lui-même font 8 à 21 PV à ce Pikachu (61 PV max), sa grande attaque plus de
+  61. Premières puissances trop fortes : un éclair (résisté) 23 à 25 PV, un rocher lancé 38, un
+  rocher tombé 34 ; baissées d'un quart environ. Après : éclair 17 à 19 PV (28 à 31 %), typhon
+  d'orage 12 à 14, grêlon 19, effondrement (Sol, super efficace) 26. L'eau du déluge virait au gris
+  sur le sol brun de l'Automne : bleu plus franc. Pas de banc : le pilote ne joue pas la tour.
+- Écart voulu avec les jeux, où le terrain ne bouge pas : l'esprit de Poké Arena 2D (arène fermée,
+  boss qui sature l'écran), pour la tour seulement. Seule l'équipe du joueur subit les dangers.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

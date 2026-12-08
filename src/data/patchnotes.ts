@@ -40,6 +40,29 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-fureur',
+    date: '8 décembre 2026',
+    title: 'La fureur du gardien',
+    sections: [
+      {
+        title: 'L’arène attaque',
+        items: [
+          'Face au gardien d’un étage, des rochers tombent du ciel sur toi, d’autres se soulèvent et filent à travers l’arène.',
+          'Le sol se fissure puis s’effondre : un trou t’avale et te recrache, mais un dash passe par-dessus.',
+          'Des typhons naissent au bord et te chassent : tornade de feu, blizzard, typhon d’orage ou trombe selon le gardien.',
+        ],
+      },
+      {
+        title: 'Chaque gardien a sa signature',
+        items: [
+          'Artikodin fait tomber la grêle, Électhor lâche des éclairs qui te suivent, Sulfura et Ho-Oh une pluie de feu qui laisse le sol en flammes.',
+          'Lugia appelle le déluge : la pluie tombe, l’eau monte sur toute l’arène… sauf sur trois îlots. Cours-y.',
+          'Sous la moitié de ses PV, le gardien entre en fureur : les dangers se suivent plus vite, et parfois deux à la fois.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-gardien',
     date: '8 décembre 2026',
     title: 'Le gardien de la tour se mérite',
