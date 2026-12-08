@@ -2,7 +2,7 @@ import { moveSfx, sfx } from '../audio/audio';
 import type { Actor } from '../entities/actor';
 import { typeColor, type CombatFx } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
-import { TILE } from '../world/tiles';
+import { STALAGMITES, TILE, type StoneKind } from '../world/tiles';
 import type { AreaShape } from './combat';
 import { calculateDamage } from './damage';
 
@@ -19,8 +19,11 @@ import { calculateDamage } from './damage';
 //     remonte au bord ; retour du même jour, « c'est pas une chute, c'est juste tu peux plus y
 //     aller ; ou tu tombes ») ; un dash passe par-dessus ;
 //   - les pics (même retour : « des pics à des endroits, des pièges, qui peuvent être détruits si on
-//     tape dessus ») : des plaques d'où sortent des pointes, en cycle ; trois à la fermeture de
-//     l'arène, d'autres plantés par le gardien près de l'équipe ; deux coups les brisent ;
+//     tape dessus ») : des stalagmites qui jaillissent du sol, en cycle ; trois à la fermeture de
+//     l'arène, d'autres plantés par le gardien près de l'équipe ; deux coups les brisent (d'abord des
+//     plaques de métal dessinées à la main ; puis, « parmi les sprites, il y a des trucs que tu peux
+//     récupérer pour créer les pièges », les stalagmites des grottes d'Essentials, à la roche de
+//     l'étage) ;
 //   - les rochers lancés : arrachés au bord de l'arène, ils filent tout droit à travers ;
 //   - le typhon : deux colonnes qui chassent l'équipe et aspirent qui passe près, à l'élément du
 //     gardien (tornade de feu de Sulfura, blizzard d'Artikodin, ouragan de Rayquaza) ;
@@ -76,9 +79,11 @@ const FALL_RIM = 0.9;
 
 /**
  * Les pics : posés à la fermeture de l'arène (SPIKES_START), plantés par le gardien (SPIKES_N, près
- * de l'équipe), SPIKES_MAX à la fois. Un cycle : rentrés SPIKE_DOWN s, les pointes qui dépassent
- * SPIKE_WARN s (le préavis), dressés SPIKE_UP s ; qui est dessus, dressés, prend un coup (Acier,
- * physique, esquivable au dash) et en est repoussé. SPIKE_HP coups de l'équipe les brisent.
+ * de l'équipe), SPIKES_MAX à la fois. Un cycle : rentrés SPIKE_DOWN s (leurs pointes affleurent), qui
+ * tremblent et sortent à moitié SPIKE_WARN s (le préavis), dressés SPIKE_UP s ; qui est dessus,
+ * dressés, prend un coup (Roche, Glace pour les stalagmites de glace ; physique, esquivable au dash)
+ * et en est repoussé. SPIKE_HP coups de l'équipe les brisent : au premier, une des trois stalagmites
+ * (celle de devant à droite) tombe en éboulis ; au second, toutes, et leurs éboulis restent RUBBLE_TIME s au sol.
  */
 const SPIKES_START = 3;
 const SPIKES_N = 3;
@@ -94,6 +99,20 @@ const SPIKE_PUSH = 7;
 const SPIKE_HP = 2;
 /** Plantés : à cette distance d'un membre (cases), pas sous ses pieds ; leur premier préavis tombe vite. */
 const SPIKE_NEAR = 2.2;
+const RUBBLE_TIME = 1.6;
+/** La roche des stalagmites, selon l'étage de la tour (le biome de sa carte) ; grise ailleurs. */
+const STONE_OF: Partial<Record<string, StoneKind>> = { glace: 'ice', prairie: 'moss', volcan: 'brown', automne: 'brown' };
+/** Leur type : la glace pique en Glace, la roche en Roche (c'étaient des pointes d'Acier). */
+const STONE_TYPE: Record<StoneKind, string> = { brown: 'rock', ice: 'ice', moss: 'rock', grey: 'rock' };
+
+/**
+ * L'atlas (assets/atlas.ts) où sont recopiées les stalagmites des grottes d'Essentials
+ * (STALAGMITES) : main.ts le donne au démarrage. Sans lui, les pics ne se dessinent pas.
+ */
+let atlas: CanvasImageSource | null = null;
+export function useFuryAtlas(img: CanvasImageSource): void {
+  atlas = img;
+}
 
 /**
  * Rochers lancés : combien, distance de la cible où ils se soulèvent (cases : à l'écran, pas au bord
@@ -224,6 +243,7 @@ interface Spike {
   hit: number;
   born: number;
   seed: number;
+  stone: StoneKind;
 }
 
 interface Flood {
@@ -239,6 +259,8 @@ export class GuardianFury {
   private twisters: Twister[] = [];
   private flood: Flood | null = null;
   private spikes: Spike[] = [];
+  /** Les éboulis des pics brisés, qui s'effacent en RUBBLE_TIME s. */
+  private rubble: { x: number; y: number; stone: StoneKind; t: number }[] = [];
   /** Ceux qui tombent dans un trou (Actor.fall), à remonter même si l'arène s'efface entre-temps. */
   private fallers: Actor[] = [];
   /** Ce qui part plus tard (les éclairs à la suite, le sol qui prend feu à l'impact). */
@@ -261,6 +283,7 @@ export class GuardianFury {
     this.patches = [];
     this.twisters = [];
     this.spikes = [];
+    this.rubble = [];
     this.flood = null;
     this.pending = [];
     this.clock = 0;
@@ -559,7 +582,7 @@ export class GuardianFury {
       p ??= this.spot(arena, world, 2.5, taken, 3);
       if (!p) continue;
       taken.push(p);
-      this.spikes.push({ ...p, t: t0, hp: SPIKE_HP, hit: 0, born: 0, seed: this.host.random() * 100 });
+      this.spikes.push({ ...p, t: t0, hp: SPIKE_HP, hit: 0, born: 0, seed: this.host.random() * 100, stone: STONE_OF[world.biome.id] ?? 'grey' });
       this.host.fx.poof(p.x, p.y);
     }
     sfx('rockSmash', -6, 1.3);
@@ -567,6 +590,8 @@ export class GuardianFury {
 
   /** Le cycle des pics : rentrés, qui pointent, dressés (et alors ils piquent). Ceux que l'arène rattrape s'effritent. */
   private updateSpikes(dt: number, arena: { x: number; y: number; r: number }, boss: Actor, team: readonly Actor[]): void {
+    for (const r of this.rubble) r.t += dt;
+    this.rubble = this.rubble.filter((r) => r.t < RUBBLE_TIME);
     for (const sp of this.spikes) {
       const was = spikePhase(sp.t);
       sp.t += dt;
@@ -584,8 +609,9 @@ export class GuardianFury {
         const d = Math.hypot(dx, dy);
         if (d > SPIKE_R + 0.15 || !this.ready(m, 'spike', SPIKE_EVERY)) continue;
         const dodged = m.dashT > 0 || m.protectT > 0;
-        const res = calculateDamage(boss.pokemon!, mon, SPIKE_POWER, 'steel', 'physical', () => this.host.random());
-        this.host.hitPlayer(m, res.damage, sp.x, sp.y, 'steel');
+        const type = STONE_TYPE[sp.stone];
+        const res = calculateDamage(boss.pokemon!, mon, SPIKE_POWER, type, 'physical', () => this.host.random());
+        this.host.hitPlayer(m, res.damage, sp.x, sp.y, type);
         if (dodged) continue;
         const [ux, uy] = d > 0.05 ? [dx / d, dy / d] : [Math.cos(sp.seed), Math.sin(sp.seed)];
         m.kbVx = ux * SPIKE_PUSH;
@@ -599,7 +625,8 @@ export class GuardianFury {
 
   private crumble(sp: Spike): void {
     this.host.fx.poof(sp.x, sp.y);
-    this.host.fx.impact(sp.x, sp.y, '#b8c0c8');
+    this.host.fx.impact(sp.x, sp.y, sp.stone === 'ice' ? '#d8f4ff' : '#c8b8a0');
+    this.rubble.push({ x: sp.x, y: sp.y, stone: sp.stone, t: 0 });
     sfx('rockSmash', -4);
   }
 
@@ -616,11 +643,11 @@ export class GuardianFury {
       n++;
       sp.hp--;
       sp.hit = 0.15;
-      this.host.fx.impact(sp.x, sp.y, '#e8eef4');
+      this.host.fx.impact(sp.x, sp.y, sp.stone === 'ice' ? '#e8f8ff' : '#e8dcc8');
       if (sp.hp <= 0) {
         this.crumble(sp);
         this.host.fx.number('debuff', sp.x, sp.y - 0.4, 0, 'Brisé !', '#c8d4e0');
-      } else sfx('hit', -8, 1.3);
+      } else sfx('rockSmash', -10, 1.5);
     }
     if (n) this.spikes = this.spikes.filter((sp) => sp.hp > 0);
     return n;
@@ -808,16 +835,18 @@ export class GuardianFury {
       else if (p.kind === 'hole') drawHole(b, cx, cy, R, p.t, HOLE_TIME, p.seed, k);
       else drawFire(b, cx, cy, R, p.t, FIRE_TIME, p.seed, k);
     }
-    for (const sp of this.spikes) drawSpikePlate(b, X(sp.x), Y(sp.y), SPIKE_R * S, k, sp);
+    // Les éboulis des pics brisés, qui s'effacent.
+    for (const r of this.rubble) {
+      const a = Math.min(1, (RUBBLE_TIME - r.t) / 0.5);
+      for (const [ox, oy] of STALAG_AT) drawStone(b, X(r.x) + ox * SPIKE_R * S, Y(r.y) + oy * SPIKE_R * S, k, STALAGMITES[r.stone].rubble, a);
+    }
   }
 
   /** Les typhons, triés avec les Pokémon (main.ts, runExtras). */
   extras(time: number): { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void }[] {
-    const spikes = this.spikes
-      .filter((sp) => spikeRise(sp.t) > 0)
-      .map((sp) => ({
+    const spikes = this.spikes.map((sp) => ({
         y: sp.y * TILE,
-        draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawSpikes(b, (sp.x * TILE - camX) * k, (sp.y * TILE - camY) * k, SPIKE_R * TILE * k, k, spikeRise(sp.t), sp),
+        draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawSpikes(b, (sp.x * TILE - camX) * k, (sp.y * TILE - camY) * k, SPIKE_R * TILE * k, k, sp),
       }));
     return [...spikes, ...this.twisters.map((tw) => ({
       y: tw.y * TILE,
@@ -1088,68 +1117,82 @@ function spikeRise(t: number): number {
   return Math.min(1, v / 0.07) * Math.min(1, (SPIKE_UP - v) / 0.15);
 }
 
-/** Les pointes d'un piège : cinq en quinconce sur la plaque. */
-const SPIKE_AT: readonly [number, number][] = [
-  [0, -0.35],
-  [-0.45, 0],
-  [0.45, 0],
-  [-0.22, 0.35],
-  [0.22, 0.35],
+/**
+ * Les trois stalagmites d'un piège (en part de SPIKE_R, au pied de chacune) : une derrière, deux
+ * devant. Elles se chevauchent un peu : un massif d'environ deux cases de large.
+ */
+const STALAG_AT: readonly [number, number][] = [
+  [0, -0.3],
+  [-0.5, 0.25],
+  [0.5, 0.25],
 ];
+/** La stalagmite dans l'atlas (pointe et corps, 16 × 32) : sa première rangée peinte, et sa hauteur. */
+const STALAG_TOP = 11;
+const STALAG_H = 21;
 
-/** La plaque d'un piège à pics, au sol : métal sombre, cinq trous ; au préavis, son liseré clignote en rouge. */
-function drawSpikePlate(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, k: number, sp: Spike): void {
-  const grow = Math.min(1, sp.born / 0.25);
-  const r = R * grow;
-  if (r <= 1) return;
-  const warn = spikePhase(sp.t) === 'warn';
-  b.fillStyle = sp.hit > 0 ? '#e8eef4' : '#4a4e58';
-  b.strokeStyle = warn && Math.floor(sp.t * 12) % 2 === 0 ? 'rgba(255, 56, 38, 0.95)' : '#23262e';
-  b.lineWidth = Math.max(1, Math.round(1.5 * k));
-  b.beginPath();
-  b.ellipse(cx, cy, r, r * 0.62, 0, 0, Math.PI * 2);
-  b.fill();
-  b.stroke();
-  // Les fentes d'où sortent les pointes, et les rivets.
-  b.fillStyle = '#15171c';
-  for (const [ox, oy] of SPIKE_AT) {
-    b.beginPath();
-    b.ellipse(cx + ox * r, cy + oy * r * 0.62, 2.2 * k, 1.2 * k, 0, 0, Math.PI * 2);
-    b.fill();
-  }
-  // Fêlé : il a déjà pris un coup.
-  if (sp.hp < SPIKE_HP) {
-    b.strokeStyle = 'rgba(15, 15, 20, 0.9)';
-    b.lineWidth = Math.max(1, k);
-    b.beginPath();
-    b.moveTo(cx - r * 0.7, cy - r * 0.1);
-    b.lineTo(cx - r * 0.2, cy + r * 0.1);
-    b.lineTo(cx + r * 0.1, cy - r * 0.2);
-    b.lineTo(cx + r * 0.6, cy + r * 0.15);
-    b.stroke();
-  }
+/**
+ * Ce qui dépasse du sol, 0..1 : rentrées, les pointes affleurent (on voit où est le piège) ; au
+ * préavis, elles sortent à moitié en tremblant ; puis elles jaillissent, et rentrent. Un piège qu'on
+ * vient de planter sort de terre en 0,3 s.
+ */
+function spikeShow(sp: Spike): number {
+  const u = ((sp.t % SPIKE_CYCLE) + SPIKE_CYCLE) % SPIKE_CYCLE;
+  const grow = Math.min(1, sp.born / 0.3);
+  let v = SPIKE_REST;
+  if (u >= SPIKE_DOWN + SPIKE_WARN) v = SPIKE_REST + (1 - SPIKE_REST) * spikeRise(sp.t);
+  else if (u >= SPIKE_DOWN) v = SPIKE_REST + 0.2 * Math.min(1, (u - SPIKE_DOWN) / 0.15);
+  return v * grow;
+}
+/** Ce qui dépasse d'une stalagmite rentrée : assez pour qu'on voie le piège, même sur la glace. */
+const SPIKE_REST = 0.38;
+
+/** Une case de l'atlas posée au sol (pied en (gx, gy), pixels du tampon), d'opacité `a` : les éboulis. */
+function drawStone(b: CanvasRenderingContext2D, gx: number, gy: number, k: number, tile: readonly [number, number], a: number): void {
+  if (!atlas || a <= 0) return;
+  b.globalAlpha = a;
+  b.drawImage(atlas, tile[0] * TILE, tile[1] * TILE, TILE, TILE, Math.round(gx - (TILE / 2) * k), Math.round(gy - (TILE - 2) * k), TILE * k, TILE * k);
+  b.globalAlpha = 1;
 }
 
-/** Les pointes dressées (`rise` 0..1), triées avec les Pokémon : acier clair, ombré d'un côté. */
-function drawSpikes(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, k: number, rise: number, sp: Spike): void {
-  const H = 16 * k * rise;
-  const half = 2.6 * k;
-  for (const [ox, oy] of SPIKE_AT) {
-    const x = cx + ox * R;
-    const y = cy + oy * R * 0.62;
-    b.fillStyle = sp.hit > 0 ? '#ffffff' : '#c8d0dc';
-    b.beginPath();
-    b.moveTo(x - half, y);
-    b.lineTo(x, y - H);
-    b.lineTo(x, y);
-    b.closePath();
-    b.fill();
-    b.fillStyle = sp.hit > 0 ? '#ffffff' : '#7a8494';
-    b.beginPath();
-    b.moveTo(x, y - H);
-    b.lineTo(x + half, y);
-    b.lineTo(x, y);
-    b.closePath();
-    b.fill();
-  }
+/**
+ * Une stalagmite qui sort du sol (pied en (gx, gy)) : on n'en voit que le haut, sur `show` de sa
+ * hauteur. `flash` 0..1 : le coup qu'elle vient de prendre l'éclaire ; `jitter` (px) : elle tremble.
+ */
+function drawStalagmite(b: CanvasRenderingContext2D, gx: number, gy: number, k: number, stone: StoneKind, show: number, flash: number, jitter: number): void {
+  if (!atlas || show <= 0) return;
+  // Le trou d'où elle sort : une ombre au pied, plus large quand elle est rentrée.
+  b.fillStyle = 'rgba(12, 14, 24, 0.38)';
+  b.beginPath();
+  b.ellipse(gx, gy - k, (5 + 2 * (1 - show)) * k, 2.2 * k, 0, 0, Math.PI * 2);
+  b.fill();
+  const [c, r] = STALAGMITES[stone].tip;
+  const h = Math.max(1, Math.round(STALAG_H * show));
+  const dx = Math.round(gx - (TILE / 2) * k + jitter);
+  const dy = Math.round(gy - h * k);
+  b.drawImage(atlas, c * TILE, r * TILE + STALAG_TOP, TILE, h, dx, dy, TILE * k, h * k);
+  if (flash <= 0) return;
+  b.save();
+  b.globalCompositeOperation = 'lighter';
+  b.globalAlpha = Math.min(1, flash) * 0.8;
+  b.drawImage(atlas, c * TILE, r * TILE + STALAG_TOP, TILE, h, dx, dy, TILE * k, h * k);
+  b.restore();
+}
+
+/**
+ * Un piège à pics, trié avec les Pokémon : ses trois stalagmites (Caves.png d'Essentials, à la roche
+ * de l'étage). Fêlé (il a pris un coup), celle de devant à droite est déjà tombée en éboulis.
+ */
+function drawSpikes(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, k: number, sp: Spike): void {
+  const show = spikeShow(sp);
+  const warn = spikePhase(sp.t) === 'warn';
+  const flash = sp.hit > 0 ? sp.hit / 0.15 : 0;
+  STALAG_AT.forEach(([ox, oy], i) => {
+    const gx = cx + ox * R;
+    const gy = cy + oy * R;
+    if (i === 2 && sp.hp < SPIKE_HP) {
+      drawStone(b, gx, gy, k, STALAGMITES[sp.stone].rubble, 1);
+      return;
+    }
+    drawStalagmite(b, gx, gy, k, sp.stone, show, flash, warn ? Math.sin(sp.t * 60 + i * 2.1) * 0.8 * k : 0);
+  });
 }

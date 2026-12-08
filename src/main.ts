@@ -9,6 +9,7 @@ import '@fontsource/bangers';
 import { audio, cry, sfx } from './audio/audio';
 import { MUSIC, type MusicId } from './audio/sounds';
 import { buildAtlas } from './assets/atlas';
+import { useFuryAtlas } from './combat/fury';
 import { PLAYER_ACTIONS, WILD_ACTIONS, artUrl, loadImage, loadInfo, loadSheet } from './assets/pmd';
 import { sheetIdOf } from './data/forms';
 import { megaById, megaFormsOf, type MegaForm } from './data/megas';
@@ -225,6 +226,8 @@ async function boot(): Promise<void> {
     loadImage(FIELD_FX.url).catch(() => null),
   ]);
   const atlas = await buildAtlas(tileset);
+  // Les stalagmites des pics de la fureur du gardien se dessinent depuis l'atlas (combat/fury.ts).
+  useFuryAtlas(atlas);
   loading.remove();
 
   const opts: Options = loadOptions();

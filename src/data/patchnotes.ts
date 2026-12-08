@@ -40,6 +40,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-stalagmites',
+    date: '8 décembre 2026',
+    title: 'Des pics qui sortent de terre',
+    sections: [
+      {
+        title: 'Les pièges à pics',
+        items: [
+          'Les pics de l’arène du gardien sont maintenant des stalagmites qui jaillissent du sol : de glace à l’étage de la Montagne glacée, de roche ailleurs. Leurs pointes affleurent quand elles sont rentrées, et elles tremblent juste avant de sortir.',
+          'Au premier coup, l’une d’elles tombe en éboulis ; au second, tout s’effondre.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-terrain',
     date: '8 décembre 2026',
     title: 'Une arène au milieu de la lave',

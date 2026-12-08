@@ -1883,6 +1883,35 @@ mis des espèces de ronds tout moches : tu mets un truc plus crédible. »
 - Essayé sous `?debug` : la lave de Sulfura, la glace d'Artikodin, l'eau d'un Tortank gardien, la
   roche d'un Onix, et le champ d'Électhor, inchangé. Aucune erreur dans la console.
 
+## Les pics en stalagmites d'Essentials (8 décembre 2026)
+
+Question du joueur : « parmi les sprites, il y a des trucs que tu peux récupérer pour créer les
+pièges, non ? » Oui : les plaques de métal et leurs pointes, dessinées à la main, font place aux
+stalagmites des grottes de Pokémon Essentials.
+
+- **Ce qu'on a trouvé** en passant les planches en revue : `Caves.png` (Essentials, dans le dossier
+  du projet Godot) a, pour chaque grotte, une colonne de rochers : un gros rocher, une stalagmite de
+  deux cases (pointe et corps) et ses éboulis. Roche brune, glace, roche moussue, roche grise. Le
+  grand tileset n'a pas de pics. Autres pièges possibles, pas encore utilisés : la barrière
+  électrique à poteaux de `Gyms interior.png` (rangées 30-35), ses dalles à flèches (rangée 102-106,
+  colonne 7 : des tapis qui poussent), les trous de grotte de `Caves.png` (une case, sol autour
+  opaque), le rocher dans la lave du grand tileset (colonnes 30-31, rangées 37-38 : un évent).
+- **L'import** (`scripts/import-assets.ts`, `ESSENTIALS_SHEETS.caves`, `ESSENTIALS_BLOCKS`) :
+  `Caves.png` est recopié dans `public/game/assets/essentials/tilesets/`, et l'atlas en reprend les
+  quatre blocs de 2 × 2 cases, réduits de moitié, dans des cases vides (colonnes 130-137, rangées
+  9-10). `STALAGMITES` (`world/tiles.ts`) nomme pointe, corps et éboulis de chaque roche.
+- **Le piège** (`combat/fury.ts`, `drawSpikes`) : trois stalagmites, une derrière, deux devant (un
+  massif d'environ deux cases). Rentrées, leurs pointes affleurent (`SPIKE_REST`, 38 % de leur
+  hauteur) avec une ombre au pied : on voit où est le piège. Au préavis, elles sortent à moitié en
+  tremblant ; puis elles jaillissent. Fêlé, la stalagmite de devant à droite est tombée en éboulis ;
+  brisé, il en reste trois tas qui s'effacent en 1,6 s (`RUBBLE_TIME`). Un coup reçu les éclaire.
+- **La roche de l'étage** (`STONE_OF`) : glace à l'étage de la Montagne glacée, roche moussue dans la
+  Prairie, roche brune au Volcan et en Automne, grise ailleurs (le sommet). Les pics de glace piquent
+  en Glace, les autres en Roche (c'était de l'Acier) ; même puissance (45, physique).
+- Essayé sous `?debug`, la boucle du jeu figée pour regarder de près : les quatre roches, rentrées,
+  au préavis, dressées, fêlées, puis brisées (deux coups sur trois pièges : trois tas d'éboulis,
+  partis 2 s après). Aucune erreur dans la console.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

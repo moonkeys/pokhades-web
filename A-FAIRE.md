@@ -1124,6 +1124,13 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   au bord ; typhons plus gros. À juger en jeu : la berge en escalier assez
   proche du cercle du contact ; le champ électrique et le Courant-Delta,
   restés en cercle, à rendre aussi plus crédibles si besoin.
+- Les pics en stalagmites (8 décembre 2026, README, « Les pics en
+  stalagmites d'Essentials ») : les pièges à pics sont les stalagmites de
+  Caves.png, à la roche de l'étage. À juger en jeu : les pointes rentrées
+  assez visibles ; la glace à côté des cristaux de décor de l'étage. Pistes
+  trouvées dans les planches : barrière électrique (Gyms interior, pour le
+  mur d'Électhor), dalles à flèches (un piège qui pousse), évent de lave
+  (grand tileset), trous de grotte.
 
 ## 3. Déjà notés, toujours en attente
 
