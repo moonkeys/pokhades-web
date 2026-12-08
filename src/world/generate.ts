@@ -1,7 +1,7 @@
 import { fbm } from '../core/noise';
 import { Rng } from '../core/rng';
-import type { Ambiance, Biome } from './biomes';
-import { BLOB, CAVE, CHEST, FLOWERS, GROUND, PROPS, TILE, TOWN_STYLES, type Blob, type SpriteDef, type Tile } from './tiles';
+import type { Ambiance, Biome, ParticleKind } from './biomes';
+import { BLOB, CAVE, CHEST, FLOWERS, GROUND, PROPS, TILE, TOWN_STYLES, type Blob, type SpriteDef, type TallGrassDef, type Tile } from './tiles';
 import { coreDepth, LAYOUT_NAMES, orientShape, pickLayout, shapeDepth, type LayoutId, type Shape } from './layouts';
 import { furnishTown, layoutStreets, type Paving } from './town';
 
@@ -15,16 +15,35 @@ import { furnishTown, layoutStreets, type Paving } from './town';
 /** Taille de la boutique, et de la clairière d'origine (les salles de run varient, cf. layouts.ts). */
 export const MAP_W = 64;
 export const MAP_H = 40;
-/** Le Repaire voit plus grand : un camp aéré, et un lac assez large pour cacher son île. */
-export const CAMP_W = 88;
+/**
+ * Le Repaire voit plus grand : un camp aéré, et un lac assez large pour cacher son île. 88 colonnes
+ * jusqu'au 8 décembre 2026 ; le vallon des habitats en veut 104 (retour du joueur : « la zone au sud,
+ * plus large, et chaque zone plus grande »). Tout se mesure depuis le milieu de la carte (le feu,
+ * le lac) : le camp reste au centre, la forêt s'épaissit des deux côtés.
+ */
+export const CAMP_W = 104;
 /** Une poche ouverte dans la forêt du Repaire (centre et demi-axes, en cases). */
 export interface Pocket {
   x: number;
   y: number;
   rx: number;
   ry: number;
+  /** Exposant de superellipse : 2 (défaut) une ellipse, au-delà un rectangle aux coins arrondis (les zones du vallon). */
+  p?: number;
 }
-export const CAMP_H = 66;
+/**
+ * 66 rangées jusqu'au 8 décembre 2026 ; le vallon des habitats (meta/habitats.ts, run/camp.ts) en
+ * ajoute au sud du lac : 22, puis 42 pour ses trois rangées de zones. Tout ce qui se mesurait depuis
+ * le bas de la carte (le lac, son île, sa berge) se mesure depuis CAMP_LAKE, qui garde ses cases
+ * d'avant : le camp ne bouge pas d'un pouce.
+ */
+export const CAMP_H = 108;
+/**
+ * Le lac du Repaire : la rangée de son centre et celle du centre de son île (H − 14 et H − 9,5 quand
+ * la carte faisait 66 rangées). `shoreEnd` : la berge s'arrête au-dessus de cette rangée ; plus bas,
+ * c'était la lisière de la carte, c'est désormais la forêt du vallon.
+ */
+export const CAMP_LAKE = { y: 52, islandY: 56.5, shoreEnd: 63 } as const;
 /**
  * La clairière défrichée du Repaire (aménagement « Défrichage », camp.ts) :
  * un ovale gagné sur la forêt, à l'ouest de la place, où s'installent le
@@ -87,6 +106,17 @@ export interface FlatDecor {
   y: number;
 }
 
+/** Une zone d'ambiance (WorldMap.zones) : cadre en cases, teinte (multiplication) et particules. */
+export interface AmbientZone {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tint?: string;
+  alpha?: number;
+  particles?: ParticleKind;
+}
+
 export interface WorldMap {
   w: number;
   h: number;
@@ -142,6 +172,19 @@ export interface WorldMap {
    * tuile, ou quatre (motif 2 × 2, ligne par ligne).
    */
   lanes?: { mask: Uint8Array; fill: readonly Tile[] }[];
+  /**
+   * Parois de falaise (le vallon des habitats, run/camp.ts) : sous le rebord sud d'un plateau posé en
+   * décor, la bande « paroi » de sa tuile de rebord (`tile`), répétée pour monter la falaise d'une
+   * case, comme le second étage des plateaux des runs (renderer.ts, bake).
+   */
+  faces?: FlatDecor[];
+  /**
+   * Zones d'ambiance (le vallon des habitats) : une teinte posée en douceur sur leur cadre, et des
+   * particules qui n'en sortent pas (en cases).
+   */
+  zones?: AmbientZone[];
+  /** Herbe haute d'une carte dont le biome n'en a pas (le Pâturage et le Sous-bois du vallon). */
+  tallGrass?: TallGrassDef;
   townStyle: string | null;
   townLayout: string | null;
   /** Fontaines du village (case haut-gauche du bassin). */
@@ -504,7 +547,12 @@ export function generate(
    */
   const pockets = options.camp ? options.pockets : undefined;
   const inPocket = (x: number, y: number) =>
-    pockets!.some((p) => Math.hypot((x + 0.5 - p.x) / p.rx, (y + 0.5 - p.y) / p.ry) + (fbm(x * 0.2, y * 0.2, s + 409) - 0.5) * 0.3 < 1);
+    pockets!.some((p) => {
+      const dx = Math.abs(x + 0.5 - p.x) / p.rx;
+      const dy = Math.abs(y + 0.5 - p.y) / p.ry;
+      const d = p.p ? (dx ** p.p + dy ** p.p) ** (1 / p.p) : Math.hypot(dx, dy);
+      return d + (fbm(x * 0.2, y * 0.2, s + 409) - 0.5) * 0.3 < 1;
+    });
   const inClearing = (x: number, y: number, k = 1) =>
     pockets ? Math.hypot((x + 0.5 - W / 2) / 13, (y + 0.5 - cy0) / 10.5) + (fbm(x * 0.14, y * 0.14, s + 401) - 0.5) * 0.3 < 1 || inPocket(x, y) : inOpen(x, y, k);
   /** Boutique du Lac ou du Volcan : un anneau d'eau, ou de lave, entre la clairière et la lisière. */
@@ -520,12 +568,13 @@ export function generate(
    * nage qu'avec la CS Surf (les acteurs décident, cf. main.ts).
    */
   // (L'île est loin de la rive : depuis le feu, on ne la voit pas ; il faut descendre au bord du lac.)
-  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - W / 2) / 31, (y + 0.5 - (H - 14)) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
+  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - W / 2) / 31, (y + 0.5 - CAMP_LAKE.y) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
   /** La berge : une bande de terre autour du lac, qui le relie à la clairière du camp. */
   // (Repaire compact : la berge se resserre au milieu, la forêt reprend ses côtés.)
   const inShore = (x: number, y: number) =>
     Boolean(options.camp) &&
-    Math.hypot((x + 0.5 - W / 2) / (options.pockets ? 24 : 34), (y + 0.5 - (H - 14)) / 17.5) + (fbm(x * 0.12, y * 0.12, s + 437) - 0.5) * 0.3 < 1;
+    y < CAMP_LAKE.shoreEnd &&
+    Math.hypot((x + 0.5 - W / 2) / (options.pockets ? 24 : 34), (y + 0.5 - CAMP_LAKE.y) / 17.5) + (fbm(x * 0.12, y * 0.12, s + 437) - 0.5) * 0.3 < 1;
   /** Le Repaire défriché : la clairière de l'ouest (CAMP_GLADE), autour du feu (`hub`, connu plus bas). */
   const glade = Boolean(options.camp && options.glade);
   const eastGlade = Boolean(options.camp && options.eastGlade);
@@ -543,7 +592,7 @@ export function generate(
   };
   const inGlade = (x: number, y: number) =>
     (glade && inOval(x, y, CAMP_GLADE, 443)) || (eastGlade && inOval(x, y, CAMP_EAST_GLADE, 449)) || (atelierGlade && (inOval(x, y, CAMP_ATELIER_GLADE, 457) || inCorridor(x, y)));
-  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - W / 2) / 11.5, (y + 0.5 - (H - 9.5)) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
+  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - W / 2) / 11.5, (y + 0.5 - CAMP_LAKE.islandY) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
 
   // 1) Zone jouable : la lisière a une épaisseur bruitée de 1,8 à 4,4 cases
   // (elle était de 2,5 à 6 : « ça fait trop forêt » sur les côtés). La
@@ -1618,7 +1667,14 @@ export function clearAreas(world: WorldMap, zones: readonly { x: number; y: numb
     }
     return false;
   });
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inZone(x + 0.5, y + 0.5)) world.tall[y * W + x] = 0;
+  // L'herbe haute, zone par zone, dans son cadre seulement (le vallon des habitats en compte des centaines).
+  for (const z of zones) {
+    for (let y = Math.max(0, Math.floor(z.y - z.ry)); y <= Math.min(H - 1, Math.ceil(z.y + z.ry)); y++) {
+      for (let x = Math.max(0, Math.floor(z.x - z.rx)); x <= Math.min(W - 1, Math.ceil(z.x + z.rx)); x++) {
+        if (Math.hypot((x + 0.5 - z.x) / z.rx, (y + 0.5 - z.y) / z.ry) < 1) world.tall[y * W + x] = 0;
+      }
+    }
+  }
   world.reachable.fill(0);
   const start = Math.floor(world.spawn.y) * W + Math.floor(world.spawn.x);
   const queue = [start];

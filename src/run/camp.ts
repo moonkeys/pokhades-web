@@ -9,8 +9,10 @@ import type { BuildingId } from '../meta/catalog';
 import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS } from '../meta/crafting';
 import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
-import { CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_W, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
-import { BAR, CAMP_PROPS, CAMPFIRE, EXTRA, FENCES, LAMP, LANE, PLAZA_TILES, PROPS, TILE, TOWN_DECOR, TREES, type SpriteDef, type Tile } from '../world/tiles';
+import { HABITATS, typesOf, type Habitat, type PokeType } from '../meta/habitats';
+import type { ParticleKind } from '../world/biomes';
+import { blobTile, CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_W, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
+import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DOJO_HALL, DOJO_MAT, EXTRA, FENCES, FLOWERS, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
@@ -267,6 +269,35 @@ const PLANT_LOOK: Record<string, { bud: SpriteDef; bloom: SpriteDef }> = {
 };
 /** Une parcelle mûre du potager : la plante à récolter flotte au-dessus. */
 type Bed = { x: number; y: number; icon: string };
+/** Le cadre d'une zone du vallon, en cases (coin haut-gauche, taille) ; `row` : sa rangée, du nord au sud. */
+interface Cell {
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+  row: number;
+}
+/**
+ * Un habitat bâti du vallon : son cadre et son centre ; `floor` : le coin de sol où ses habitants
+ * flânent (centre et demi-axes) ; ses paillasses (coin haut-gauche de leur carré de paille), sa mare
+ * et ses mannequins.
+ */
+interface ValleyHome {
+  habitat: Habitat;
+  cell: Cell;
+  at: Spot;
+  floor: { x: number; y: number; rx: number; ry: number };
+  beds: Spot[];
+  pond: Spot | null;
+  dummies: Spot[];
+}
+/** Ce que build prête au vallon : poser un décor, un sol en tache, réserver une case, l'indice d'une case. */
+interface ValleyTools {
+  put: (sp: SpriteDef, x: number, y: number, blocks?: boolean) => void;
+  ground: (cx: number, cy: number, rx: number, ry: number, fill: readonly Tile[], salt: number) => Uint8Array;
+  place: Placer;
+  at: (x: number, y: number) => number;
+}
 /** Demi-largeur (en cases) d'une allée du Repaire. */
 const LANE_R = 1.7;
 
@@ -320,15 +351,122 @@ const POSTS = {
 } as const satisfies Record<string, readonly [number, number]>;
 
 /**
+ * Le vallon des habitats (8 décembre 2026, meta/habitats.ts) : au sud du lac, dans les rangées que
+ * la carte a gagnées (generate.ts, CAMP_H). Retour du joueur : « des zones archétypes de chaque type,
+ * qu'on achète au charpentier ». Deux sentiers y descendent de part et d'autre du lac, depuis le coin
+ * du savant à l'ouest et la berge de l'atelier à l'est, jusqu'à la première de deux promenades qui
+ * le traversent d'ouest en est ; trois passages relient les promenades entre les colonnes.
+ *
+ * Deuxième passe, le même jour (« la zone au sud plus large, chaque zone plus grande […] la glace
+ * tout à gauche, la lave tout à droite, tu traverses un désert, des champs électriques ») : trois
+ * rangées de six zones de 16 × 10 cases (quatre fois les parcelles d'avant), une par habitat dans
+ * l'ordre de HABITATS, chacune couverte de son terrain. Une zone pas encore bâtie reste de la forêt,
+ * un piquet au bord de la promenade : bâtir défriche le vallon, comme le reste du camp.
+ * Tout est en cases, depuis le feu (`hub`), comme POSTS.
+ */
+const VALLEY = {
+  /** Les six colonnes : bord ouest de la première, largeur de chacune. */
+  x0: -48,
+  colW: 16,
+  /** Les trois rangées : haut et bas de chacune. */
+  rows: [
+    [45.6, 56.3],
+    [58.8, 69.3],
+    [71.8, 82.4],
+  ],
+  /** Les deux promenades, entre les rangées, d'ouest en est (une légère ondulation). */
+  walks: [
+    [[-46.5, 57.6], [-24, 57.3], [0, 57.8], [24, 57.3], [46.5, 57.6]],
+    [[-46.5, 70.6], [-24, 70.9], [0, 70.4], [24, 70.9], [46.5, 70.6]],
+  ],
+  /** Les sentiers, de la berge à la première promenade (points d'une courbe lissée), entre deux colonnes. */
+  west: [[-20, 21], [-29, 24], [-36, 30], [-37.5, 37], [-35.5, 43], [-32.6, 49], [-32, 57.5]],
+  east: [[18, 21], [28, 24], [36, 30], [37.5, 37], [35.5, 43], [32.6, 49], [32, 57.5]],
+  /** Les passages d'une promenade à l'autre, entre deux colonnes. */
+  links: [-32, 0, 32],
+} as const;
+/** Demi-largeur (cases) du chemin de terre des sentiers et des promenades, et de leur trouée dans la forêt. */
+const TRAIL_R = 1.15;
+const TRAIL_POCKET = 2.3;
+/** Colonnes du vallon (les rangées en ont chacune autant). */
+const VALLEY_COLS = 6;
+/**
+ * L'ambiance de chaque zone du vallon (WorldMap.zones, renderer.ts) : une teinte posée en douceur sur
+ * son cadre, et ses particules. Retour du joueur : « avec les effets, tu vois » : il neige sur la
+ * Banquise et le Perchoir, le sable vole sur la Dune, les étincelles crépitent à la Centrale et à la
+ * Forge, des bulles crèvent au Marais, des braises montent de la lave, des feux follets errent au
+ * Cimetière, des pétales tombent sur la Fontaine.
+ */
+const ZONE_LOOK: Record<PokeType, { tint?: string; alpha?: number; particles?: ParticleKind }> = {
+  flying: { tint: '#d0e2ff', alpha: 0.14, particles: 'snow' },
+  water: { tint: '#a8d0ff', alpha: 0.12, particles: 'motes' },
+  bug: { tint: '#5d8a62', alpha: 0.24, particles: 'fireflies' },
+  grass: { tint: '#fff0b0', alpha: 0.08, particles: 'pollen' },
+  steel: { tint: '#9aa4b8', alpha: 0.16, particles: 'sparks' },
+  fighting: { tint: '#ff9a5a', alpha: 0.14, particles: 'leaves' },
+  ice: { tint: '#b8d4ff', alpha: 0.22, particles: 'snow' },
+  normal: { tint: '#fff4d6', alpha: 0.06, particles: 'pollen' },
+  poison: { tint: '#5a7a52', alpha: 0.3, particles: 'bubbles' },
+  ground: { tint: '#ffd890', alpha: 0.18, particles: 'sand' },
+  electric: { tint: '#fff3a0', alpha: 0.12, particles: 'sparks' },
+  fire: { tint: '#ff7a4a', alpha: 0.28, particles: 'embers' },
+  psychic: { tint: '#b89aff', alpha: 0.18, particles: 'motes' },
+  fairy: { tint: '#ffc8e4', alpha: 0.14, particles: 'petals' },
+  ghost: { tint: '#5a4a8a', alpha: 0.32, particles: 'wisps' },
+  rock: { tint: '#d8c8a8', alpha: 0.14, particles: 'motes' },
+  dark: { tint: '#3a3058', alpha: 0.38 },
+  dragon: { tint: '#a080e0', alpha: 0.16, particles: 'embers' },
+};
+
+/** Le cadre de la zone du `i`-ième habitat (l'ordre de HABITATS), en cases. */
+export function habitatCell(i: number, hub: { x: number; y: number } = { x: CAMP_W / 2, y: 19 }): Cell {
+  const row = Math.floor(i / VALLEY_COLS);
+  const [top, bottom] = VALLEY.rows[row];
+  return { x0: hub.x + VALLEY.x0 + (i % VALLEY_COLS) * VALLEY.colW, y0: hub.y + top, w: VALLEY.colW, h: bottom - top, row };
+}
+
+/**
+ * La poche qu'ouvre une zone bâtie : un rectangle aux coins arrondis, un peu plus grand qu'elle (la
+ * lisière ne mord pas sur son décor) ; au sud de la dernière rangée, deux cases de plus, que les
+ * arbres du bord ne cachent pas le bas de la zone.
+ */
+function cellPocket(c: Cell): Pocket {
+  const south = c.row === VALLEY.rows.length - 1 ? 1.2 : 0;
+  return { x: c.x0 + c.w / 2, y: c.y0 + c.h / 2 + south, rx: c.w / 2 + 0.7, ry: c.h / 2 + 0.8 + south, p: 5 };
+}
+
+/** Les tracés du vallon (deux sentiers, deux promenades, trois passages), lissés, un point par quart de case. */
+function valleyTrails(hub: { x: number; y: number }): [number, number][][] {
+  const at = (p: readonly [number, number]) => [hub.x + p[0], hub.y + p[1]] as const;
+  const [a, b] = VALLEY.walks;
+  return [
+    smoothLane(VALLEY.west.map(at)),
+    smoothLane(VALLEY.east.map(at)),
+    ...VALLEY.walks.map((w) => smoothLane(w.map(at))),
+    ...VALLEY.links.map((x) => smoothLane([at([x, a[2][1] - 0.2]), at([x, b[2][1] + 0.2])])),
+  ];
+}
+
+/**
  * Les poches du Repaire compact (generate.ts, `pockets`) : autour de chaque poste d'office
  * (l'arche de Dracolosse, le relais, la hutte de l'équipe, l'atelier du bâtisseur, le coin
  * du savant), et de chaque aménagement bâti. Le reste est forêt : bâtir agrandit le camp.
  * Les clairières défrichées et l'atelier de l'artisan ont déjà les leurs (generate.ts).
+ * `habitats` : ceux du vallon (Save.habitats), qui ouvrent ses sentiers et leurs parcelles.
  */
-export function campPockets(built: readonly BuildingId[], hub: { x: number; y: number } = { x: CAMP_W / 2, y: 19 }): Pocket[] {
+export function campPockets(built: readonly BuildingId[], habitats: readonly string[] = [], hub: { x: number; y: number } = { x: CAMP_W / 2, y: 19 }): Pocket[] {
   const p = (k: keyof typeof POSTS, rx: number, ry: number): Pocket => ({ x: hub.x + POSTS[k][0], y: hub.y + POSTS[k][1], rx, ry });
   const has = (b: BuildingId) => built.includes(b);
+  // Le vallon : la poche de chaque zone bâtie, et une trouée tous les six points (une case et demie)
+  // le long des sentiers, des promenades et des passages.
+  const valley: Pocket[] = habitats.length
+    ? [
+        ...HABITATS.flatMap((h, i) => (habitats.includes(h.type) ? [cellPocket(habitatCell(i, hub))] : [])),
+        ...valleyTrails(hub).flatMap((pts) => pts.filter((_, i) => i % 6 === 0).map(([x, y]) => ({ x, y, rx: TRAIL_POCKET, ry: TRAIL_POCKET }))),
+      ]
+    : [];
   return [
+    ...valley,
     p('gate', 6, 3.5),
     p('chronicle', 5.5, 3.8),
     p('relay', 5, 3.5),
@@ -357,6 +495,17 @@ export function campPockets(built: readonly BuildingId[], hub: { x: number; y: n
  */
 const DWELLERS = 16;
 const DWELLERS_PER: Partial<Record<BuildingId, number>> = { houses: 10, hamlet: 12, gardens: 2, lamps: 2 };
+/** Libérés logés par chaque habitat du vallon, en plus des autres (les derniers venus de son type). */
+const HABITAT_DWELLERS = 3;
+/**
+ * Ce que dit un sauvage de passage dans un habitat (après la réplique de l'habitat), faute de
+ * répliques à lui au bestiaire.
+ */
+const VISITOR_LINES = [
+  'Je ne suis que de passage. Mais un coin taillé pour les Pokémon comme moi, ça ne se rate pas.',
+  'Les tiens dorment bien, ici. Je resterais bien un peu.',
+  'On m’a dit qu’au sud du lac, il y avait de la place pour nous. C’était vrai.',
+];
 /**
  * Lampadaire éteint : le Repaire n'a pas de cycle jour et nuit, et un
  * lampadaire allumé sous un ciel clair se voyait (retour de test). Les torches
@@ -392,8 +541,8 @@ interface Talker {
   errand?: { stops: Spot[]; i: number; wait: number; carry: boolean; path: Spot[] | null; stuckT: number };
   /** Lavandière : frotte le linge dans son baquet (`scrubT` : prochain geste). */
   wash?: { scrubT: number };
-  /** Va et vient autour de `home` (au pas), en restant dans l'eau si `water`. */
-  wander?: { home: Spot; radius: number; goal: Spot; wait: number; water?: boolean };
+  /** Va et vient autour de `home` (au pas), en restant dans l'eau si `water` ; `ry` : demi-axe vertical, s'il diffère. */
+  wander?: { home: Spot; radius: number; ry?: number; goal: Spot; wait: number; water?: boolean };
 }
 
 export class Camp {
@@ -488,14 +637,15 @@ export class Camp {
    * posent. `built` : les aménagements du bâtisseur ; `unlocked` : les espèces des
    * libérés qui restent au camp (ni dans l'équipe, qui ne traîne pas au camp, ni en
    * mission), une par individu ;
-   * `craft` : les parcelles du potager et le nectar posé devant l'atelier.
+   * `craft` : les parcelles du potager et le nectar posé devant l'atelier ; `habitats`, ceux du
+   * vallon (absent : aucun).
    * `shiny` : les rangs, dans `unlocked`, des libérés chromatiques (meta/shiny.ts).
    */
   build(
     world: WorldMap,
     built: readonly BuildingId[],
     unlocked: readonly number[] = [],
-    craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten'>> = { garden: [], nectar: null, candidates: [] },
+    craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten' | 'habitats'>> = { garden: [], nectar: null, candidates: [] },
     shiny: readonly number[] = [],
   ): void {
     this.clear();
@@ -614,7 +764,7 @@ export class Camp {
     let shore = hy + 8;
     while (shore < world.h - 2 && !isWater(jx, shore)) shore++;
     // Le temple de l'île : son pied, et l'escalier qui y monte (2 cases de large, 6 de haut).
-    const island = { x: hx + 0.5, y: world.h - 8 };
+    const island = { x: hx + 0.5, y: CAMP_LAKE.y + 6 };
     const STEPS = 6;
     // Les torches font le tour de la place, en cercle régulier (8, décalées de l'allée nord et du sud).
     const torches = Array.from({ length: 8 }, (_, i) => {
@@ -704,6 +854,11 @@ export class Camp {
       world.flat = world.flat.filter((f) => !mask[f.y * W + f.x]);
       return mask;
     };
+
+    // ── Le vallon des habitats (8 décembre 2026, meta/habitats.ts) ──
+    // Ses sentiers et sa promenade sont un chemin de terre ; chaque habitat bâti y a sa parcelle et le
+    // décor de son type, pris au tileset et à Essentials. Les libérés du type s'y installent (plus bas).
+    const valleyHomes = this.buildValley(world, craft.habitats ?? [], { put, ground, place, at });
 
     // Le feu, au cœur de la place, dans son cercle de pierres ; quatre rondins tout près, pour s'asseoir.
     // (Posée sur une bûche couchée, la flamme faisait bizarre : le tileset n'a pas de foyer, on
@@ -1219,9 +1374,20 @@ export class Camp {
     const cap = DWELLERS + built.reduce((n, b) => n + (DWELLERS_PER[b] ?? 0), 0);
     // (`unlocked` ne compte déjà ni l'équipe ni ceux en mission : main.ts, campDwellers. Une
     // espèce peut y figurer plusieurs fois, un individu chacun.)
-    const start = Math.max(0, unlocked.length - cap);
+    // Les habitats du vallon d'abord (8 décembre 2026) : chacun loge deux libérés de son type au plus,
+    // les derniers venus d'abord, pris à part du compte. Un nageur (AQUATIC) ne va qu'à la mare.
+    const housed = new Map<number, ValleyHome>();
+    for (const home of valleyHomes) {
+      let n = 0;
+      for (let k = unlocked.length - 1; k >= 0 && n < HABITAT_DWELLERS; k--) {
+        if (housed.has(k) || !typesOf(unlocked[k]).includes(home.habitat.type) || (AQUATIC.has(unlocked[k]) && !home.pond)) continue;
+        housed.set(k, home);
+        n++;
+      }
+    }
+    const ranks = unlocked.map((_, k) => k).filter((k) => !housed.has(k));
     // Les chromatiques gardent leurs couleurs au Repaire : chacun en emporte le drapeau jusqu'à sa planche.
-    const free = unlocked.slice(start).map((id, k) => ({ id, shiny: shiny.includes(start + k) }));
+    const free = ranks.slice(Math.max(0, ranks.length - cap)).map((k) => ({ id: unlocked[k], shiny: shiny.includes(k) }));
     const swimmers = free.filter((d) => AQUATIC.has(d.id));
     const walkers = free.filter((d) => !AQUATIC.has(d.id));
     // Les paillasses : trois au dortoir, deux à côté du champ avec les maisons (coin haut-gauche, 3 × 3 cases).
@@ -1348,7 +1514,609 @@ export class Camp {
       t.actor.swimBlend = 1;
       t.wander = { home: { ...s }, radius: 5, goal: { ...s }, wait: rng.range(0.5, 2), water: true };
     });
+    // Les habitants du vallon (deuxième passe du 8 décembre 2026, « qu'on puisse y retrouver un
+    // Pokémon ou deux qui traînent, voire trois ») : deux ou trois par habitat, ses libérés d'abord,
+    // puis des sauvages de passage du type (Habitat.visitors) pour qu'aucun ne reste vide. Le premier
+    // dort sur une paillasse, le troisième aussi ; les nageurs barbotent dans la mare, au Tatami on
+    // frappe un mannequin, les autres flânent dans leur zone. Ils parlent de leur habitat d'abord.
+    valleyHomes.forEach((home, h) => {
+      const want = 2 + (hash2(h, 3, 941) < 0.55 ? 1 : 0);
+      const dwellers: { who: { id: number; shiny: boolean }; lines: string[] }[] = [];
+      for (const [k, hm] of housed) if (hm === home) dwellers.push({ who: { id: unlocked[k], shiny: shiny.includes(k) }, lines: [home.habitat.line, ...persona(unlocked[k])] });
+      const pool = home.habitat.visitors.filter((id) => home.pond || !AQUATIC.has(id)).sort((a, b) => hash2(a, h, 947) - hash2(b, h, 947));
+      for (const id of pool) {
+        if (dwellers.length >= want) break;
+        dwellers.push({ who: { id, shiny: false }, lines: [home.habitat.line, ...(linesOf(id) ?? [VISITOR_LINES[(id + h) % VISITOR_LINES.length]])] });
+      }
+      let beds = 0;
+      let dummies = 0;
+      dwellers.forEach(({ who, lines }, j) => {
+        const key = h * 7 + j;
+        const swims = AQUATIC.has(who.id);
+        if (home.pond && swims) {
+          const t = this.talk(who, { ...home.pond }, Math.floor(hash2(key, 3, 917) * 8), ['Idle'], lines);
+          t.actor.canSwim = t.actor.nativeSwimmer = t.actor.swimming = true;
+          t.actor.swimBlend = 1;
+          t.wander = { home: { ...home.pond }, radius: 2.4, ry: 1.2, goal: { ...home.pond }, wait: 1 + hash2(key, 5, 919) * 2, water: true };
+          return;
+        }
+        if ((j === 0 || j === 2) && beds < home.beds.length) {
+          // Sur sa paillasse, comme au dortoir.
+          const { x: bx, y: by } = home.beds[beds++];
+          this.talk(who, { x: bx + 1.5, y: by + 2.1 }, Math.floor(hash2(key, 9, 931) * 8), ['Sleep', 'Laying'], SLEEPY);
+          return;
+        }
+        const dummy = home.dummies[dummies];
+        if (dummy) {
+          // Comme au terrain d'entraînement : il frappe son mannequin, tourné vers le milieu.
+          dummies++;
+          const side = dummy.x < home.at.x ? -1 : 1;
+          const d = { x: dummy.x, y: dummy.y, hitT: 0, trainT: hash2(key, 7, 913) * 1.2 + 0.4 };
+          place.block(Math.floor(d.x), Math.floor(d.y));
+          this.talk(who, { x: d.x + side * 1.4, y: d.y }, side > 0 ? 6 : 2, ['Idle'], lines, true).dummy = d;
+          return;
+        }
+        const f = home.floor;
+        const s = place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 4);
+        this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines).wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
+      });
+    });
+  }
 
+  /**
+   * Le vallon des habitats (8 décembre 2026, meta/habitats.ts) : le chemin de terre des sentiers, des
+   * promenades et des passages, un piquet devant chaque zone qui attend son habitat, puis chaque zone
+   * bâtie, à son décor, avec son ambiance (WorldMap.zones). Les poches qu'il faut ont été ouvertes par
+   * generate (campPockets). Rend les habitats bâtis, où build loge leurs habitants. Le hasard vient de
+   * hash2 : le reste du camp garde ses tirages, vallon bâti ou non.
+   */
+  private buildValley(world: WorldMap, habitats: readonly string[], t: ValleyTools): ValleyHome[] {
+    if (!habitats.length) return [];
+    const W = world.w;
+    const H = world.h;
+    const hub = { x: Math.floor(world.hub.x), y: Math.floor(world.hub.y) };
+    const trails = valleyTrails(hub);
+    const built = HABITATS.map((h, i) => ({ h, i, cell: habitatCell(i, hub) })).filter(({ h }) => habitats.includes(h.type));
+    // Ni arbre, ni rocher, ni fleur sur les chemins et dans les zones bâties (une zone : douze ellipses
+    // qui couvrent sa poche sans trop déborder chez ses voisines).
+    clearAreas(world, [
+      ...trails.flatMap((pts) => pts.filter((_, i) => i % 6 === 0).map(([x, y]) => ({ x, y, rx: TRAIL_R + 0.9, ry: TRAIL_R + 0.9 }))),
+      ...built.flatMap(({ cell }) => {
+        const p = cellPocket(cell);
+        const out: { x: number; y: number; rx: number; ry: number }[] = [];
+        for (let j = 0; j < 4; j++) for (let r = 0; r < 3; r++) out.push({ x: p.x - p.rx + ((j + 0.5) * p.rx) / 2, y: p.y - p.ry + ((r + 0.5) * 2 * p.ry) / 3, rx: (p.rx / 4) * 1.45, ry: (p.ry / 3) * 1.45 });
+        return out;
+      }),
+    ]);
+    // Les zones qui attendent leur habitat : un piquet de bois au bord de la promenade.
+    HABITATS.forEach((h, i) => {
+      if (habitats.includes(h.type)) return;
+      const c = habitatCell(i, hub);
+      const walkY = hub.y + VALLEY.walks[c.row === 2 ? 1 : 0][2][1];
+      t.put(TOWN_DECOR.sign, c.x0 + c.w / 2, walkY + (c.row === 0 ? -2.1 : 2.3));
+    });
+    // Le chemin de terre : les cases proches du tracé, dans le camp, hors de l'eau.
+    for (const pts of trails) {
+      for (const [px, py] of pts) {
+        for (let y = Math.floor(py - TRAIL_R); y <= Math.floor(py + TRAIL_R); y++) {
+          for (let x = Math.floor(px - TRAIL_R); x <= Math.floor(px + TRAIL_R); x++) {
+            const i = y * W + x;
+            if (x < 0 || y < 0 || x >= W || y >= H || !world.inside[i] || world.water[i]) continue;
+            if (Math.hypot(x + 0.5 - px, y + 0.5 - py) < TRAIL_R) {
+              world.path[i] = 1;
+              world.tall[i] = 0;
+            }
+          }
+        }
+      }
+    }
+    world.flat = world.flat.filter((f) => !world.path[f.y * W + f.x]);
+    world.objects = world.objects.filter((o) => !(o.sprite.trunk === 0 && world.path[t.at(o.x / TILE, (o.y - 1) / TILE)]));
+    world.tallGrass = TALL_GRASS.green;
+    world.zones = [];
+    world.faces ??= [];
+    return built.map(({ h, i, cell }) => {
+      const at = { x: cell.x0 + cell.w / 2, y: cell.y0 + cell.h / 2 };
+      // Où l'on flâne, par défaut : du côté de la promenade (au sud de la rangée du nord, au nord de celle du sud).
+      const floorY = at.y + (cell.row === 0 ? 2.4 : cell.row === 2 ? -2.4 : 0);
+      const home: ValleyHome = { habitat: h, cell, at, floor: { x: at.x, y: floorY, rx: 5.5, ry: 1.4 }, beds: [], pond: null, dummies: [] };
+      this.decorateHabitat(world, home, t, 9100 + i * 7);
+      world.zones!.push({ x: cell.x0, y: cell.y0, w: cell.w, h: cell.h + (cell.row === 2 ? 1.5 : 0), ...ZONE_LOOK[h.type] });
+      return home;
+    });
+  }
+
+  /**
+   * Le décor d'une zone du vallon, sur ses 16 × 10 cases. Que des sprites et des tuiles du jeu
+   * (retour de test du 16 novembre 2026 : pas de décor dessiné à la main) : chaque zone est couverte
+   * de son terrain (neige, sable, boue, gravier, herbe haute, dallage…), cuit avec le sol comme les
+   * allées et les lacs ; elle a son repère (une mare, des coulées de lave, une falaise, la salle du
+   * dojo, une fontaine…), des décors semés autour, et deux paillasses où dorment ses habitants
+   * (retour du joueur : « avec des paillasses pour dormir, des lieux pour dormir »).
+   */
+  private decorateHabitat(world: WorldMap, home: ValleyHome, t: ValleyTools, salt: number): void {
+    const W = world.w;
+    const H = world.h;
+    const { cell } = home;
+    const c = home.at;
+    const X = Math.floor(c.x);
+    const Y = Math.floor(c.y);
+    const ix = (x: number, y: number) => y * W + x;
+    /** Dans la zone (la dernière rangée déborde de deux cases au sud, dans sa poche). */
+    const inCell = (x: number, y: number) =>
+      x >= Math.ceil(cell.x0) && x < Math.floor(cell.x0 + cell.w) && y >= Math.ceil(cell.y0) && y < Math.floor(cell.y0 + cell.h) + (cell.row === 2 ? 2 : 0);
+    /** Une case où poser quelque chose : dans la zone, à pied, ni eau, ni chemin, ni obstacle. */
+    const free = (x: number, y: number) => {
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || !inCell(x, y)) return false;
+      const i = ix(x, y);
+      return Boolean(world.inside[i]) && !world.water[i] && !world.path[i] && !world.blocked[i];
+    };
+    const put = (sp: SpriteDef, dx: number, dy: number, blocks = true) => t.put(sp, c.x + dx, c.y + dy, blocks);
+    const decal = (tile: Tile, x: number, y: number) => world.decals.push({ tile, x, y });
+    let draws = 0;
+    /** Le tirage suivant de la zone (de 0 à 1) : la zone est toujours la même. */
+    const rnd = () => hash2(draws++, salt, 4243);
+    /** Le masque d'une tache : superellipse de centre (dx, dy), de demi-axes rx × ry, au bord bruité ; ni chemin, ni eau, ni hors zone. */
+    const shape = (dx: number, dy: number, rx: number, ry: number, p = 2, noise = 0.3): Uint8Array => {
+      const cx = c.x + dx;
+      const cy = c.y + dy;
+      const mask = new Uint8Array(W * H);
+      for (let y = Math.floor(cy - ry - 1); y <= Math.ceil(cy + ry + 1); y++) {
+        for (let x = Math.floor(cx - rx - 1); x <= Math.ceil(cx + rx + 1); x++) {
+          if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || !inCell(x, y)) continue;
+          const i = ix(x, y);
+          if (!world.inside[i] || world.water[i] || world.path[i]) continue;
+          const d = (Math.abs(x + 0.5 - cx) / rx) ** p + (Math.abs(y + 0.5 - cy) / ry) ** p;
+          if (d < 1 + (hash2(x, y, salt) - 0.5) * noise) mask[i] = 1;
+        }
+      }
+      return mask;
+    };
+    /** Ôte ce qui poussait sur une tache : herbe haute, fleurs, petits décors sans pied. */
+    const scrub = (mask: Uint8Array) => {
+      for (let i = 0; i < mask.length; i++) if (mask[i]) world.tall[i] = 0;
+      world.flat = world.flat.filter((f) => !mask[ix(f.x, f.y)]);
+      world.objects = world.objects.filter((o) => !(o.sprite.trunk === 0 && mask[t.at(o.x / TILE, (o.y - 1) / TILE)]));
+    };
+    /** Un sol de la zone : une allée du Repaire (une tuile, ou un motif 2 × 2), bordée d'herbe déchiquetée. */
+    const lane = (mask: Uint8Array, fill: readonly Tile[]) => {
+      scrub(mask);
+      world.lanes!.push({ mask, fill });
+      return mask;
+    };
+    /** Un terrain bordé du jeu (neige, glace, lave, marais, roche), cuit avec le sol ; `block` : on n'y marche pas. */
+    const blob = (mask: Uint8Array, b: Blob, block = false) => {
+      useGrid(W, H);
+      cleanThin(mask, () => false);
+      scrub(mask);
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (b.fill) decal(b.fill, x, y);
+        decal(blobTile(mask, x, y, b), x, y);
+        if (block) world.blocked[i] = world.solid[i] = 1;
+      }
+      return mask;
+    };
+    /**
+     * Un plateau de roche, une vraie falaise (retour du joueur : « une espèce de falaise un peu mieux
+     * foutue ») : le terrain bordé, qu'on ne traverse pas, et sous son rebord sud une paroi de `rows`
+     * cases (WorldMap.faces, cuite comme le second étage des plateaux des runs).
+     */
+    const cliff = (mask: Uint8Array, b: Blob, rows: number) => {
+      blob(mask, b, true);
+      const wall = new Set<number>();
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i] || mask[i + W]) continue;
+        const x = i % W;
+        const y = (i / W) | 0;
+        const rim = blobTile(mask, x, y, b);
+        for (let r = 1; r <= rows; r++) {
+          const j = ix(x, y + r);
+          if (y + r >= H - 1 || world.water[j] || world.path[j]) break;
+          world.faces!.push({ tile: rim, x, y: y + r });
+          world.blocked[j] = world.solid[j] = 1;
+          world.tall[j] = 0;
+          wall.add(j);
+        }
+      }
+      world.flat = world.flat.filter((f) => !wall.has(ix(f.x, f.y)));
+      world.objects = world.objects.filter((o) => !(o.sprite.trunk === 0 && wall.has(t.at(o.x / TILE, (o.y - 1) / TILE))));
+    };
+    /**
+     * Sème `n` décors tirés de `pick`, chacun sur une case libre de la zone (de `area`, s'il est
+     * donné, et là où `near` le veut), à `gap` cases au moins de tout ce qui est déjà posé.
+     */
+    const scatter = (pick: readonly SpriteDef[], n: number, o: { gap?: number; blocks?: boolean; area?: Uint8Array; near?: (x: number, y: number) => boolean } = {}) => {
+      const gap = o.gap ?? 1.6;
+      for (let k = 0, tries = 0; k < n && tries < n * 40; tries++) {
+        const x = Math.floor(cell.x0 + 1 + rnd() * (cell.w - 2));
+        const y = Math.floor(cell.y0 + 1 + rnd() * (cell.h - 2));
+        const sp = pick[Math.floor(rnd() * pick.length)];
+        const span = Math.max(1, sp.trunk);
+        const left = x - Math.floor((span - 1) / 2);
+        let ok = true;
+        for (let dx = 0; dx < span && ok; dx++) ok = free(left + dx, y) && (!o.area || o.area[ix(left + dx, y)] === 1);
+        const at = { x: left + span / 2, y: y + 0.9 };
+        if (!ok || t.place.occupied(at, gap) || (o.near && !o.near(x, y))) continue;
+        t.put(sp, at.x, at.y, o.blocks ?? true);
+        k++;
+      }
+    };
+    /** Des fleurs à plat (elles ondulent) sur `n` cases libres de la zone (de `area`, s'il est donné). */
+    const flowers = (n: number, pick: readonly Tile[] = FLOWERS, area?: Uint8Array) => {
+      for (let k = 0, tries = 0; k < n && tries < n * 20; tries++) {
+        const x = Math.floor(cell.x0 + 1 + rnd() * (cell.w - 2));
+        const y = Math.floor(cell.y0 + 1 + rnd() * (cell.h - 2));
+        if (!free(x, y) || (area && !area[ix(x, y)]) || world.tall[ix(x, y)] || t.place.occupied({ x: x + 0.5, y: y + 0.9 }, 0.9) || world.flat.some((f) => f.x === x && f.y === y)) continue;
+        world.flat.push({ tile: pick[Math.floor(rnd() * pick.length)], x, y });
+        k++;
+      }
+    };
+    /** De l'herbe haute sur les cases libres d'une tache : on s'y cache les pieds (« les hautes herbes, pour la prairie »). */
+    const tallGrass = (mask: Uint8Array) => {
+      for (let i = 0; i < mask.length; i++) {
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (mask[i] && free(x, y) && !t.place.occupied({ x: x + 0.5, y: y + 0.9 }, 0.8)) world.tall[i] = 1;
+      }
+      world.flat = world.flat.filter((f) => !world.tall[ix(f.x, f.y)]);
+    };
+    /**
+     * Une paillasse (le carré de paille du dortoir, 3 × 3 cases, cuit avec le sol) au plus près de
+     * (dx, dy), son milieu : on y dort (build y couche un habitant), on ne la traverse pas.
+     */
+    const bed = (dx: number, dy: number) => {
+      const x0 = Math.round(c.x + dx - 1.5);
+      const y0 = Math.round(c.y + dy - 1.5);
+      for (let r = 0; r < 4; r++) {
+        for (let oy = -r; oy <= r; oy++) {
+          for (let ox = -r; ox <= r; ox++) {
+            if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+            const bx = x0 + ox;
+            const by = y0 + oy;
+            let ok = true;
+            for (let yy = 0; yy < 3 && ok; yy++) for (let xx = 0; xx < 3 && ok; xx++) ok = free(bx + xx, by + yy);
+            if (!ok || t.place.occupied({ x: bx + 1.5, y: by + 1.5 }, 2.2)) continue;
+            const { col, row } = CAMP_PROPS.hay;
+            for (let yy = 0; yy < 3; yy++) {
+              for (let xx = 0; xx < 3; xx++) {
+                decal([col + xx, row + yy], bx + xx, by + yy);
+                world.tall[ix(bx + xx, by + yy)] = 0;
+                t.place.block(bx + xx, by + yy);
+              }
+            }
+            world.flat = world.flat.filter((f) => f.x < bx || f.x > bx + 2 || f.y < by || f.y > by + 2);
+            t.place.take({ x: bx + 1.5, y: by + 2.1 });
+            home.beds.push({ x: bx, y: by });
+            return;
+          }
+        }
+      }
+    };
+    /** Le sol de toute la zone : un rectangle aux coins arrondis, à peine en retrait de son cadre. */
+    const zone = shape(0, cell.row === 2 ? 0.7 : 0, cell.w / 2 - 0.3, cell.h / 2 + (cell.row === 2 ? 0.7 : -0.2), 5, 0.25);
+    const glowShard = (k: number, glow: string): SpriteDef => ({ ...CAVE.shards[k], glow });
+    switch (home.habitat.type) {
+      case 'flying': {
+        // Perchoir : un piton enneigé (le plateau de la Montagne glacée, et sa paroi), la statue ailée
+        // à son sommet entre deux sapins, d'autres sapins coiffés de neige, des souches où se poser.
+        blob(zone, BLOB.snow);
+        cliff(shape(0, -2.8, 4.4, 1.6, 2.4, 0.3), BLOB.cliffSnow, 2);
+        put(CAMP_PROPS.statue, 0, -2.6);
+        put(TREES.snowy[4], -2.8, -3.2);
+        put(TREES.snowy[1], 3, -3.4);
+        bed(-5.4, 2.4);
+        bed(4.8, 2.6);
+        scatter(TREES.snowy, 4, { gap: 2.6 });
+        scatter([CAMP_PROPS.stump, ...PROPS.stump], 3, { gap: 2 });
+        scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 4);
+        home.floor = { x: c.x, y: c.y + 2.8, rx: 5.5, ry: 1.2 };
+        break;
+      }
+      case 'water': {
+        // Mare : une grande mare (l'eau du lac : on y nage, les nageurs y barbotent) sur une plage de
+        // sable, des nénuphars, des rochers, des roseaux tout autour, deux paillasses sur le sable.
+        lane(zone, LANE.sand);
+        const pond = { x: c.x, y: c.y - 0.9 };
+        const pool = shape(0, -0.9, 5.4, 2.7, 2, 0.3);
+        for (let i = 0; i < pool.length; i++) {
+          if (!pool[i]) continue;
+          world.water[i] = 1;
+          world.tall[i] = 0;
+          world.blocked[i] = world.solid[i] = 0;
+        }
+        scrub(pool);
+        const deep = [...pool.keys()].filter((i) => pool[i] && [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1].every((d) => world.water[i + d]));
+        for (const [k, i] of deep.filter((_, k) => k % 5 === 2).slice(0, 4).entries()) world.lilies.push({ tile: LILIES.pond[k % LILIES.pond.length], x: i % W, y: (i / W) | 0 });
+        const rock = deep[Math.floor(deep.length * 0.7)];
+        if (rock !== undefined) put(PROPS.waterRocks[0], (rock % W) + 1 - c.x, ((rock / W) | 0) + 0.9 - c.y);
+        bed(-6, 2.8);
+        bed(5.6, 2.8);
+        scatter(PROPS.reeds, 10, { blocks: false, gap: 1.1, near: (x, y) => [1, -1, W, -W].some((d) => world.water[ix(x, y) + d]) });
+        scatter([TREES.round[0], TREES.round[1]], 2, { gap: 3, near: (x) => Math.abs(x + 0.5 - c.x) > 5.5 });
+        home.pond = pond;
+        home.floor = { x: c.x, y: c.y + 3.2, rx: 5, ry: 0.8 };
+        break;
+      }
+      case 'bug': {
+        // Sous-bois : des arbres serrés, une hutte de mousse, des troncs couchés, des souches, des
+        // champignons, et de l'herbe haute partout où l'on peut ; des lucioles (ZONE_LOOK).
+        put(CAMP_PROPS.mossHut, -4.2, -0.9);
+        bed(-0.4, -2.6);
+        bed(5, 2.2);
+        scatter([...TREES.small, ...TREES.pineSmall, TREES.round[2], TREES.round[3]], 7, { gap: 2.4 });
+        scatter(PROPS.log, 2, { gap: 2 });
+        scatter(PROPS.stump, 3);
+        scatter(PROPS.mushrooms, 8, { blocks: false, gap: 1 });
+        scatter(PROPS.bunches, 6, { blocks: false, gap: 1.2 });
+        tallGrass(zone);
+        break;
+      }
+      case 'grass': {
+        // Jardin : deux massifs de tournesols, un bac garni, une rangée de tournesols qui ondulent,
+        // des hortensias, des massifs, des pots, deux arbres, et des fleurs partout ; du pollen.
+        put(TOWN_DECOR.sunflowers, -4.6, -2.2);
+        put(TOWN_DECOR.sunflowers, 4.6, -2.4);
+        put(TOWN_DECOR.planters[0], 0, -3.2);
+        for (let k = 0; k < 5; k++) put(TOWN_DECOR.sunflowerField, -2 + k, -0.6, false);
+        put(TOWN_DECOR.hydrangeas[0], -1.6, 1.6, false);
+        put(TOWN_DECOR.hydrangeas[1], 2.2, 1.8, false);
+        bed(-6.2, 2.4);
+        bed(5.8, 2.4);
+        scatter(TOWN_DECOR.bushes, 4, { gap: 1.8 });
+        scatter([TREES.round[0], TREES.round[1]], 2, { gap: 3 });
+        scatter(TOWN_DECOR.pots, 3);
+        flowers(32);
+        break;
+      }
+      case 'steel': {
+        // Forge : un dallage gris entre quatre piliers, la statue de métal au fond, deux braseros (des
+        // torches allumées), du minerai, des caisses et des tonneaux ; des étincelles (ZONE_LOOK).
+        lane(shape(0, -0.6, 6.6, 3.6, 4, 0.2), [EXTRA.brickGrey.to]);
+        for (const [dx, dy] of [[-5.8, -3.3], [5.8, -3.3], [-5.8, 2.6], [5.8, 2.6]] as const) put(TOWN_DECOR.gatePost, dx, dy);
+        put(TOWN_DECOR.statue, 0, -2.6);
+        put(CAMP_PROPS.torch, -2.4, -2.6);
+        put(CAMP_PROPS.torch, 2.4, -2.6);
+        bed(-3.4, 1.6);
+        bed(3.4, 1.6);
+        scatter([TOWN_DECOR.crates, ...CAMP_PROPS.barrels], 5, { gap: 1.6 });
+        scatter([...PROPS.boulder, CAVE.rocks[0], CAVE.rocks[2]], 3, { gap: 2.2 });
+        break;
+      }
+      case 'fighting': {
+        // Tatami : la salle d'entraînement au toit rouge (celle du Dojo des runs) au fond, son tatami
+        // devant (trois fois les nattes d'Essentials), trois mannequins sur la terre battue, un
+        // brasero ; les paillasses des élèves de part et d'autre de la salle (celle de gauche se
+        // serre contre le mur : le sentier de l'est longe tout le bord ouest de la case).
+        put(DOJO_HALL, 0.3, -1);
+        for (let dy = 0; dy < DOJO_MAT.h; dy++) {
+          for (let dx = 0; dx < DOJO_MAT.w * 3; dx++) {
+            decal([DOJO_MAT.tile[0] + (dx % DOJO_MAT.w), DOJO_MAT.tile[1] + dy], X - 4 + dx, Y + dy);
+            world.tall[ix(X - 4 + dx, Y + dy)] = 0;
+          }
+        }
+        world.flat = world.flat.filter((f) => f.x < X - 4 || f.x > X + 4 || f.y < Y || f.y > Y + 1);
+        const { col, row, w, h } = CAMP_PROPS.dirt;
+        for (const dx of [-6, 0, 6]) for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) decal([col + xx, row + yy], X + dx - 1 + xx, Y + 2 + yy);
+        home.dummies = [
+          { x: c.x - 5.5, y: c.y + 3.5 },
+          { x: c.x + 0.5, y: c.y + 3.5 },
+          { x: c.x + 6.5, y: c.y + 3.5 },
+        ];
+        bed(-4.6, -2.6);
+        bed(6, -2.6);
+        put(CAMP_PROPS.torch, 4.2, -1.2);
+        scatter([PROPS.boulder[1], TOWN_DECOR.crates], 2, { gap: 2.4 });
+        home.floor = { x: c.x, y: c.y + 2.4, rx: 4, ry: 0.8 };
+        break;
+      }
+      case 'ice': {
+        // Banquise : de la neige d'un bord à l'autre, une grande plaque de glace, un rocher enneigé et
+        // sa paroi, un tipi, des cristaux qui luisent la nuit, des sapins enneigés ; il neige.
+        blob(zone, BLOB.snow);
+        blob(shape(1.2, 0.6, 4.6, 2.2, 2, 0.35), BLOB.ice);
+        cliff(shape(-5, -3, 2.2, 1.1, 2, 0.3), BLOB.cliffSnow, 1);
+        put(CAMP_PROPS.tepee, 5, -1.2);
+        bed(-6, 2.6);
+        bed(1.6, -3.4);
+        scatter(PROPS.iceCrystals, 6, { gap: 1.6 });
+        scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 4, { gap: 2 });
+        scatter(TREES.snowy, 3, { gap: 3 });
+        break;
+      }
+      case 'normal': {
+        // Pâturage : de l'herbe haute d'un bord à l'autre (« les hautes herbes, pour la prairie »), une
+        // grange de chaume, trois paillasses, des tonneaux, des rondins, deux grands arbres.
+        put(CAMP_PROPS.thatchHut, -4.4, -1);
+        bed(1, -3.2);
+        bed(5.2, -3.2);
+        bed(-1.2, 2.8);
+        put(CAMP_PROPS.barrels[0], -1.8, -1.3);
+        put(CAMP_PROPS.barrels[1], -0.9, -1.1);
+        put(CAMP_PROPS.logs, 4.4, 1.8);
+        scatter([TREES.round[1], TREES.roundB[1]], 2, { gap: 3 });
+        scatter([TOWN_DECOR.crates], 1);
+        tallGrass(zone);
+        break;
+      }
+      case 'poison': {
+        // Marais : un sol de boue (« le marécage avec le sable boueux »), trois mares d'eau croupie où
+        // l'on n'entre pas, des nénuphars, des roseaux, des arbres morts, des champignons géants ; des
+        // bulles qui crèvent (ZONE_LOOK).
+        lane(zone, [GROUND.mud]);
+        const wet = new Uint8Array(W * H);
+        for (const [dx, dy, rx, ry] of [
+          [-3.6, -1.6, 3.2, 1.7],
+          [3.6, 1.2, 2.8, 1.5],
+          [-0.8, 3.2, 1.8, 1],
+        ] as const) {
+          const pool = blob(shape(dx, dy, rx, ry, 2, 0.35), BLOB.swamp, true);
+          let n = 0;
+          for (let i = W; i < pool.length - W && n < 2; i++) {
+            if (!pool[i]) continue;
+            wet[i] = 1;
+            if (pool[i - 1] && pool[i + 1] && pool[i - W] && pool[i + W] && hash2(i, salt, 3) < 0.2) {
+              world.lilies.push({ tile: LILIES.swamp[n % LILIES.swamp.length], x: i % W, y: (i / W) | 0 });
+              n++;
+            }
+          }
+        }
+        bed(4.4, -3.2);
+        bed(-6.2, 2.4);
+        scatter(TREES.dead, 2, { gap: 3 });
+        scatter(PROPS.tallMushroom, 4, { gap: 1.6 });
+        scatter(PROPS.mushrooms, 8, { blocks: false, gap: 1 });
+        scatter(PROPS.reeds, 6, { blocks: false, gap: 1.2, near: (x, y) => [1, -1, W, -W].some((d) => world.blocked[ix(x, y) + d] && world.solid[ix(x, y) + d]) });
+        break;
+      }
+      case 'ground': {
+        // Dune : du sable d'un bord à l'autre, des cactus, des palmiers, des rochers, des cailloux ; le
+        // vent y soulève le sable (ZONE_LOOK).
+        lane(zone, LANE.sand);
+        bed(-5.4, -2.4);
+        bed(4.2, 2.2);
+        scatter(PROPS.cactus, 6, { gap: 2 });
+        scatter(TREES.palm, 3, { gap: 3.2 });
+        scatter([...PROPS.rockSmall, ...PROPS.boulder], 5, { gap: 2 });
+        scatter(CAVE.pebbles, 4, { blocks: false, gap: 1 });
+        break;
+      }
+      case 'electric': {
+        // Centrale : des champs de lampadaires allumés (« des champs électriques ») sur une herbe
+        // sèche ; au milieu, une dalle, la borne et le soigneur ; des éclats jaunes qui luisent, et des
+        // étincelles qui crépitent (ZONE_LOOK).
+        lane(zone, [GROUND.dry]);
+        lane(shape(0, -0.4, 3.4, 1.8, 4, 0.2), LANE.squares);
+        put(CAMP_PROPS.pc, -0.7, -0.4);
+        put(CAMP_PROPS.healer, 1.1, -0.4);
+        for (const dx of [-6, -3, 3, 6]) for (const dy of [-3.2, 2.9]) put(LAMP, dx, dy);
+        bed(-4.6, 0.2);
+        bed(4.6, 0.2);
+        scatter([glowShard(0, '255,226,90'), glowShard(1, '255,226,90')], 7, { blocks: false, gap: 1.4 });
+        scatter(PROPS.boulder, 2, { gap: 2.4 });
+        break;
+      }
+      case 'fire': {
+        // Coulée de lave : une terre de cailloux sombres, trois coulées de lave bordées de roche (on n'y entre pas),
+        // trois braseros, des arbres morts, des rochers ; des braises qui montent (ZONE_LOOK).
+        lane(zone, [GROUND.cobble]);
+        for (const [dx, dy, rx, ry] of [
+          [-2.2, -2, 4.8, 1.5],
+          [4.2, 1.6, 2.8, 1.6],
+          [-5, 2.8, 1.8, 1.1],
+        ] as const) {
+          blob(shape(dx, dy, rx, ry, 2, 0.35), BLOB.lava, true);
+        }
+        put(CAMP_PROPS.torch, -6.6, -2.6);
+        put(CAMP_PROPS.torch, 0.6, 1.2);
+        put(CAMP_PROPS.torch, 6.6, -2.8);
+        bed(4.6, -3.2);
+        bed(-0.8, 3.4);
+        scatter(TREES.dead, 2, { gap: 3 });
+        scatter([...PROPS.boulder, ...PROPS.rockSmall, CAVE.rocks[1]], 5, { gap: 2 });
+        break;
+      }
+      case 'psychic': {
+        // Sanctuaire : un dallage pâle, la dalle gravée de l'Autel au milieu et son cristal qui luit
+        // violet, quatre urnes, des pierres pâles ; deux plaques de neige (la colonne du froid).
+        lane(shape(0, 0.4, 5.8, 3.4, 4, 0.2), [EXTRA.whitePath.to]);
+        for (let yy = 0; yy < ALTAR_FLOOR.h; yy++) for (let xx = 0; xx < ALTAR_FLOOR.w; xx++) decal([ALTAR_FLOOR.tile[0] + xx, ALTAR_FLOOR.tile[1] + yy], X - 2 + xx, Y - 1 + yy);
+        put({ ...CAVE.crystal, glow: '200,140,255' }, 0, 0.9);
+        for (const [k, [dx, dy]] of ([[-3, -1.4], [3, -1.4], [-3, 3], [3, 3]] as const).entries()) put(ALTAR_PROPS.urns[k % 2], dx, dy);
+        blob(shape(-6, -3.4, 1.8, 1.1, 2, 0.35), BLOB.snow);
+        blob(shape(6.2, 3.6, 1.6, 1, 2, 0.35), BLOB.snow);
+        bed(-5.8, 1.8);
+        bed(5.8, -1.2);
+        scatter(PROPS.paleStones, 6, { gap: 1.4 });
+        scatter(PROPS.paleRocks, 2, { gap: 2.4 });
+        break;
+      }
+      case 'fairy': {
+        // Fontaine : le bassin d'Essentials et son jet, au milieu d'un tapis de fleurs roses, des
+        // hortensias, des massifs, deux arbres ; des pétales qui tombent (ZONE_LOOK).
+        world.fountains.push({ x: X - 1, y: Y - 1 });
+        for (let y = Y - 1; y <= Y + 1; y++) {
+          for (let x = X - 1; x <= X + 1; x++) {
+            world.blocked[ix(x, y)] = world.solid[ix(x, y)] = 1;
+            world.tall[ix(x, y)] = 0;
+          }
+        }
+        world.flat = world.flat.filter((f) => f.x < X - 1 || f.x > X + 1 || f.y < Y - 1 || f.y > Y + 1);
+        t.place.take({ x: X + 0.5, y: Y + 1 });
+        put(TOWN_DECOR.hydrangeas[1], -3.2, 1.8, false);
+        put(TOWN_DECOR.hydrangeas[1], 3.4, 2, false);
+        put(TOWN_DECOR.hydrangeas[0], 0.2, -2.6, false);
+        bed(-5.8, -1.8);
+        bed(5.8, 2.2);
+        scatter([CAMP_PROPS.garden.pink], 8, { gap: 1.3 });
+        scatter(TOWN_DECOR.bushes, 3, { gap: 2 });
+        scatter([TREES.round[0], TREES.roundB[0]], 2, { gap: 3 });
+        flowers(40, FLOWERS.slice(3));
+        break;
+      }
+      case 'ghost': {
+        // Cimetière : deux rangées de stèles (les gargouilles de l'Autel, sur leur socle), la grande
+        // gargouille au fond, des pierres pâles, des arbres creux et morts, des éclats violets ; des feux
+        // follets qui errent, sous une teinte violette (ZONE_LOOK). Le tileset n'a pas de tombes.
+        for (const [r, dy] of [-0.6, 1.8].entries()) for (const [k, dx] of [-4, 0, 4].entries()) put(ALTAR_PROPS.statues[(k + r) % 2], dx, dy);
+        put(ALTAR_PROPS.tall, 0, 4);
+        bed(-6.4, -1.4);
+        bed(6.4, -1.4);
+        scatter(TREES.hollow, 2, { gap: 3 });
+        scatter(TREES.dead, 1, { gap: 3 });
+        scatter(PROPS.paleStones, 4, { gap: 1.4 });
+        scatter([glowShard(1, '190,120,255'), glowShard(2, '190,120,255')], 5, { blocks: false, gap: 1.4 });
+        scatter(PROPS.mushrooms, 4, { blocks: false, gap: 1 });
+        break;
+      }
+      case 'rock': {
+        // Éboulis : du gravier d'un bord à l'autre, deux pans de roche et leur paroi, les stalagmites
+        // des grottes (Essentials), de gros rochers, des cailloux.
+        lane(zone, LANE.gravel);
+        cliff(shape(-4, 2, 2.6, 1.2, 2, 0.3), BLOB.caveRock, 1);
+        cliff(shape(4.6, 2.8, 2, 1, 2, 0.3), BLOB.caveRock, 1);
+        bed(-6, -1.8);
+        bed(1, -2.2);
+        scatter((['grey', 'brown', 'moss'] as const).map((k) => stalagmiteSprite(k)), 6, { gap: 1.8 });
+        scatter(CAVE.rocks, 4, { gap: 2 });
+        scatter(PROPS.boulder, 2, { gap: 2.4 });
+        scatter(PROPS.rockSmall, 4, { gap: 1.4 });
+        break;
+      }
+      case 'dark': {
+        // Falaise (à la place de la grotte, où l'on croyait pouvoir entrer : retour du joueur) : un haut
+        // plateau de roche et sa paroi de deux cases, des arbres sombres à son sommet ; à son pied, à
+        // l'ombre, deux paillasses, des arbres morts et des champignons.
+        cliff(shape(0, -2.4, 6, 2, 3, 0.25), BLOB.caveRock, 2);
+        put(TREES.dark[0], -3.6, -2.6);
+        put(TREES.coniferDark[0], 0, -3);
+        put(TREES.dark[1], 3.8, -2.4);
+        bed(-3.6, 3.4);
+        bed(3.6, 3.6);
+        scatter(TREES.dead, 2, { gap: 3, near: (x) => Math.abs(x + 0.5 - c.x) > 6 });
+        scatter(PROPS.mushrooms, 6, { blocks: false, gap: 1 });
+        scatter([CAVE.rocks[1], ...PROPS.rockSmall], 3, { gap: 1.8 });
+        home.floor = { x: c.x, y: c.y + 3.6, rx: 5, ry: 1 };
+        break;
+      }
+      case 'dragon': {
+        // Nid du dragon : un plateau de roche brune et sa paroi, le cristal qui luit à son sommet, un nid
+        // de paille au pied, une petite coulée de lave (le volcan est à côté), des rochers.
+        cliff(shape(0.4, -2.2, 4.6, 2, 2.6, 0.3), BLOB.cliff, 2);
+        put(CAVE.crystal, 0.4, -2.2, false);
+        put(CAVE.rocks[1], -2.6, -2.8, false);
+        put(PROPS.rockSmall[0], 3, -3, false);
+        blob(shape(-5.6, 3.6, 1.8, 1.1, 2, 0.35), BLOB.lava, true);
+        bed(0.4, 3.4);
+        bed(5.4, 3.6);
+        scatter([...PROPS.boulder, ...CAVE.rocks], 4, { gap: 2.2 });
+        scatter(TREES.dead, 1, { gap: 3 });
+        home.floor = { x: c.x + 1, y: c.y + 3.6, rx: 4.5, ry: 1 };
+        break;
+      }
+    }
   }
 
   /**
@@ -1497,7 +2265,7 @@ export class Camp {
     else if (Math.hypot(w.goal.x - a.x, w.goal.y - a.y) < 0.4) {
       const ang = Math.random() * Math.PI * 2;
       const r = 0.6 + Math.random() * w.radius;
-      const g = { x: w.home.x + Math.cos(ang) * r, y: w.home.y + Math.sin(ang) * r };
+      const g = { x: w.home.x + Math.cos(ang) * r, y: w.home.y + Math.sin(ang) * r * ((w.ry ?? w.radius) / w.radius) };
       const i = Math.floor(g.y - 0.25) * world.w + Math.floor(g.x);
       if (!w.water || world.water[i]) w.goal = g;
       w.wait = 1.5 + Math.random() * 3;

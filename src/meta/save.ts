@@ -20,6 +20,7 @@ import { campCapacity, RESOURCE_IDS, type BuildingId, type CsId, type ResourceId
 import { GARDEN, MATERIALS, NECTARS, OLD_SEEDS } from './crafting';
 import { MISSIONS, type MissionId } from './missions';
 import { sanitizeContracts, sanitizeQuests, type Contract, type QuestId } from './quests';
+import { habitatLevels, isHabitat, type PokeType } from './habitats';
 
 /** Une recrue qui attend au Repaire ; `shiny` : un chromatique vaincu en run (meta/shiny.ts). */
 export interface Candidate {
@@ -99,6 +100,11 @@ export interface Save {
   builtAt: Partial<Record<BuildingId, number>>;
   /** Lits superposés achetés chez le bâtisseur (catalog.ts, BUNKS) : +2 places chacun. */
   bunks: number;
+  /**
+   * Les habitats du vallon bâtis par le bâtisseur, par type (meta/habitats.ts), dans l'ordre où on
+   * les a bâtis : chacun donne des niveaux de départ aux Pokémon de son type. Ajout du 8 décembre 2026.
+   */
+  habitats: PokeType[];
   /**
    * Records de la sauvegarde (A-FAIRE 1.11), montrés au bilan de fin de run :
    * la salle la plus lointaine, le plus de K.O. en une run, la victoire la
@@ -228,6 +234,7 @@ const DEFAULTS: Save = {
   built: [],
   builtAt: {},
   bunks: 0,
+  habitats: [],
   records: { rooms: 0, kos: 0, fastestWin: null },
   levels: {},
   candies: 0,
@@ -333,6 +340,7 @@ export function migrate(save: Save): Save {
   // Bâtis avant builtAt : comme s'ils dataient d'avant la dernière run.
   save.builtAt = save.builtAt && typeof save.builtAt === 'object' ? save.builtAt : {};
   save.bunks = Math.max(0, Math.floor(Number(save.bunks) || 0));
+  save.habitats = Array.isArray(save.habitats) ? [...new Set(save.habitats.filter(isHabitat))] : [];
   const rec = (save.records ?? {}) as Partial<Save['records']>;
   save.records = { rooms: Math.max(0, Number(rec.rooms) || 0), kos: Math.max(0, Number(rec.kos) || 0), fastestWin: Number(rec.fastestWin) > 0 ? Number(rec.fastestWin) : null };
   save.newsSeen = save.newsSeen && typeof save.newsSeen === 'object' ? save.newsSeen : {};
@@ -390,8 +398,12 @@ export function writeSave(save: Save): void {
 
 export const level = (save: Save, id: UpgradeId): number => save.upgrades[id] ?? 0;
 
-/** Niveau de départ d'un individu : le niveau de base, plus ses Super Bonbons. */
-export const startLevel = (save: Save, uid: number, base: number): number => base + (save.levels[uid] ?? 0);
+/**
+ * Niveau de départ d'un individu : le niveau de base, plus ses Super Bonbons (et l'entraînement), plus
+ * les habitats du vallon bâtis pour ses types (meta/habitats.ts) : deux niveaux par habitat, quatre
+ * pour un Pokémon à deux types dont les deux habitats sont bâtis.
+ */
+export const startLevel = (save: Save, uid: number, base: number): number => base + (save.levels[uid] ?? 0) + habitatLevels(save.habitats, speciesOf(save, uid));
 
 /** Les Pokémon qu'on peut emmener (uid) : tous les individus, dans l'ordre de leur arrivée. */
 export const roster = (save: Save): number[] => (save.started ? Object.keys(save.mons).map(Number) : []);

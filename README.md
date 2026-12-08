@@ -1912,6 +1912,102 @@ stalagmites des grottes de Pokémon Essentials.
   au préavis, dressées, fêlées, puis brisées (deux coups sur trois pièges : trois tas d'éboulis,
   partis 2 s après). Aucune erreur dans la console.
 
+## Les habitats du vallon (8 décembre 2026)
+
+Demande du joueur : « des zones qui sont archétypes de chaque type de Pokémon […] on les achète au
+charpentier, et quand on les débloque, ça donne des bonus de départ aux Pokémon du type associé. Et
+un Pokémon de double type, si on a les deux zones correspondantes, ça fait un double bonus. »
+
+- **Les dix-huit habitats** (`meta/habitats.ts`, `HABITATS`) : un par type, chacun avec son nom, sa
+  carte et sa réplique d'habitant. Pâturage, Jardin, Tatami, Mare, Banquise, Perchoir, Fontaine,
+  Sanctuaire, Grotte au nord ; Sous-bois, Dune, Éboulis, Marais, Coulée de lave, Centrale, Forge,
+  Cimetière, Nid du dragon au sud.
+- **Le bonus** : chaque habitat bâti donne `HABITAT_LEVELS` (2) niveaux de départ aux Pokémon de son
+  type ; un Pokémon à deux types en gagne 4 si ses deux habitats sont bâtis. C'est `startLevel`
+  (`meta/save.ts`) qui l'ajoute, comme le Super Bonbon et l'entraînement : il se voit partout où le
+  niveau s'affiche (équipe, départ, run). Les types viennent de `src/data/types.json`, tiré des
+  fiches PokéAPI par `scripts/build-types.ts` (516 espèces et formes) : on les lit sans attendre le
+  chargement d'une fiche.
+- **Le prix** (`habitatCost`) : bois, pierre et vivres, 8 / 6 / 4 pour le premier, +2 de chaque à
+  chaque nouvel habitat (42 / 40 / 38 pour le dernier). Une fois tout le camp bâti, les ressources
+  des coffres et des missions ont enfin de quoi servir.
+- **Chez Charpenti** (`ui/campscreen.ts`, `renderHabitats`) : un onglet « Habitats n / 18 » à côté des
+  chantiers. Les cartes à bâtir d'abord, celles des types de l'équipe en tête, avec le nombre de
+  membres qui en profiteraient. Sur la fiche d'un membre, une pastille « ⌂ +2 » (ou +4) dit d'où
+  vient son bonus.
+- **Le vallon** (`run/camp.ts`, `VALLEY`, `buildValley`, `decorateHabitat` ; agrandi le soir même,
+  voir « Le vallon, en grand ») : la carte du camp descend de 66 à 88 rangées (`CAMP_H`, `generate.ts`), le lac et tout le camp gardent leur place
+  (`CAMP_LAKE`). Au premier habitat bâti, une prairie s'ouvre au sud du lac, et deux sentiers de
+  terre y descendent de part et d'autre de l'eau jusqu'à une promenade entre deux rangées de neuf
+  parcelles. Une parcelle pas encore bâtie a son panneau. Chaque habitat est fait des tuiles et des
+  objets du jeu : la mare a sa vraie eau et ses nénuphars, la coulée de lave, le marais et le nid
+  du dragon leurs blobs bordés, le Tatami la salle du Dojo et deux nattes, la Fontaine la fontaine
+  du camp, la Centrale deux lampadaires allumés la nuit.
+- **Les habitants** : chaque habitat loge deux libérés de son type, les derniers venus d'abord, en
+  plus des libérés du camp. Ceux qui nagent ne vont qu'à la Mare, où ils barbotent ; au Tatami, ils
+  frappent un mannequin comme au terrain d'entraînement. Ils parlent de leur habitat avant leurs
+  propres répliques.
+- **En ligne** : l'hôte envoie ses habitats avec son camp (`net/net.ts`, message `camp`) ; les
+  invités voient son vallon, et gardent leurs propres bonus.
+- Essayé sous `?debug` : les dix-huit décors bâtis (vue de toute la carte), l'achat (ressources
+  prises, prix suivant à 10 / 8 / 6, camp rebâti, notification), Pikachu de N.10 à N.12 avec la
+  Centrale, la pastille de sa fiche ; `habitatLevels` rend 4 pour Léviator (Eau et Vol) avec la
+  Mare et le Perchoir, 2 avec la Mare seule. La Centrale de nuit, en jeu. Aucune erreur dans la
+  console.
+
+## Le vallon, en grand : du froid au feu (8 décembre 2026)
+
+Retour du joueur, le soir même : « je veux que la zone au sud soit plus large […] et que chaque zone
+de Pokémon par type soit plus grande. Et qu'on puisse en retrouver un Pokémon ou deux qui traînent,
+voire trois […] avec des paillasses pour dormir […] Parce que sinon, on comprend pas trop. » Et :
+« la zone en lave tout à droite, la zone en glace tout à gauche, tu traverses un désert entre temps,
+après tu traverses des champs électriques […] un marécage, avec les effets […] les hautes herbes,
+pour la prairie, le marécage avec le sable boueux ». Sur la Grotte : « on a l'impression qu'on peut
+rentrer, mais en fait, on peut pas rentrer. Ou sinon, tu fais une espèce de falaise un peu mieux
+foutue ».
+
+- **Une carte plus grande** (`world/generate.ts`, `CAMP_W`, `CAMP_H`) : 104 colonnes sur 108 rangées
+  (88 sur 88 avant). Le camp et le lac gardent leur place : tout se compte depuis le centre et
+  `CAMP_LAKE`.
+- **Une grille de six sur trois** (`run/camp.ts`, `VALLEY`, `habitatCell`) : six colonnes de 16
+  tuiles, trois rangées d'environ 10,5. Deux promenades passent entre les rangées, trois liaisons
+  les relient (à gauche, au milieu, à droite), et les deux sentiers du camp descendent sur la
+  première. Chaque parcelle est une clairière arrondie taillée dans la forêt (une superellipse,
+  `Pocket.p`) ; une parcelle pas encore bâtie reste de la forêt, avec son panneau au bord de la
+  promenade.
+- **Du froid au feu** (`meta/habitats.ts`, l'ordre de `HABITATS` suit la grille) : chaque rangée va
+  du froid, à l'ouest, au chaud, à l'est. La rangée du milieu est la traversée : Banquise, Pâturage
+  (hautes herbes), Marais (boue), Dune (désert), Centrale (champs électriques), Coulée de lave. Au
+  nord : Perchoir (un piton enneigé), Mare, Sous-bois, Jardin, Forge, Tatami. Au sud : Sanctuaire,
+  Fontaine, Cimetière, Éboulis, Falaise, Nid du dragon.
+- **Un sol et une ambiance par habitat** (`decorateHabitat`, `ZONE_LOOK`) : neige, glace, sable,
+  boue, terre sèche, dalles, gravier ou cailloux sombres, faits des vraies tuiles de terrain
+  (`world.decals`), et les hautes herbes du jeu au Pâturage et au Sous-bois (`world.tallGrass`). Par
+  dessus, une teinte (`AmbientZone`, `world.zones`, en dégradé radial) et des particules qui ne
+  tombent que sur la parcelle : neige, sable, pollen, lucioles, braises, et quatre nouvelles sortes
+  (`render/particles.ts`) : les étincelles (brèves, elles luisent), les bulles (elles montent et
+  crèvent), les feux follets (ils luisent violet) et les pétales (roses, poussés du bord).
+- **Des paillasses et des habitants** : chaque habitat a deux ou trois paillasses de foin (la paille
+  d'Essentials, 3 sur 3), et deux ou trois habitants. Les libérés du type d'abord (jusqu'à trois),
+  puis des Pokémon sauvages du type, de passage (`Habitat.visitors`, des espèces qui ont leurs
+  planches PMD). Le premier et le troisième dorment sur leur paillasse ; les nageurs barbotent dans
+  la Mare, les combattants frappent les mannequins du Tatami, les autres flânent sur la parcelle.
+  Un visiteur dit ses propres répliques s'il en a, sinon une des trois du vallon (`VISITOR_LINES`).
+- **La Falaise plutôt que la Grotte** : l'habitat Ténèbres n'a plus d'entrée de grotte où l'on ne
+  peut pas entrer. C'est une haute falaise : un plateau de roche, deux rangées de paroi
+  (`world.faces`, des tranches de la tuile de bord, dessinées comme la falaise des salles), des
+  arbres sombres au sommet et les paillasses à son pied. Le piton du Perchoir, le rocher de la
+  Banquise, les pans de l'Éboulis et le plateau du Nid du dragon ont aussi leur paroi.
+- **Des décors revus** : la Coulée de lave sur des cailloux sombres (la terre se confondait avec le
+  sentier), le Cimetière avec des stèles (les gargouilles de l'Autel : le tileset n'a pas de
+  tombes), le Sanctuaire avec un cristal violet sur la dalle de l'Autel, le Tatami avec une
+  paillasse de chaque côté de la salle. Charpenti dit où est le froid et où est la lave.
+- Essayé sous `?debug`, sur une sauvegarde aux dix-huit habitats bâtis et un seul Pokémon (tout le
+  vallon est donc peuplé de visiteurs) : la carte entière, parcelle par parcelle ; en jeu, de nuit,
+  la Dune et la Centrale (sable, étincelles, lampadaires), le Pâturage (hautes herbes, deux
+  dormeurs sur leur paillasse, un flâneur), le Marais. 56 habitants, 2118 objets, le camp bâti en 152 ms, aucune erreur dans la
+  console.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait
