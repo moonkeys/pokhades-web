@@ -1599,7 +1599,7 @@ export class CampScreen {
     const save = ctx.save;
     const owned = save.habitats;
     const quote = owned.length
-      ? `Le vallon, au sud du lac, prend forme : on y descend par les sentiers, de part et d’autre de l’eau. Chaque habitat donne +${HABITAT_LEVELS} niveaux de départ aux Pokémon de son type ; un Pokémon à deux types gagne les deux, si ses deux habitats sont bâtis.`
+      ? `Le vallon, au sud du lac, prend forme : on y descend par les sentiers, de part et d’autre de l’eau. Le froid à l’ouest, la lave à l’est, et entre les deux, la prairie, le marais, le désert. Chaque habitat donne +${HABITAT_LEVELS} niveaux de départ aux Pokémon de son type ; un Pokémon à deux types gagne les deux, si ses deux habitats sont bâtis.`
       : `Au sud du lac, derrière la forêt, il y a un vallon. Bâtissons-y un habitat par type : les libérés du type s’y installeront, et l’équipe partira plus forte. +${HABITAT_LEVELS} niveaux de départ aux Pokémon du type ; deux habitats pour un Pokémon à deux types, et c’est +${HABITAT_LEVELS * 2}.`;
     el('p', 'cs-quote', main, quote);
     const grid = el('div', 'cs-grid', main);

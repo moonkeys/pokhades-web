@@ -1143,6 +1143,16 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   fait : un raccourci vers le vallon (un pont, un passeur) ; un bonus
   autre qu'en niveaux (statistique, objet tenu) ; les habitats dans le plan
   du monde.
+- Le vallon, en grand (8 décembre 2026, README, « Le vallon, en grand : du
+  froid au feu ») : carte de 104 sur 108, grille de six sur trois du froid
+  (ouest) au feu (est), un sol, une teinte et des particules par habitat,
+  deux ou trois paillasses et deux ou trois habitants (libérés, sinon
+  sauvages de passage), la Falaise à la place de la Grotte. À juger en
+  jeu : la marche jusqu'à la rangée du sud ; les teintes de jour (réglées
+  de nuit) ; les stèles du Cimetière (des gargouilles, faute de tombes) ;
+  la densité des particules. Pas fait : des tombes et un sol de cendre
+  dessinés exprès ; des habitants qui changent de parcelle (un visiteur qui
+  passe d'un habitat à l'autre) ; les habitats sur le plan du camp.
 
 ## 3. Déjà notés, toujours en attente
 

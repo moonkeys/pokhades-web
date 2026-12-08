@@ -7,7 +7,12 @@ import { BLOB, CAVE, GROUND, LILIES, PROPS, SEA, TALL_GRASS, TREES, withFill, ty
 // générateur du prototype étant volontairement simplifié.
 
 /** Les trois derniers sont ceux de la météo (world/weather.ts), sur une couche à part. */
-export type ParticleKind = 'pollen' | 'leaves' | 'fireflies' | 'embers' | 'motes' | 'rain' | 'snow' | 'sand';
+/**
+ * `sparks`, `bubbles`, `wisps`, `petals` (8 décembre 2026) : les zones du vallon des habitats
+ * (run/camp.ts, world.zones) — étincelles de la Centrale, bulles du Marais, feux follets du
+ * Cimetière, pétales de la Fontaine.
+ */
+export type ParticleKind = 'pollen' | 'leaves' | 'fireflies' | 'embers' | 'motes' | 'rain' | 'snow' | 'sand' | 'sparks' | 'bubbles' | 'wisps' | 'petals';
 
 export interface Ambiance {
   /** Teinte multipliée sur toute l'image (assombrit et colore). */

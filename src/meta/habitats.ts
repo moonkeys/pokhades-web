@@ -9,7 +9,9 @@ import type { Cost } from './catalog';
 // Charpenti bâtit un habitat par type, au sud du lac (run/camp.ts) : la mare de l'Eau, la coulée de
 // lave du Feu, le tatami du Combat… Chacun donne HABITAT_LEVELS niveaux de départ aux Pokémon de son
 // type (meta/save.ts, startLevel) ; un Pokémon à deux types en gagne autant de plus si l'habitat de
-// l'autre type est bâti aussi. Les libérés du type s'y installent.
+// l'autre type est bâti aussi. Les libérés du type s'y installent ; faute d'eux, des sauvages de
+// passage (`visitors`) : retour du joueur, « qu'on puisse y retrouver un Pokémon ou deux qui
+// traînent, voire trois […] sinon on comprend pas trop ».
 //
 // Écarts voulus : le bonus est en niveaux de départ (ce que donnent déjà le Super Bonbon et
 // l'entraînement de Démolosse), pas en statistiques : on le voit partout où le niveau s'affiche.
@@ -46,34 +48,43 @@ export interface Habitat {
   name: string;
   /** Ce qu'on y voit, en quelques mots. */
   desc: string;
-  /** Ce qu'en dit un libéré qui y vit (run/camp.ts). */
+  /** Ce qu'en dit un Pokémon qui y vit (run/camp.ts). */
   line: string;
+  /**
+   * Les sauvages de passage (run/camp.ts) : faute de libérés du type, ce sont eux qu'on y croise.
+   * Que des espèces dont le projet a la planche PMD (public/game/data/pmd).
+   */
+  visitors: readonly number[];
 }
 
 /**
- * Les habitats, dans l'ordre de leurs parcelles au vallon (run/camp.ts, habitatPlot) : la rangée du
- * nord, au bord du lac, d'ouest en est, puis celle du sud. Ceux qui ont un fond (la salle du dojo
- * derrière le Tatami, la paroi de la Grotte) au nord : leur façade donne sur la promenade.
+ * Les habitats, dans l'ordre de leurs zones au vallon (run/camp.ts, habitatCell) : trois rangées de
+ * six, d'ouest en est, la rangée du nord au bord du lac. Retour du joueur (8 décembre 2026) : « la
+ * glace tout à gauche, la lave tout à droite, tu traverses un désert, des champs électriques, un
+ * marécage… » : chaque colonne a son climat, du froid (Perchoir enneigé, Banquise, Sanctuaire) au
+ * volcan (Tatami, Coulée de lave, Nid du dragon), en passant par les eaux et la prairie, le
+ * sous-bois et le marais, le jardin et la dune, la forge et la centrale. La rangée du milieu se
+ * traverse d'un bout à l'autre : glace, hautes herbes, boue, sable, étincelles, lave.
  */
 export const HABITATS: readonly Habitat[] = [
-  { type: 'normal', art: 128, name: 'Pâturage', desc: 'De la paille, des tonneaux et des rondins.', line: 'Un peu de paille, un tonneau d’eau fraîche : il ne m’en faut pas plus.' },
-  { type: 'grass', art: 182, name: 'Jardin', desc: 'Des tournesols, des massifs et des bacs fleuris.', line: 'Je pousse mieux au soleil, entre les tournesols.' },
-  { type: 'fighting', art: 68, name: 'Tatami', desc: 'La salle du dojo, son tatami, des mannequins.', line: 'Une série de plus. Le champion, lui, ne se repose pas.' },
-  { type: 'water', art: 60, name: 'Mare', desc: 'Une mare, ses roseaux et ses nénuphars.', line: 'Une mare rien qu’à nous. Le lac, c’est trop grand pour moi.' },
-  { type: 'ice', art: 131, name: 'Banquise', desc: 'De la glace, de la neige et des cristaux.', line: 'Enfin un coin où il ne fait jamais trop chaud.' },
-  { type: 'flying', art: 18, name: 'Perchoir', desc: 'Une statue ailée, de grands arbres, des souches.', line: 'D’en haut de la statue, je vois tout le vallon.' },
-  { type: 'fairy', art: 35, name: 'Fontaine', desc: 'Une fontaine au milieu des fleurs roses.', line: 'L’eau de la fontaine chante. Tu l’entends ?' },
-  { type: 'psychic', art: 196, name: 'Sanctuaire', desc: 'Un cercle gravé, des urnes, des pierres pâles.', line: 'Le cercle m’aide à méditer. Je vois déjà ta prochaine run.' },
-  { type: 'dark', art: 197, name: 'Grotte', desc: 'Une bouche de grotte sous la roche, des arbres creux.', line: 'La grotte est noire. C’est pour ça que je l’aime.' },
-  { type: 'bug', art: 123, name: 'Sous-bois', desc: 'Des touffes hautes, une souche, des champignons.', line: 'Sous la souche, il fait frais et humide. Le paradis.' },
-  { type: 'ground', art: 328, name: 'Dune', desc: 'Du sable, des cactus et des rochers.', line: 'Du sable chaud. C’est tout ce que je demandais.' },
-  { type: 'rock', art: 74, name: 'Éboulis', desc: 'Des stalagmites et des rochers sur du gravier.', line: 'Une stalagmite pousse d’un doigt par siècle. Moi, je suis patient.' },
-  { type: 'poison', art: 89, name: 'Marais', desc: 'De l’eau croupie et des champignons.', line: 'Ça sent mauvais ? Pour moi, ça sent bon.' },
-  { type: 'fire', art: 126, name: 'Coulée de lave', desc: 'Un bassin de lave entre deux braseros.', line: 'La lave me tient chaud. Toi, ne t’approche pas trop.' },
-  { type: 'electric', art: 125, name: 'Centrale', desc: 'Des lampadaires allumés, une borne, des étincelles.', line: 'Les lampadaires du vallon, c’est moi qui les allume.' },
-  { type: 'steel', art: 208, name: 'Forge', desc: 'Des dalles, des piliers, une statue et des caisses.', line: 'Le métal, ça s’entretient. Un coup de chiffon chaque matin.' },
-  { type: 'ghost', art: 94, name: 'Cimetière', desc: 'Des gargouilles, un arbre creux et des feux follets.', line: 'Les gargouilles ne bougent pas… le jour.' },
-  { type: 'dragon', art: 149, name: 'Nid du dragon', desc: 'Un tertre rocheux et son cristal qui luit.', line: 'Ce cristal… il me rappelle le nid où je suis né.' },
+  { type: 'flying', art: 18, name: 'Perchoir', desc: 'Un piton enneigé, sa statue ailée, des sapins et des nids.', line: 'D’en haut du piton, je vois tout le vallon.', visitors: [16, 21, 163] },
+  { type: 'water', art: 60, name: 'Mare', desc: 'Une grande mare, sa plage, ses roseaux et ses nénuphars.', line: 'Une mare rien qu’à nous. Le lac, c’est trop grand pour moi.', visitors: [54, 118, 158, 258, 7] },
+  { type: 'bug', art: 123, name: 'Sous-bois', desc: 'Des hautes herbes, des arbres serrés, une hutte de mousse.', line: 'Sous la souche, il fait frais et humide. Le paradis.', visitors: [10, 13, 46, 265] },
+  { type: 'grass', art: 182, name: 'Jardin', desc: 'Des tournesols, des massifs, des bacs et des fleurs partout.', line: 'Je pousse mieux au soleil, entre les tournesols.', visitors: [1, 43, 69, 152, 187, 252] },
+  { type: 'steel', art: 208, name: 'Forge', desc: 'Des dalles, des piliers, des braseros et des étincelles.', line: 'Le métal, ça s’entretient. Un coup de chiffon chaque matin.', visitors: [304, 374, 208] },
+  { type: 'fighting', art: 68, name: 'Tatami', desc: 'La salle du dojo, son grand tatami, trois mannequins.', line: 'Une série de plus. Le champion, lui, ne se repose pas.', visitors: [56, 66, 106, 236, 296] },
+  { type: 'ice', art: 131, name: 'Banquise', desc: 'De la neige, de la glace, des cristaux et un tipi.', line: 'Enfin un coin où il ne fait jamais trop chaud.', visitors: [220, 225, 238, 361, 124] },
+  { type: 'normal', art: 128, name: 'Pâturage', desc: 'Des hautes herbes à perte de vue, une grange, des paillasses.', line: 'Un peu de paille, un tonneau d’eau fraîche : il ne m’en faut pas plus.', visitors: [19, 52, 133, 241, 263] },
+  { type: 'poison', art: 89, name: 'Marais', desc: 'De la boue, des mares croupies, des champignons géants.', line: 'Ça sent mauvais ? Pour moi, ça sent bon.', visitors: [23, 29, 41, 88, 109] },
+  { type: 'ground', art: 328, name: 'Dune', desc: 'Du sable, des cactus, des palmiers et des rochers.', line: 'Du sable chaud. C’est tout ce que je demandais.', visitors: [27, 50, 231, 328] },
+  { type: 'electric', art: 125, name: 'Centrale', desc: 'Des champs de lampadaires, une borne et des étincelles.', line: 'Les lampadaires du vallon, c’est moi qui les allume.', visitors: [25, 100, 179, 125] },
+  { type: 'fire', art: 126, name: 'Coulée de lave', desc: 'Des coulées de lave, des braseros, des cailloux noircis.', line: 'La lave me tient chaud. Toi, ne t’approche pas trop.', visitors: [4, 37, 58, 77, 155, 218] },
+  { type: 'psychic', art: 196, name: 'Sanctuaire', desc: 'Un dallage ancien, son cristal violet, des urnes.', line: 'Le cercle m’aide à méditer. Je vois déjà ta prochaine run.', visitors: [63, 79, 280, 196] },
+  { type: 'fairy', art: 35, name: 'Fontaine', desc: 'Une fontaine au milieu d’un tapis de fleurs roses.', line: 'L’eau de la fontaine chante. Tu l’entends ?', visitors: [35, 39, 175, 209] },
+  { type: 'ghost', art: 94, name: 'Cimetière', desc: 'Des stèles, des gargouilles, des arbres creux, des feux follets.', line: 'Les gargouilles ne bougent pas… le jour.', visitors: [92, 200, 94] },
+  { type: 'rock', art: 74, name: 'Éboulis', desc: 'Des stalagmites, des rochers et du gravier.', line: 'Une stalagmite pousse d’un doigt par siècle. Moi, je suis patient.', visitors: [74, 95, 246] },
+  { type: 'dark', art: 197, name: 'Falaise', desc: 'Une haute falaise de roche, des arbres sombres à son sommet.', line: 'À l’ombre de la falaise, personne ne me voit venir.', visitors: [197, 215, 261] },
+  { type: 'dragon', art: 149, name: 'Nid du dragon', desc: 'Un plateau rocheux, son cristal qui luit, un nid de paille.', line: 'Ce cristal… il me rappelle le nid où je suis né.', visitors: [147, 148, 371] },
 ];
 
 /** Niveaux de départ que donne chaque habitat aux Pokémon de son type. */

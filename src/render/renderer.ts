@@ -3,7 +3,7 @@ import { WEATHERS, type WeatherId } from '../world/weather';
 import { hash2 } from '../core/rng';
 import type { Actor } from '../entities/actor';
 import type { Options } from '../ui/options';
-import { blobTile, useGrid, type WorldMap, type WorldObject } from '../world/generate';
+import { blobTile, useGrid, type AmbientZone, type WorldMap, type WorldObject } from '../world/generate';
 import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type Tile } from '../world/tiles';
 import type { FieldFx } from './fieldfx';
 import type { AimPlan, Combat } from '../combat/combat';
@@ -11,7 +11,7 @@ import type { RoomDirector } from '../run/room';
 import { STATUS } from '../combat/pokemon';
 import { drawStar, typeColor, type Projector } from './combatfx';
 import type { Footprints } from './footprints';
-import type { Particles } from './particles';
+import { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
 import { ArenaTerrain } from './arenaterrain';
 
@@ -55,6 +55,10 @@ export class Renderer {
   private bctx: CanvasRenderingContext2D;
   private ground: HTMLCanvasElement | null = null;
   private glowMap: HTMLCanvasElement | null = null;
+  /** Les particules de chaque zone d'ambiance (WorldMap.zones), pour la carte `zoneWorld`. */
+  private zoneFx: (Particles | null)[] = [];
+  private zoneWorld: WorldMap | null = null;
+  private zoneTime = -1;
   private readonly waves = new ShoreWaves();
   /** Le dehors de l'arène du gardien, en vraies tuiles (lave, eau, glace, roche) : render/arenaterrain.ts. */
   private readonly arenaTerrain: ArenaTerrain;
@@ -244,6 +248,12 @@ export class Renderer {
     }
     if (world.paving.length) this.drawPaving(g, world, put);
     for (const d of world.decals) put(d.tile, d.x, d.y);
+    // Parois des plateaux posés en décor (les falaises du vallon, run/camp.ts) : comme au second étage
+    // des plateaux (plus bas), la bande « paroi » de leur tuile de rebord, une case de plus par paroi.
+    for (const f of world.faces ?? []) {
+      g.drawImage(this.tileset, f.tile[0] * TILE, f.tile[1] * TILE + 6, TILE, 10, f.x * TILE, f.y * TILE, TILE, 10);
+      g.drawImage(this.tileset, f.tile[0] * TILE, f.tile[1] * TILE + 10, TILE, 6, f.x * TILE, f.y * TILE + 10, TILE, 6);
+    }
     for (const f of world.fountains) Renderer.paintFountain(g, f.x * TILE, f.y * TILE, this.tileset);
     if (biome.water?.render === 'waves') {
       // Mer : houle partout, et sur la rangée qui touche le sable, le ressac d'écume.
@@ -367,6 +377,51 @@ export class Renderer {
     b.beginPath();
     b.ellipse(x, footY, h * 0.5, h * 0.17, 0, 0, Math.PI * 2);
     b.stroke();
+    b.restore();
+  }
+
+  /**
+   * Les zones d'ambiance de la carte que la vue touche (une marge d'une case), avec leurs particules,
+   * mises à jour ici : elles naissent et meurent dans le cadre de leur zone. Changer de carte les vide.
+   */
+  private zonesInView(world: WorldMap, camX: number, camY: number, time: number): [AmbientZone, Particles | null][] {
+    if (this.zoneWorld !== world) {
+      this.zoneWorld = world;
+      this.zoneFx = [];
+      this.zoneTime = -1;
+    }
+    const dt = this.zoneTime < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.zoneTime));
+    this.zoneTime = time;
+    const out: [AmbientZone, Particles | null][] = [];
+    (world.zones ?? []).forEach((z, i) => {
+      const r = { x: z.x * TILE, y: z.y * TILE, w: z.w * TILE, h: z.h * TILE };
+      if (r.x > camX + this.viewW + TILE || r.x + r.w < camX - TILE || r.y > camY + this.viewH + TILE || r.y + r.h < camY - TILE) return;
+      let fx: Particles | null = null;
+      if (z.particles) {
+        // Autant de particules, à surface égale, que dans une vue entière ; elles ne débordent pas du cadre.
+        fx = this.zoneFx[i] ??= new Particles((r.w * r.h) / (this.viewW * this.viewH), 2, 7000 + i * 31);
+        fx.update(dt, z.particles, r);
+      }
+      out.push([z, fx]);
+    });
+    return out;
+  }
+
+  /** La teinte d'une zone : pleine au milieu, qui s'efface vers ses bords (une ellipse de son cadre). */
+  private tintZone(b: CanvasRenderingContext2D, z: AmbientZone, camX: number, camY: number, k: number): void {
+    if (!z.tint || !z.alpha) return;
+    const cx = ((z.x + z.w / 2) * TILE - camX) * k;
+    const cy = ((z.y + z.h / 2) * TILE - camY) * k;
+    b.save();
+    b.translate(cx, cy);
+    b.scale((z.w / 2) * TILE * k, (z.h / 2) * TILE * k);
+    const g = b.createRadialGradient(0, 0, 0, 0, 0, 1.25);
+    g.addColorStop(0, rgba(z.tint, z.alpha));
+    g.addColorStop(0.62, rgba(z.tint, z.alpha));
+    g.addColorStop(1, rgba(z.tint, 0));
+    b.globalCompositeOperation = 'multiply';
+    b.fillStyle = g;
+    b.fillRect(-1.25, -1.25, 2.5, 2.5);
     b.restore();
   }
 
@@ -943,7 +998,7 @@ export class Renderer {
     const placed = actors
       .filter((a) => a.sheet && !a.hidden && !a.trapped)
       .map((a) => ({ a, x: lerp(a.prevX, a.x, alpha) * TILE, y: lerp(a.prevY, a.y, alpha) * TILE }));
-    const tallDef = world.biome.tallGrass?.def;
+    const tallDef = world.tallGrass ?? world.biome.tallGrass?.def;
     // Case d'herbe haute -> Pokémon qui s'y tient (ses pieds).
     const inGrass = new Map<number, number>();
     if (tallDef) {
@@ -1286,6 +1341,10 @@ export class Renderer {
     if (this.fieldSheet) fieldFx.draw(b, this.fieldSheet, camX, camY, k);
     director.drawOverlay(b, camX, camY, k, time);
     if (opts.particles) particles.draw(b, camX, camY, k);
+    // Les zones d'ambiance (le vallon des habitats) : leur teinte, fondue sur les bords, puis leurs particules.
+    const zones = this.zonesInView(world, camX, camY, time);
+    if (opts.grading) for (const [z] of zones) this.tintZone(b, z, camX, camY, k);
+    if (opts.particles) for (const [, fx] of zones) fx?.draw(b, camX, camY, k);
 
     // Étalonnage par biome + progression clair → sombre.
     const amb = world.ambiance ?? world.biome.ambiance;
@@ -1419,6 +1478,7 @@ export class Renderer {
         b.globalCompositeOperation = 'source-over';
       }
       if (opts.particles) particles.drawGlow(b, camX, camY, k, strength);
+      if (opts.particles) for (const [, fx] of zones) fx?.drawGlow(b, camX, camY, k, strength);
     }
 
     // Combat : effets, au-dessus de l'étalonnage (ils émettent leur propre lumière).

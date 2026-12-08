@@ -23,18 +23,35 @@ interface View {
   h: number;
 }
 
-const COUNT: Record<ParticleKind, number> = { pollen: 46, motes: 26, leaves: 34, fireflies: 28, embers: 48, rain: 150, snow: 90, sand: 130 };
+const COUNT: Record<ParticleKind, number> = { pollen: 46, motes: 26, leaves: 34, fireflies: 28, embers: 48, rain: 150, snow: 90, sand: 130, sparks: 40, bubbles: 34, wisps: 22, petals: 40 };
 /** Genres qui entrent par un bord de la vue (et non n'importe où) quand ils renaissent. */
-const FROM_EDGE: readonly ParticleKind[] = ['leaves', 'embers', 'rain', 'snow', 'sand'];
+const FROM_EDGE: readonly ParticleKind[] = ['leaves', 'embers', 'rain', 'snow', 'sand', 'petals'];
+/** Halo additif de nuit, par genre (couleur, rayon en px de décor). */
+const GLOW: Partial<Record<ParticleKind, [string, number]>> = { fireflies: ['190,255,120', 7], embers: ['255,140,50', 5], sparks: ['255,236,110', 4], wisps: ['190,130,255', 8] };
 const LEAF_COLORS = ['#e8622a', '#f2a33a', '#c9472a', '#f5c24a'];
 const EMBER_COLORS = ['#ff9a3a', '#ffd36a', '#ff6a2a'];
 const SAND_COLORS = ['#e8cf96', '#d6b16e', '#f2e0b4'];
+const SPARK_COLORS = ['#fff6a8', '#ffe24a', '#ffffff'];
+const BUBBLE_COLORS = ['#b58ad8', '#9fd07a', '#c9a7e8'];
+const PETAL_COLORS = ['#ffc0dc', '#ff9cc8', '#fff0f6'];
 
 export class Particles {
   private items: Particle[] = [];
   private kind: ParticleKind | null = null;
-  private readonly rng = new Rng(9001);
+  private readonly rng: Rng;
   private time = 0;
+
+  /**
+   * `scale` : le nombre de particules, rapporté à une vue entière (une zone du vallon, plus petite,
+   * en veut moins) ; `margin` : de combien elles débordent du cadre avant de renaître (px de décor).
+   */
+  constructor(
+    private readonly scale = 1,
+    private readonly margin = 24,
+    seed = 9001,
+  ) {
+    this.rng = new Rng(seed);
+  }
 
   reset(): void {
     this.items = [];
@@ -106,6 +123,34 @@ export class Particles {
         p.life = 4;
         p.color = r.pick(SAND_COLORS);
         break;
+      // Les zones du vallon : des étincelles qui crépitent sur place, des bulles qui montent du
+      // marais et crèvent, des feux follets qui errent, des pétales qui tombent en tournoyant.
+      case 'sparks':
+        p.vx = r.range(-14, 14);
+        p.vy = r.range(-18, 4);
+        p.life = r.range(0.25, 0.7);
+        p.age = anywhere ? r.range(0, p.life) : 0;
+        p.color = r.pick(SPARK_COLORS);
+        break;
+      case 'bubbles':
+        p.vx = r.range(-1.5, 1.5);
+        p.vy = r.range(-7, -3);
+        p.life = r.range(1.4, 3);
+        p.color = r.pick(BUBBLE_COLORS);
+        break;
+      case 'wisps':
+        p.vx = r.range(-5, 5);
+        p.vy = r.range(-5, 3);
+        p.life = r.range(5, 9);
+        p.color = '#d8b8ff';
+        break;
+      case 'petals':
+        if (!anywhere) p.y = view.y - 4;
+        p.vx = r.range(2, 8);
+        p.vy = r.range(8, 14);
+        p.life = 14;
+        p.color = r.pick(PETAL_COLORS);
+        break;
     }
     return p;
   }
@@ -117,19 +162,28 @@ export class Particles {
       this.items = [];
     }
     if (!kind) return;
-    while (this.items.length < COUNT[kind]) this.items.push(this.spawn(kind, view, true));
-    const margin = 24;
+    const count = Math.max(1, Math.round(COUNT[kind] * this.scale));
+    if (this.items.length > count) this.items.length = count;
+    while (this.items.length < count) this.items.push(this.spawn(kind, view, true));
+    const margin = this.margin;
     for (let i = 0; i < this.items.length; i++) {
       const p = this.items[i];
       p.age += dt;
-      if (kind === 'fireflies') {
+      if (kind === 'fireflies' || kind === 'wisps') {
         // Errance : la vitesse dérive doucement.
         p.vx += this.rng.range(-20, 20) * dt;
         p.vy += this.rng.range(-20, 20) * dt;
         p.vx = Math.max(-8, Math.min(8, p.vx));
         p.vy = Math.max(-8, Math.min(8, p.vy));
       }
-      const sway = kind === 'leaves' ? Math.sin(this.time * 2.2 + p.phase) * 10 : kind === 'snow' ? Math.sin(this.time * 1.6 + p.phase) * 8 : 0;
+      const sway =
+        kind === 'leaves' || kind === 'petals'
+          ? Math.sin(this.time * 2.2 + p.phase) * 10
+          : kind === 'snow'
+            ? Math.sin(this.time * 1.6 + p.phase) * 8
+            : kind === 'bubbles'
+              ? Math.sin(this.time * 3 + p.phase) * 3
+              : 0;
       p.x += (p.vx + sway) * dt;
       p.y += p.vy * dt;
       const out = p.x < view.x - margin || p.x > view.x + view.w + margin || p.y < view.y - margin || p.y > view.y + view.h + margin;
@@ -139,7 +193,10 @@ export class Particles {
 
   private alpha(p: Particle): number {
     const fade = Math.min(1, p.age / 0.6, (p.life - p.age) / 0.8);
-    if (this.kind === 'fireflies') return Math.max(0, Math.sin(this.time * 2.6 + p.phase)) * fade;
+    if (this.kind === 'fireflies' || this.kind === 'wisps') return Math.max(0, Math.sin(this.time * 2.6 + p.phase)) * fade;
+    // Une étincelle crépite (elle s'allume et s'éteint par à-coups), sans fondu.
+    if (this.kind === 'sparks') return Math.sin(this.time * 40 + p.phase * 7) > -0.2 ? Math.min(1, (p.life - p.age) / 0.15) : 0;
+    if (this.kind === 'bubbles') return 0.75 * fade;
     if (this.kind === 'pollen' || this.kind === 'motes') return (0.55 + 0.45 * Math.sin(this.time * 3 + p.phase)) * fade;
     if (this.kind === 'rain') return 0.55 * fade;
     if (this.kind === 'sand') return 0.7 * fade;
@@ -157,16 +214,24 @@ export class Particles {
       // Une goutte est un trait penché (deux pixels décalés par rangée), un grain de sable un tiret.
       if (this.kind === 'rain') for (let j = 0; j < 4; j++) ctx.fillRect(x - Math.round(j * 0.5) * k, y + j * k, k, k);
       else if (this.kind === 'sand') ctx.fillRect(x, y, 3 * k, k);
-      else ctx.fillRect(x, y, (this.kind === 'leaves' ? 2 : 1) * k, k);
+      else if (this.kind === 'bubbles') {
+        // Une bulle : un anneau de deux pixels de côté, qui grossit juste avant de crever.
+        const big = p.life - p.age < 0.25 ? 3 : 2;
+        ctx.fillRect(x, y, big * k, k);
+        ctx.fillRect(x, y + (big - 1) * k, big * k, k);
+        ctx.fillRect(x, y, k, big * k);
+        ctx.fillRect(x + (big - 1) * k, y, k, big * k);
+      } else ctx.fillRect(x, y, (this.kind === 'leaves' || this.kind === 'petals' ? 2 : 1) * k, k);
     }
     ctx.globalAlpha = 1;
   }
 
   /** Halos additifs (lucioles, braises), à dessiner après l'étalonnage pour qu'ils percent la pénombre. */
   drawGlow(ctx: CanvasRenderingContext2D, camX: number, camY: number, k: number, strength: number): void {
-    if (this.kind !== 'fireflies' && this.kind !== 'embers') return;
-    const radius = (this.kind === 'fireflies' ? 7 : 5) * k;
-    const rgb = this.kind === 'fireflies' ? '190,255,120' : '255,140,50';
+    const glow = this.kind ? GLOW[this.kind] : undefined;
+    if (!glow) return;
+    const radius = glow[1] * k;
+    const rgb = glow[0];
     ctx.globalCompositeOperation = 'lighter';
     for (const p of this.items) {
       const a = this.alpha(p) * strength;
