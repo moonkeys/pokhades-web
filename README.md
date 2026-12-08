@@ -1800,6 +1800,64 @@ choix coûte quelque chose :
 - Pas fait : de bouton de potion à la manette ; les potions et les règles en ligne (invités) ;
   d'objet qui ne se prend qu'une fois (un Bandeau Choix pris deux fois cumule).
 
+## Les boss de la tour, plus variés : mur de l'arène, chute, pics, Rayquaza (8 décembre 2026)
+
+Retour du joueur après l'étape 4 : « pour le cercle : si tu fais une zone qui se rétrécit, mais qui
+ne bouge plus une fois rétrécie, tu peux faire, si c'est un Pokémon électrique, un champ électrique
+qui touche l'extérieur : ça fait perdre des dégâts et ça fait reculer le Pokémon s'il touche. De
+l'eau avec des typhons pour le Pokémon eau, de la lave pour Pokémon feu, en fonction des types. » ;
+« le Lugia était pas très bien animé, on va peut-être changer de Pokémon de fin ; encore un peu plus
+de suspense » ; « le trou : c'est pas une chute, c'est juste tu peux plus y aller ; ou tu tombes » ;
+« des pics à des endroits, des pièges, qui peuvent être détruits si on tape dessus ». Puis : « on a
+encore de quoi rendre les boss plus originaux et plus diversifiés ».
+
+- **Le mur de l'arène** (`combat/arenawall.ts`, `Combat.touchWall`) : le cercle rose, dont le dehors
+  brûlait (8 % des PV par seconde), devient un mur à l'élément du gardien, qui prend tout le dehors.
+  Champ électrique d'Électhor (éclairs qui zèbrent le dehors, bord jaune qui crépite), lave de
+  Sulfura et d'Ho-Oh (croûte, lueur, bulles qui crèvent), glace d'Artikodin (pics de glace dressés),
+  Courant-Delta de Rayquaza (traînées de vent qui tournent, typhons qui font le tour), eaux en furie
+  pour un gardien Eau (courant et typhons), rochers pour les autres. Choisi au premier type qui en a
+  un (`wallStyle`), annoncé à la fermeture (« Un champ électrique ferme l'arène ! »). Le toucher (à
+  moins de 0,4 case du bord, `WALL_BODY`) coûte 8 % des PV max (`WALL_SHARE`, au plus toutes les
+  0,6 s) et rejette à 11 cases/s vers le centre (`WALL_PUSH`) ; on ne passe pas, même en dash.
+  L'arène se resserre toujours (15 s d'attente, 0,3 case/s, 5 cases au plus serré) puis ne bouge
+  plus ; le mur pousse devant lui. Les compagnons s'en écartent (`Combat.threatAt`).
+- **Les trous où l'on tombe** (`combat/fury.ts`, `Actor.fall`, `FALL_*`) : y mettre le pied (sans
+  dash) fait tomber pour de bon. Le Pokémon glisse vers le fond en rapetissant (`renderer.ts`), sans
+  commande ni coup possible pendant 0,6 s, puis remonte au bord du côté d'où il venait (`rim`, à 0,9
+  case du trou, hors d'un autre trou, dans l'arène) avec 15 % de ses PV max en moins. Avant, il était
+  seulement rejeté (10 %) : ça ne se lisait pas comme une chute.
+- **Les pics** (`SPIKE_*`) : des plaques de métal d'où jaillissent cinq pointes, en cycle (1,7 s
+  rentrées, 0,7 s de préavis où elles dépassent et où la plaque clignote en rouge, 1,1 s dressées).
+  Dressées, elles piquent qui est dessus (Acier, physique, puissance 45, esquivable au dash) et le
+  repoussent. Trois à la fermeture de l'arène ; le gardien en plante d'autres près de l'équipe (un
+  nouveau danger, « Pics ! », neuf au plus). Deux coups les brisent (`GuardianFury.smash`) : l'arc au
+  contact, le tir (le premier sur sa route), le rayon, le souffle et la pluie les touchent ; sans
+  ennemi à portée, le coup vise le pic le plus proche (`nearSpike`, dans `aimPlan`). L'arène qui se
+  resserre les fait s'effriter.
+- **Rayquaza au sommet** (`meta/temple.ts`) : Lugia n'a que deux images d'attente et deux de marche
+  dans SpriteCollab ; Rayquaza en a douze de marche et une attaque de 176 px de large, et il règne
+  sur une tour dans les jeux (le Pilier Céleste). Il ne s'obtient nulle part ailleurs. Sa signature :
+  le **Draco-Météore** (`draco` : sept boules d'énergie bleu-violet, Dragon, puissance 60, sur
+  l'équipe et autour), et un ouragan pour typhon. Lugia, déjà battu dans une sauvegarde, reste
+  recruté ; le déluge reste pour un futur gardien Eau ou Psy. Le hall s'appelle « Le sommet ».
+- **Plus de suspense** (`run/room.ts`, `FINAL_ENTRANCE` ; `main.ts`, `finalEntrance` ;
+  `MoveFx.skyShadow`) : la dernière vague du sommet ne s'annonce pas. Le ciel s'assombrit
+  (« Le ciel s'assombrit… »), une longue ombre de serpent passe sur le Pokémon joué, puis repasse ;
+  deux cris de plus en plus proches, le sol qui tremble de plus en plus ; son nom (« Le maître du
+  sommet ») ; l'ombre se resserre au centre et il s'y pose, sans Poké Ball, 4,2 s après. Le sommet est
+  plongé dans un ciel d'orage (`HALL_AMBIANCE` : pénombre qui allume les torches, bords noirs). Sa
+  règle s'annonce sans le nommer (« Le maître du sommet… »), et l'écran de Roigada garde son « ? »
+  tant qu'on ne l'a pas affronté.
+- Essayé sous `?debug` (avec `pokhades.step`, le panneau ne dessinant que deux images par seconde) :
+  le champ d'Électhor touché (−5 PV sur 61, rejeté d'une case) ; un pic brisé en deux Double Pied ;
+  Pikachu tombé dans un trou ouvert sous lui (remonté à 2,6 cases du centre, −9 PV) ; la lave de
+  Sulfura, la glace d'Artikodin ; l'entrée de Rayquaza de bout en bout (ombre, nom, atterrissage,
+  niveau 61, Draco-Ascension, Vol, Dracogriffe, Lame d'Air, Mégaphone, Mâchouille), et son mur de
+  vent. Pas joué en temps réel : le rythme de l'entrée et des pics est à juger.
+- Pas fait : d'autres pièges (le joueur en a ouvert la porte : « on a encore de quoi rendre les boss
+  plus originaux ») ; le mur et les pics en ligne (invités).
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

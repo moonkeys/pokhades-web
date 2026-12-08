@@ -1107,6 +1107,17 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   le nombre de potions (une par étage, est-ce trop) et l'attente de 5 s.
   Pas fait : la potion à la manette, en ligne ; un Bandeau Choix pris deux
   fois cumule. Fin du plan « plus nerveux » : ses quatre étapes sont faites.
+- Les boss de la tour, plus variés (8 décembre 2026, README, « Les boss de
+  la tour, plus variés ») : mur de l'arène à l'élément du gardien (champ
+  électrique, lave, glace, Courant-Delta, eaux en furie) qui blesse et
+  rejette ; trous où l'on tombe vraiment ; pics en cycle, à briser en deux
+  coups ; Rayquaza remplace Lugia au sommet, avec une entrée (ombre, cris,
+  son nom, 4,2 s). À juger en jeu : le mur assez lisible et assez cher (8 %
+  par contact) ; la chute (15 %) trop punitive avec les trous sous les
+  pieds ; le cycle des pics (rentrés 1,7 s, préavis 0,7 s) ; l'entrée trop
+  longue ou trop courte ; Rayquaza au niveau 61 contre l'équipe réelle.
+  Pas fait : d'autres pièges et dangers propres aux gardiens (« on a encore
+  de quoi rendre les boss plus originaux ») ; en ligne.
 
 ## 3. Déjà notés, toujours en attente
 

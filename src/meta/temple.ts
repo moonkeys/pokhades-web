@@ -14,6 +14,13 @@ import type { Save } from './save';
 //     rébellion. Plus on monte, plus il est rare. Pas de forme évoluée en récompense (les
 //     légendaires n'évoluent pas), et pas Lugia comme gardien : il est le boss du dernier étage.
 //
+// Retour du 8 décembre 2026 : « j'ai l'impression que le Lugia était pas très bien animé, donc on
+// va peut-être changer de Pokémon de fin ; encore un peu plus de suspense ». Ses planches n'ont que
+// deux images d'attente et deux de marche (public/game/data/pmd/0249). Rayquaza prend le sommet :
+// douze images de marche, une attaque de 176 px de large, et il règne sur une tour dans les jeux (le
+// Pilier Céleste). Il ne s'obtient nulle part ailleurs (son portrait sert seulement à l'écran des
+// dons). Son entrée se fait attendre (main.ts, finalEntrance) ; Lugia, déjà battu, reste recruté.
+//
 // Retour du 7 décembre 2026 : « quand tu finis un étage, t'as pas les bonus, les dons des
 // Pokémon, ça on s'en fout. Il faut surtout un choix de six objets, t'en choisis que trois pour
 // monter la tour. Et il faut que la personne monte la tour elle-même sur les escaliers, pas qu'on
@@ -32,7 +39,7 @@ export interface TempleFloor {
   boss: number;
   name: string;
   /**
-   * Le dernier étage : le hall du temple tel quel, avec l'autel de Lugia. Les autres sont le même
+   * Le dernier étage : le hall du temple tel quel, avec son autel. Les autres sont le même
    * hall, habillé aux couleurs de leur biome, un escalier au fond (world/arena.ts, decorateTemple,
    * qui choisit l'habillage d'après le biome : le Village n'en a pas).
    */
@@ -40,15 +47,16 @@ export interface TempleFloor {
 }
 
 /**
- * Les cinq étages, du plus accessible au plus rare. Les trois oiseaux, puis Ho-Oh, puis Lugia, le
- * maître des lieux. Tous ont leurs planches de combat complètes, et aucun ne s'obtient ailleurs.
+ * Les cinq étages, du plus accessible au plus rare. Les trois oiseaux, puis Ho-Oh, puis Rayquaza, le
+ * maître du sommet (Lugia jusqu'au 8 décembre 2026). Tous ont leurs planches de combat complètes, et
+ * aucun ne s'obtient ailleurs.
  */
 export const TEMPLE_FLOORS: readonly TempleFloor[] = [
   { biome: 'glace', boss: 144, name: 'Artikodin' },
   { biome: 'prairie', boss: 145, name: 'Électhor' },
   { biome: 'volcan', boss: 146, name: 'Sulfura' },
   { biome: 'automne', boss: 250, name: 'Ho-Oh' },
-  { biome: 'village', boss: 249, name: 'Lugia', hall: true },
+  { biome: 'village', boss: 384, name: 'Rayquaza', hall: true },
 ];
 /** Vagues par étage : la dernière est celle du boss, la cinquième celle du mini-boss. */
 export const TEMPLE_FLOOR_WAVES = 10;
@@ -260,7 +268,7 @@ export function claimFloorBoss(save: Save, boss: number): boolean {
 /**
  * L'ordre des étages d'un essai (retour du 7 décembre 2026 : « tous les étages sont aléatoires,
  * comme ça tu sais vraiment pas à l'avance ce qui va se passer ») : les quatre terrains tirés au
- * sort, chacun avec son gardien ; le hall de Lugia reste le sommet, le maître des lieux en dernier.
+ * sort, chacun avec son gardien ; le hall du sommet reste le dernier, Rayquaza en maître des lieux.
  * Leur force tient à la hauteur (run/room.ts), pas au terrain : Artikodin peut garder le quatrième.
  */
 export function shuffleFloors(int: (n: number) => number): TempleFloor[] {

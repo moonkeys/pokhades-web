@@ -1,4 +1,4 @@
-import { sfx } from '../audio/audio';
+import { moveSfx, sfx } from '../audio/audio';
 import type { Actor } from '../entities/actor';
 import { typeColor, type CombatFx } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
@@ -15,13 +15,19 @@ import { calculateDamage } from './damage';
 //
 //   - l'éboulement : des rochers tombent du ciel, sur chaque membre de l'équipe et au hasard ;
 //   - le sol cède : des plaques se fissurent, puis s'effondrent en trous pour un temps ; qui y met
-//     le pied tombe (une part de ses PV) et en est rejeté ; un dash passe par-dessus ;
+//     le pied tombe pour de bon (Actor.fall : il disparaît au fond, perd une part de ses PV et
+//     remonte au bord ; retour du même jour, « c'est pas une chute, c'est juste tu peux plus y
+//     aller ; ou tu tombes ») ; un dash passe par-dessus ;
+//   - les pics (même retour : « des pics à des endroits, des pièges, qui peuvent être détruits si on
+//     tape dessus ») : des plaques d'où sortent des pointes, en cycle ; trois à la fermeture de
+//     l'arène, d'autres plantés par le gardien près de l'équipe ; deux coups les brisent ;
 //   - les rochers lancés : arrachés au bord de l'arène, ils filent tout droit à travers ;
 //   - le typhon : deux colonnes qui chassent l'équipe et aspirent qui passe près, à l'élément du
-//     gardien (tornade de feu de Sulfura, blizzard d'Artikodin, trombe de Lugia) ;
+//     gardien (tornade de feu de Sulfura, blizzard d'Artikodin, ouragan de Rayquaza) ;
 //   - et la signature du gardien : la grêle d'Artikodin, la foudre d'Électhor qui suit le Pokémon
-//     joué, la pluie de feu de Sulfura et d'Ho-Oh (le sol brûle où elle tombe), le déluge de Lugia
-//     (la pluie, puis l'arène se remplit d'eau, sauf trois îlots où courir).
+//     joué, la pluie de feu de Sulfura et d'Ho-Oh (le sol brûle où elle tombe), le Draco-Météore de
+//     Rayquaza, et le déluge d'un gardien Eau ou Psy (la pluie, puis l'arène se remplit d'eau, sauf
+//     trois îlots où courir ; c'était celui de Lugia, avant que Rayquaza ne prenne le sommet).
 //
 // Tout s'annonce au sol avant de frapper (la marque des zones de champion, Combat.enemyArea) : le
 // dash l'esquive, et une esquive parfaite y compte. Les dégâts suivent les stats du gardien et le
@@ -59,9 +65,35 @@ const HOLE_TIME = 10;
 const HOLE_R_MIN = 1.5;
 const HOLE_R_MAX = 2.1;
 const COLLAPSE_POWER = 45;
-/** Tomber dans un trou : une part des PV max (sans esquive), au plus une fois par HOLE_EVERY s. */
-const HOLE_SHARE = 0.1;
-const HOLE_EVERY = 0.6;
+/**
+ * Tomber dans un trou (Actor.fall) : FALL_TIME s à disparaître au fond, puis remonté au bord, à
+ * FALL_RIM case du trou, du côté d'où l'on venait, avec FALL_SHARE de ses PV max en moins (sans
+ * esquive). Avant, on en était seulement rejeté (10 % des PV) : ça ne se lisait pas comme une chute.
+ */
+const FALL_TIME = 0.6;
+const FALL_SHARE = 0.15;
+const FALL_RIM = 0.9;
+
+/**
+ * Les pics : posés à la fermeture de l'arène (SPIKES_START), plantés par le gardien (SPIKES_N, près
+ * de l'équipe), SPIKES_MAX à la fois. Un cycle : rentrés SPIKE_DOWN s, les pointes qui dépassent
+ * SPIKE_WARN s (le préavis), dressés SPIKE_UP s ; qui est dessus, dressés, prend un coup (Acier,
+ * physique, esquivable au dash) et en est repoussé. SPIKE_HP coups de l'équipe les brisent.
+ */
+const SPIKES_START = 3;
+const SPIKES_N = 3;
+const SPIKES_MAX = 9;
+const SPIKE_R = 0.8;
+const SPIKE_DOWN = 1.7;
+const SPIKE_WARN = 0.7;
+const SPIKE_UP = 1.1;
+const SPIKE_CYCLE = SPIKE_DOWN + SPIKE_WARN + SPIKE_UP;
+const SPIKE_POWER = 45;
+const SPIKE_EVERY = 0.8;
+const SPIKE_PUSH = 7;
+const SPIKE_HP = 2;
+/** Plantés : à cette distance d'un membre (cases), pas sous ses pieds ; leur premier préavis tombe vite. */
+const SPIKE_NEAR = 2.2;
 
 /**
  * Rochers lancés : combien, distance de la cible où ils se soulèvent (cases : à l'écran, pas au bord
@@ -114,31 +146,40 @@ const FIRE_R = 1.1;
 const FIRE_SHARE = 0.04;
 const FIRE_EVERY = 0.5;
 
-/** Déluge (Lugia) : préavis (la pluie, l'eau qui monte), îlots sûrs (nombre, rayon), puissance (Eau, spéciale), décrue (s). */
+/** Draco-Météore (Rayquaza) : combien, rayon, préavis, écart entre deux, puissance (Dragon, spéciale). */
+const DRACO_N = 7;
+const DRACO_R = 1.5;
+const DRACO_DELAY = 1.4;
+const DRACO_STAGGER = 0.18;
+const DRACO_POWER = 60;
+
+/** Déluge (un gardien Eau ou Psy) : préavis (la pluie, l'eau qui monte), îlots sûrs (nombre, rayon), puissance (Eau, spéciale), décrue (s). */
 const FLOOD_DELAY = 2.8;
 const FLOOD_ISLANDS = 3;
 const FLOOD_ISLAND_R = 1.7;
 const FLOOD_POWER = 80;
 const FLOOD_RECEDE = 1.5;
 
-type Kind = 'rocks' | 'collapse' | 'hurl' | 'twister' | 'hail' | 'thunder' | 'meteor' | 'flood';
+type Kind = 'rocks' | 'collapse' | 'hurl' | 'twister' | 'spikes' | 'hail' | 'thunder' | 'meteor' | 'draco' | 'flood';
 
-/** La signature selon le premier type du gardien qui en a une (Lugia, Psy : le gardien des mers, le déluge). */
-const SIGNATURE: Record<string, Kind> = { ice: 'hail', electric: 'thunder', fire: 'meteor', water: 'flood', psychic: 'flood' };
-/** L'élément du typhon, d'après les types du gardien (Psy : la trombe de Lugia). */
-const TWISTER_TYPE: Record<string, string> = { fire: 'fire', ice: 'ice', electric: 'electric', water: 'water', psychic: 'water' };
+/** La signature selon le premier type du gardien qui en a une (Psy : le gardien des mers, le déluge). */
+const SIGNATURE: Record<string, Kind> = { ice: 'hail', electric: 'thunder', fire: 'meteor', dragon: 'draco', water: 'flood', psychic: 'flood' };
+/** L'élément du typhon, d'après les types du gardien (Psy : la trombe ; Dragon : l'ouragan de Rayquaza). */
+const TWISTER_TYPE: Record<string, string> = { fire: 'fire', ice: 'ice', electric: 'electric', dragon: 'dragon', water: 'water', psychic: 'water' };
 /** Ce que le gardien crie en lançant un danger. */
 const CALL: Record<Kind, string> = {
   rocks: 'Éboulement !',
   collapse: 'Le sol cède !',
   hurl: 'Rochers !',
   twister: 'Typhon !',
+  spikes: 'Pics !',
   hail: 'Grêle !',
   thunder: 'Foudre !',
   meteor: 'Pluie de feu !',
+  draco: 'Draco-Météore !',
   flood: 'Déluge !',
 };
-const TWISTER_CALL: Record<string, string> = { fire: 'Tornade de feu !', ice: 'Blizzard !', electric: 'Typhon d’orage !', water: 'Trombe !' };
+const TWISTER_CALL: Record<string, string> = { fire: 'Tornade de feu !', ice: 'Blizzard !', electric: 'Typhon d’orage !', dragon: 'Ouragan !', water: 'Trombe !' };
 
 /** Ce que la fureur demande au combat (Combat la construit). */
 export interface FuryHost {
@@ -174,6 +215,17 @@ interface Twister {
   seed: number;
 }
 
+/** Un piège à pics : `t` court sur SPIKE_CYCLE (décalé à la pose), `hit` le flash d'un coup reçu. */
+interface Spike {
+  x: number;
+  y: number;
+  t: number;
+  hp: number;
+  hit: number;
+  born: number;
+  seed: number;
+}
+
 interface Flood {
   x: number;
   y: number;
@@ -186,6 +238,9 @@ export class GuardianFury {
   private patches: Patch[] = [];
   private twisters: Twister[] = [];
   private flood: Flood | null = null;
+  private spikes: Spike[] = [];
+  /** Ceux qui tombent dans un trou (Actor.fall), à remonter même si l'arène s'efface entre-temps. */
+  private fallers: Actor[] = [];
   /** Ce qui part plus tard (les éclairs à la suite, le sol qui prend feu à l'impact). */
   private pending: { at: number; run: () => void }[] = [];
   private clock = 0;
@@ -201,8 +256,11 @@ export class GuardianFury {
   constructor(private readonly host: FuryHost) {}
 
   reset(): void {
+    for (const m of this.fallers) this.landFall(m, false);
+    this.fallers = [];
     this.patches = [];
     this.twisters = [];
+    this.spikes = [];
     this.flood = null;
     this.pending = [];
     this.clock = 0;
@@ -222,7 +280,7 @@ export class GuardianFury {
 
   /** Quelque chose est-il en cours (pour savoir s'il faut tout effacer) ? */
   private get busy(): boolean {
-    return this.patches.length > 0 || this.twisters.length > 0 || !!this.flood || this.pending.length > 0 || this.clock > 0;
+    return this.patches.length > 0 || this.twisters.length > 0 || this.spikes.length > 0 || this.fallers.length > 0 || !!this.flood || this.pending.length > 0 || this.clock > 0;
   }
 
   /**
@@ -234,6 +292,8 @@ export class GuardianFury {
       if (this.busy) this.reset();
       return;
     }
+    // L'arène vient de se fermer : ses premiers pics.
+    if (this.clock === 0) this.plantSpikes(arena, world, [], SPIKES_START, 0);
     this.clock += dt;
     const due = this.pending.filter((p) => p.at <= this.clock);
     if (due.length) {
@@ -260,7 +320,8 @@ export class GuardianFury {
         this.next = (FURY_GAP_LOW + (FURY_GAP_FULL - FURY_GAP_LOW) * ratio) * this.gapMult;
       }
     }
-    this.updatePatches(dt, team);
+    this.updatePatches(dt, team, arena, world);
+    this.updateSpikes(dt, arena, boss, team);
     this.updateTwisters(dt, arena, boss, team, world);
     if (this.flood) {
       this.flood.t += dt;
@@ -272,6 +333,7 @@ export class GuardianFury {
   private pick(boss: Actor, not?: Kind): Kind {
     const pool: Kind[] = ['rocks', 'collapse', 'hurl'];
     if (!this.twisters.length) pool.push('twister');
+    if (this.spikes.length + SPIKES_N <= SPIKES_MAX) pool.push('spikes');
     if (this.patches.filter((p) => p.kind !== 'fire').length + HOLES > HOLES_MAX) pool.splice(pool.indexOf('collapse'), 1);
     const sig = boss.pokemon!.types.map((t) => SIGNATURE[t]).find(Boolean);
     if (sig && !(sig === 'flood' && this.flood)) pool.push(sig, sig);
@@ -301,6 +363,9 @@ export class GuardianFury {
         this.spawnTwisters(arena, type);
         break;
       }
+      case 'spikes':
+        this.plantSpikes(arena, world, alive, SPIKES_N, SPIKE_DOWN - 0.5);
+        break;
       case 'hail':
         this.hail(boss, arena, alive, world);
         break;
@@ -309,6 +374,9 @@ export class GuardianFury {
         break;
       case 'meteor':
         this.meteors(boss, arena, alive, world);
+        break;
+      case 'draco':
+        this.draco(boss, arena, alive, world);
         break;
       case 'flood':
         this.deluge(boss, arena, world);
@@ -457,6 +525,118 @@ export class GuardianFury {
     });
   }
 
+  /** Le Draco-Météore de Rayquaza : des boules d'énergie draconique, sur l'équipe et tout autour. */
+  private draco(boss: Actor, arena: { x: number; y: number; r: number }, alive: readonly Actor[], world: WorldMap): void {
+    const at: { x: number; y: number }[] = alive.slice(0, 2).map((m) => ({ x: m.x, y: m.y }));
+    while (at.length < DRACO_N) {
+      const p = this.spot(arena, world, 1.5, at, 3);
+      if (!p) break;
+      at.push(p);
+    }
+    at.forEach((p, i) => {
+      const delay = DRACO_DELAY + i * DRACO_STAGGER;
+      this.host.area(boss, { kind: 'circle', r: DRACO_R }, p.x, p.y, DRACO_POWER, delay, 'dragon', 'special');
+      this.host.fx.fall('draco', p.x, p.y, delay, DRACO_R);
+    });
+    moveSfx('dragon', 'draco-meteor', -4);
+  }
+
+  /**
+   * `n` pièges à pics : près des membres de `near` (à SPIKE_NEAR, pas sous leurs pieds), sinon au
+   * hasard dans l'arène ; `t0` : où ils en sont de leur cycle (tous ensemble, pour qu'on les lise).
+   */
+  private plantSpikes(arena: { x: number; y: number; r: number }, world: WorldMap, near: readonly Actor[], n: number, t0: number): void {
+    const taken: { x: number; y: number }[] = [...this.spikes, ...this.patches, ...near.map((m) => ({ x: m.x, y: m.y }))];
+    for (let i = 0; i < n && this.spikes.length < SPIKES_MAX; i++) {
+      let p: { x: number; y: number } | null = null;
+      const m = near[i % Math.max(1, near.length)];
+      for (let k = 0; m && k < 12 && !p; k++) {
+        const a = this.host.random() * Math.PI * 2;
+        const x = m.x + Math.cos(a) * SPIKE_NEAR;
+        const y = m.y + Math.sin(a) * SPIKE_NEAR;
+        if (walkable(world, x, y) && Math.hypot(x - arena.x, y - arena.y) < arena.r - 1.5 && !taken.some((q) => Math.hypot(q.x - x, q.y - y) < 2)) p = { x, y };
+      }
+      p ??= this.spot(arena, world, 2.5, taken, 3);
+      if (!p) continue;
+      taken.push(p);
+      this.spikes.push({ ...p, t: t0, hp: SPIKE_HP, hit: 0, born: 0, seed: this.host.random() * 100 });
+      this.host.fx.poof(p.x, p.y);
+    }
+    sfx('rockSmash', -6, 1.3);
+  }
+
+  /** Le cycle des pics : rentrés, qui pointent, dressés (et alors ils piquent). Ceux que l'arène rattrape s'effritent. */
+  private updateSpikes(dt: number, arena: { x: number; y: number; r: number }, boss: Actor, team: readonly Actor[]): void {
+    for (const sp of this.spikes) {
+      const was = spikePhase(sp.t);
+      sp.t += dt;
+      sp.born += dt;
+      sp.hit = Math.max(0, sp.hit - dt);
+      if (Math.hypot(sp.x - arena.x, sp.y - arena.y) > arena.r - 0.6) sp.hp = 0;
+      const now = spikePhase(sp.t);
+      if (now !== 'up') continue;
+      if (was !== 'up' && Math.hypot(team[0]?.x - sp.x, team[0]?.y - sp.y) < 9) sfx('cut', -10, 1.4);
+      for (const m of team) {
+        const mon = m.pokemon;
+        if (!mon || mon.fainted || m.deathT >= 0 || m.evolve || m.remote || m.fall) continue;
+        const dx = m.x - sp.x;
+        const dy = m.y - sp.y;
+        const d = Math.hypot(dx, dy);
+        if (d > SPIKE_R + 0.15 || !this.ready(m, 'spike', SPIKE_EVERY)) continue;
+        const dodged = m.dashT > 0 || m.protectT > 0;
+        const res = calculateDamage(boss.pokemon!, mon, SPIKE_POWER, 'steel', 'physical', () => this.host.random());
+        this.host.hitPlayer(m, res.damage, sp.x, sp.y, 'steel');
+        if (dodged) continue;
+        const [ux, uy] = d > 0.05 ? [dx / d, dy / d] : [Math.cos(sp.seed), Math.sin(sp.seed)];
+        m.kbVx = ux * SPIKE_PUSH;
+        m.kbVy = uy * SPIKE_PUSH;
+        m.kbT = 0.2;
+      }
+    }
+    for (const sp of this.spikes) if (sp.hp <= 0) this.crumble(sp);
+    this.spikes = this.spikes.filter((sp) => sp.hp > 0);
+  }
+
+  private crumble(sp: Spike): void {
+    this.host.fx.poof(sp.x, sp.y);
+    this.host.fx.impact(sp.x, sp.y, '#b8c0c8');
+    sfx('rockSmash', -4);
+  }
+
+  /**
+   * Un coup de l'équipe (Combat : l'arc au contact, le tir, le rayon, le souffle, la pluie) : chaque
+   * pic que `covers` couvre perd un point (les `max` premiers selon `order`) ; à 0, il se brise.
+   * Rend le nombre de pics touchés.
+   */
+  smash(covers: (x: number, y: number) => boolean, max = Infinity, order?: (x: number, y: number) => number): number {
+    let n = 0;
+    const hit = this.spikes.filter((sp) => sp.hp > 0 && covers(sp.x, sp.y));
+    if (order) hit.sort((a, c) => order(a.x, a.y) - order(c.x, c.y));
+    for (const sp of hit.slice(0, max)) {
+      n++;
+      sp.hp--;
+      sp.hit = 0.15;
+      this.host.fx.impact(sp.x, sp.y, '#e8eef4');
+      if (sp.hp <= 0) {
+        this.crumble(sp);
+        this.host.fx.number('debuff', sp.x, sp.y - 0.4, 0, 'Brisé !', '#c8d4e0');
+      } else sfx('hit', -8, 1.3);
+    }
+    if (n) this.spikes = this.spikes.filter((sp) => sp.hp > 0);
+    return n;
+  }
+
+  /** Le pic le plus proche de (x, y) à moins de `reach` (la visée d'un coup qui n'a pas d'ennemi à portée). */
+  nearSpike(x: number, y: number, reach: number): { x: number; y: number } | null {
+    let best: Spike | null = null;
+    let bd = reach;
+    for (const sp of this.spikes) {
+      const d = Math.hypot(sp.x - x, sp.y - y);
+      if (d <= bd) [best, bd] = [sp, d];
+    }
+    return best ? { x: best.x, y: best.y } : null;
+  }
+
   private deluge(boss: Actor, arena: { x: number; y: number; r: number }, world: WorldMap): void {
     const safe: { x: number; y: number; r: number }[] = [];
     for (let k = 0; k < 60 && safe.length < FLOOD_ISLANDS; k++) {
@@ -474,7 +654,18 @@ export class GuardianFury {
   }
 
   /** Fissures qui cèdent, trous qui avalent, sol qui brûle. */
-  private updatePatches(dt: number, team: readonly Actor[]): void {
+  private updatePatches(dt: number, team: readonly Actor[], arena: { x: number; y: number; r: number }, world: WorldMap): void {
+    for (const m of this.fallers) {
+      const f = m.fall;
+      if (!f) continue;
+      f.t += dt;
+      // Glissé vers le fond pendant qu'il rapetisse (renderer, Actor.fall).
+      const pull = Math.min(1, dt * 7);
+      m.x += (f.x - m.x) * pull;
+      m.y += (f.y - m.y) * pull;
+      if (f.t >= f.dur) this.landFall(m, true);
+    }
+    this.fallers = this.fallers.filter((m) => m.fall);
     for (const p of this.patches) {
       p.t += dt;
       if (p.kind === 'crack' && p.t >= CRACK_TIME) {
@@ -496,20 +687,44 @@ export class GuardianFury {
         const d = Math.hypot(dx, dy);
         if (p.kind === 'hole') {
           // Un dash passe par-dessus ; le bord pardonne un peu (le centre du corps doit y entrer).
-          if (m.dashT > 0 || d > p.r - 0.2 || !this.ready(m, 'hole', HOLE_EVERY)) continue;
-          this.host.burn(m, HOLE_SHARE);
-          if (m === team[0]) this.host.fx.number('debuff', m.x, m.y - 0.4, 0, 'Chute !', '#d8b878');
-          // Rejeté hors du trou, juste assez loin.
+          if (m.dashT > 0 || m.fall || d > p.r - 0.25) continue;
+          // Il remontera du côté d'où il venait.
           const [ux, uy] = d > 0.05 ? [dx / d, dy / d] : [Math.cos(p.seed), Math.sin(p.seed)];
-          const speed = Math.max(6, (p.r + 0.6 - d) / 0.25);
-          m.kbVx = ux * speed;
-          m.kbVy = uy * speed;
-          m.kbT = 0.25;
+          const back = this.rim(p, ux, uy, arena, world);
+          m.fall = { t: 0, dur: FALL_TIME, x: p.x, y: p.y, backX: back.x, backY: back.y };
+          m.kbT = 0;
+          this.fallers.push(m);
+          this.host.fx.number('debuff', m.x, m.y - 0.4, 0, 'Chute !', '#d8b878');
+          sfx('dash', -2, 0.55);
+          break;
         } else if (d <= p.r && m.dashT <= 0 && !mon.types.includes('fire') && this.ready(m, 'fire', FIRE_EVERY)) {
           this.host.burn(m, FIRE_SHARE);
         }
       }
     }
+  }
+
+  /** Un point sûr au bord du trou `p`, dans le sens (ux, uy) d'abord, puis de plus en plus de biais ; dans l'arène. */
+  private rim(p: Patch, ux: number, uy: number, arena: { x: number; y: number; r: number }, world: WorldMap): { x: number; y: number } {
+    const a0 = Math.atan2(uy, ux);
+    for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {
+      const x = p.x + Math.cos(a0 + da) * (p.r + FALL_RIM);
+      const y = p.y + Math.sin(a0 + da) * (p.r + FALL_RIM);
+      const inHole = this.patches.some((q) => q !== p && q.kind === 'hole' && Math.hypot(q.x - x, q.y - y) < q.r + 0.3);
+      if (walkable(world, x, y) && !inHole && Math.hypot(x - arena.x, y - arena.y) < arena.r - 0.8) return { x, y };
+    }
+    return { x: arena.x, y: arena.y };
+  }
+
+  /** Le bout de la chute : remonté au bord (`hurt` : avec ses PV en moins ; sinon l'arène s'est effacée). */
+  private landFall(m: Actor, hurt: boolean): void {
+    const f = m.fall;
+    if (!f) return;
+    m.fall = null;
+    m.x = m.prevX = f.backX;
+    m.y = m.prevY = f.backY;
+    this.host.fx.poof(m.x, m.y);
+    if (hurt) this.host.burn(m, FALL_SHARE);
   }
 
   /** Le coup d'un danger qui use peut-il repartir sur `m` ? (Une attente par membre et par danger.) */
@@ -571,9 +786,10 @@ export class GuardianFury {
     this.twisters = this.twisters.filter((tw) => tw.t < TWISTER_TIME);
   }
 
-  /** D'où fuir en (x, y) (les compagnons, Combat.threatAt) : une fissure, un trou, du feu, un typhon ; null si rien. */
+  /** D'où fuir en (x, y) (les compagnons, Combat.threatAt) : une fissure, un trou, du feu, des pics qui sortent, un typhon ; null si rien. */
   threatAt(x: number, y: number): { x: number; y: number } | null {
     for (const p of this.patches) if (Math.hypot(x - p.x, y - p.y) <= p.r + 0.4) return { x: p.x, y: p.y };
+    for (const sp of this.spikes) if (spikePhase(sp.t) !== 'down' && Math.hypot(x - sp.x, y - sp.y) <= SPIKE_R + 0.6) return { x: sp.x, y: sp.y };
     for (const tw of this.twisters) if (Math.hypot(x - tw.x, y - tw.y) <= TWISTER_PULL_R * 0.8) return { x: tw.x, y: tw.y };
     return null;
   }
@@ -592,18 +808,25 @@ export class GuardianFury {
       else if (p.kind === 'hole') drawHole(b, cx, cy, R, p.t, HOLE_TIME, p.seed, k);
       else drawFire(b, cx, cy, R, p.t, FIRE_TIME, p.seed, k);
     }
+    for (const sp of this.spikes) drawSpikePlate(b, X(sp.x), Y(sp.y), SPIKE_R * S, k, sp);
   }
 
   /** Les typhons, triés avec les Pokémon (main.ts, runExtras). */
   extras(time: number): { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void }[] {
-    return this.twisters.map((tw) => ({
+    const spikes = this.spikes
+      .filter((sp) => spikeRise(sp.t) > 0)
+      .map((sp) => ({
+        y: sp.y * TILE,
+        draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawSpikes(b, (sp.x * TILE - camX) * k, (sp.y * TILE - camY) * k, SPIKE_R * TILE * k, k, spikeRise(sp.t), sp),
+      }));
+    return [...spikes, ...this.twisters.map((tw) => ({
       y: tw.y * TILE,
       draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => {
         const form = Math.min(1, tw.t / TWISTER_FORM);
         const fade = Math.min(1, (TWISTER_TIME - tw.t) / 0.6);
         drawTwister(b, (tw.x * TILE - camX) * k, (tw.y * TILE - camY) * k, k, time + tw.seed, form * fade, tw.type);
       },
-    }));
+    }))];
   }
 }
 
@@ -787,10 +1010,11 @@ const TWISTER_LOOK: Record<string, { ring: [number, number, number]; bits: strin
   ice: { ring: [210, 240, 255], bits: ['#ffffff', '#a8e0ff'] },
   electric: { ring: [190, 190, 210], bits: ['#fff27a', '#ffffff'] },
   water: { ring: [110, 180, 255], bits: ['#e8f8ff', '#6fb8ff'] },
+  dragon: { ring: [150, 235, 200], bits: ['#e8fff4', '#5ad8a0'] },
 };
 
 /** Une colonne qui tourne (comme les tourbillons de sable de run/hazards.ts, en plus grand) : arcs, et débris qui montent. */
-function drawTwister(b: CanvasRenderingContext2D, cx: number, cy: number, k: number, t: number, a: number, type: string): void {
+export function drawTwister(b: CanvasRenderingContext2D, cx: number, cy: number, k: number, t: number, a: number, type: string): void {
   if (a <= 0) return;
   const look = TWISTER_LOOK[type] ?? TWISTER_LOOK.flying;
   const [r0, g0, b0] = look.ring;
@@ -846,5 +1070,86 @@ function drawTwister(b: CanvasRenderingContext2D, cx: number, cy: number, k: num
     b.lineTo(cx - 2 * k, cy - H * 0.4 * k);
     b.lineTo(cx + 7 * k, cy - H * 0.15 * k);
     b.stroke();
+  }
+}
+
+/** Où en est un pic de son cycle (SPIKE_DOWN, SPIKE_WARN, SPIKE_UP). */
+function spikePhase(t: number): 'down' | 'warn' | 'up' {
+  const u = ((t % SPIKE_CYCLE) + SPIKE_CYCLE) % SPIKE_CYCLE;
+  return u < SPIKE_DOWN ? 'down' : u < SPIKE_DOWN + SPIKE_WARN ? 'warn' : 'up';
+}
+
+/** Hauteur des pointes, 0..1 : elles dépassent un peu au préavis, jaillissent, puis rentrent. */
+function spikeRise(t: number): number {
+  const u = ((t % SPIKE_CYCLE) + SPIKE_CYCLE) % SPIKE_CYCLE;
+  if (u < SPIKE_DOWN) return 0;
+  if (u < SPIKE_DOWN + SPIKE_WARN) return 0.22 + 0.04 * Math.sin(u * 40);
+  const v = u - SPIKE_DOWN - SPIKE_WARN;
+  return Math.min(1, v / 0.07) * Math.min(1, (SPIKE_UP - v) / 0.15);
+}
+
+/** Les pointes d'un piège : cinq en quinconce sur la plaque. */
+const SPIKE_AT: readonly [number, number][] = [
+  [0, -0.35],
+  [-0.45, 0],
+  [0.45, 0],
+  [-0.22, 0.35],
+  [0.22, 0.35],
+];
+
+/** La plaque d'un piège à pics, au sol : métal sombre, cinq trous ; au préavis, son liseré clignote en rouge. */
+function drawSpikePlate(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, k: number, sp: Spike): void {
+  const grow = Math.min(1, sp.born / 0.25);
+  const r = R * grow;
+  if (r <= 1) return;
+  const warn = spikePhase(sp.t) === 'warn';
+  b.fillStyle = sp.hit > 0 ? '#e8eef4' : '#4a4e58';
+  b.strokeStyle = warn && Math.floor(sp.t * 12) % 2 === 0 ? 'rgba(255, 56, 38, 0.95)' : '#23262e';
+  b.lineWidth = Math.max(1, Math.round(1.5 * k));
+  b.beginPath();
+  b.ellipse(cx, cy, r, r * 0.62, 0, 0, Math.PI * 2);
+  b.fill();
+  b.stroke();
+  // Les fentes d'où sortent les pointes, et les rivets.
+  b.fillStyle = '#15171c';
+  for (const [ox, oy] of SPIKE_AT) {
+    b.beginPath();
+    b.ellipse(cx + ox * r, cy + oy * r * 0.62, 2.2 * k, 1.2 * k, 0, 0, Math.PI * 2);
+    b.fill();
+  }
+  // Fêlé : il a déjà pris un coup.
+  if (sp.hp < SPIKE_HP) {
+    b.strokeStyle = 'rgba(15, 15, 20, 0.9)';
+    b.lineWidth = Math.max(1, k);
+    b.beginPath();
+    b.moveTo(cx - r * 0.7, cy - r * 0.1);
+    b.lineTo(cx - r * 0.2, cy + r * 0.1);
+    b.lineTo(cx + r * 0.1, cy - r * 0.2);
+    b.lineTo(cx + r * 0.6, cy + r * 0.15);
+    b.stroke();
+  }
+}
+
+/** Les pointes dressées (`rise` 0..1), triées avec les Pokémon : acier clair, ombré d'un côté. */
+function drawSpikes(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, k: number, rise: number, sp: Spike): void {
+  const H = 16 * k * rise;
+  const half = 2.6 * k;
+  for (const [ox, oy] of SPIKE_AT) {
+    const x = cx + ox * R;
+    const y = cy + oy * R * 0.62;
+    b.fillStyle = sp.hit > 0 ? '#ffffff' : '#c8d0dc';
+    b.beginPath();
+    b.moveTo(x - half, y);
+    b.lineTo(x, y - H);
+    b.lineTo(x, y);
+    b.closePath();
+    b.fill();
+    b.fillStyle = sp.hit > 0 ? '#ffffff' : '#7a8494';
+    b.beginPath();
+    b.moveTo(x, y - H);
+    b.lineTo(x + half, y);
+    b.lineTo(x, y);
+    b.closePath();
+    b.fill();
   }
 }

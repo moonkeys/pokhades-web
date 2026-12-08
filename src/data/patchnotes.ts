@@ -40,6 +40,34 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-boss',
+    date: '8 décembre 2026',
+    title: 'Des gardiens plus redoutables',
+    sections: [
+      {
+        title: 'Le mur de l’arène',
+        items: [
+          'L’arène du gardien est bordée de son élément : champ électrique d’Électhor, lave de Sulfura et d’Ho-Oh, glace d’Artikodin, Courant-Delta, eaux en furie…',
+          'Le toucher blesse et te rejette vers le centre, même en dash. L’arène se resserre, puis ne bouge plus.',
+        ],
+      },
+      {
+        title: 'Trous et pics',
+        items: [
+          'Les trous ne te repoussent plus : tu tombes dedans, et tu remontes au bord avec des PV en moins.',
+          'Des pics jaillissent du sol à intervalles réguliers (la plaque clignote en rouge juste avant). Deux coups les brisent : sans ennemi à portée, ton coup vise le plus proche.',
+        ],
+      },
+      {
+        title: 'Un nouveau maître au sommet',
+        items: [
+          'Le dernier gardien de la tour a changé. Il ne s’annonce plus : le ciel s’assombrit, une ombre passe au-dessus de toi… et il descend.',
+          'Si tu avais déjà battu Lugia, il reste dans ton équipe.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-economie',
     date: '8 décembre 2026',
     title: 'Chaque choix compte dans la tour',

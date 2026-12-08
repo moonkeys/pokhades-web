@@ -1235,6 +1235,18 @@ export class Renderer {
           sqy *= a.mega;
           this.drawMegaAura(b, midX, footY, (sheet.fh - sheet.footRow) * s, k, time);
         }
+        // Dans un trou de l'arène (Actor.fall) : il rapetisse vers le fond, de plus en plus vite, et s'efface.
+        if (a.fall) {
+          const u = Math.min(1, a.fall.t / a.fall.dur);
+          const f = Math.max(0.04, 1 - u * u);
+          const footY = dy + (footRow + 1) * s;
+          const midX = dx + (fw / 2) * s;
+          dx = midX - (midX - dx) * f;
+          dy = footY - (footY - dy) * f + u * 5 * k;
+          sqx *= f;
+          sqy *= f;
+          b.globalAlpha = 1 - u * 0.7;
+        }
         // Enfoncement : la case descend et sa partie sous la ligne des pieds disparaît.
         const sink = a.deathT >= 0 && !a.downed ? Math.min(1, a.deathT / 0.4) * 0.45 * TILE * k : 0;
         const dry = sink > 0 ? Math.max(1, Math.min(fh, footRow + 1 - sink / s)) : fh;

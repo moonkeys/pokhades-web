@@ -1069,7 +1069,9 @@ async function boot(): Promise<void> {
     const floor = run.templeFloors[f];
     if (!id || !floor) return;
     const r = towerRule(id);
-    runHud.notify({ title: `Règle du gardien : ${r.name}`, text: `${floor.name} ${r.desc}`, art: floor.boss, color: r.color });
+    // Au sommet, son maître reste un mystère jusqu'à son arrivée (run/room.ts, FINAL_ENTRANCE).
+    if (floor.hall) runHud.notify({ title: `Règle du gardien : ${r.name}`, text: `Le maître du sommet ${r.desc}`, art: ISLAND_NPCS.hermits[0], color: r.color });
+    else runHud.notify({ title: `Règle du gardien : ${r.name}`, text: `${floor.name} ${r.desc}`, art: floor.boss, color: r.color });
   };
 
   /** Offres de la récompense de la salle : tirées quand elle apparaît, fixes ensuite. */
@@ -1093,7 +1095,7 @@ async function boot(): Promise<void> {
   const newRunState = (biome?: BiomeId) =>
     new Run(opts.seed, biome ?? (opts.biome === 'run' ? null : opts.biome === 'grotte' ? 'rocailleux' : opts.biome), { cs: [...save.cs], league: leagueOpen(save), teamSize: save.team.length, beaten: save.beaten });
   /**
-   * L'épreuve du temple de Lugia est en cours (meta/temple.ts) : une « run » d'une seule salle, sans
+   * L'épreuve du temple est en cours (meta/temple.ts) : une « run » d'une seule salle, sans
    * porte, qui ne compte ni comme run ni dans les records ; sa fin ramène au Repaire avec ses
    * récompenses, sans bilan de run.
    */
@@ -1103,6 +1105,8 @@ async function boot(): Promise<void> {
   /** Les objets pris aux paliers de la tour pendant cet essai (meta/temple.ts) : les cumuls, les Pièces Rune. */
   let towerItems: TowerItemId[] = [];
   /** Les potions de combat de la tour (meta/temple.ts, TOWER_POTIONS_START et suivantes), et l'attente avant la prochaine (s). */
+  /** Ce qui part plus tard, au temps du jeu (l'entrée du maître du sommet, finalEntrance). */
+  let cues: { t: number; run: () => void }[] = [];
   let towerPotions = 0;
   let potionWait = 0;
   /** Le gardien d'un étage et sa règle (TOWER_RULES), posée quand son Pokémon arrive (attach). */
@@ -1958,7 +1962,7 @@ async function boot(): Promise<void> {
 
   /**
    * `temple` : la tour du temple (meta/temple.ts) : cinq étages, chacun le hall du temple habillé
-   * aux couleurs de son terrain, le dernier avec l'autel de Lugia (world/arena.ts, decorateTemple).
+   * aux couleurs de son terrain, le dernier avec son autel (world/arena.ts, decorateTemple).
    * Ne compte pas comme une run.
    */
   const newRun = (temple = false) => {
@@ -2711,6 +2715,28 @@ async function boot(): Promise<void> {
     },
     // Ligne de front : la vague qui arrive fait trembler le sol (coupé avec les secousses, comme les autres).
     rumble: () => combat.addShake(0.25),
+    // Le maître du sommet de la tour se fait attendre (run/room.ts, FINAL_ENTRANCE ; retour du 8 décembre
+    // 2026 : « encore un peu plus de suspense ») : le ciel s'assombrit, son ombre passe deux fois, deux
+    // cris de plus en plus proches, le sol qui tremble de plus en plus, son nom, puis il se pose.
+    finalEntrance: (x, y, delay, name) => {
+      fx.skyShadow(x, y, delay, player.x, player.y);
+      runHud.toast('Le ciel s’assombrit…');
+      const id = run.templeFloors[run.templeFloor]?.boss ?? 0;
+      const floor = run.templeFloor;
+      // Au temps du jeu (cues), comme l'arrivée elle-même : une pause ne les décale pas.
+      const at = (s: number, f: () => void) => cues.push({ t: s, run: () => templeRun && mode === 'run' && run.templeFloor === floor && f() });
+      at(0.2, () => combat.addShake(0.12));
+      at(0.9, () => {
+        cry(id, -16, 0.8);
+        combat.addShake(0.2);
+      });
+      at(2.1, () => combat.addShake(0.25));
+      at(2.6, () => {
+        cry(id, -8, 0.9);
+        combat.addShake(0.3);
+      });
+      at(delay - 0.7, () => runHud.announce(name, '#7fe0b0', 'Le maître du sommet'));
+    },
     capture: (a, by) => captureMember(a, by),
     release: (captives, x, y) => releaseMembers(captives, x, y),
     // Retour de test : même seul, on peut être capturé — « il n'a qu'à faire le QTE pour s'en sortir ».
@@ -2812,8 +2838,8 @@ async function boot(): Promise<void> {
     runHud.toast('Défaite…', `${run.room} salle${run.room > 1 ? 's' : ''} traversée${run.room > 1 ? 's' : ''}`);
     earn(BAIES.defeat(run.room));
   };
-  /** Le lieu d'un étage de la tour : son terrain, ou le hall de Lugia au dernier (plutôt que « Village »). */
-  const floorPlace = (f: number) => (run.templeFloors[f].hall ? 'Hall de Lugia' : BIOMES[run.templeFloors[f].biome].name);
+  /** Le lieu d'un étage de la tour : son terrain, ou le sommet au dernier (plutôt que « Village »). */
+  const floorPlace = (f: number) => (run.templeFloors[f].hall ? 'Le sommet' : BIOMES[run.templeFloors[f].biome].name);
   /**
    * Un étage de la tour vaincu. Son boss, battu pour la première fois, rejoint la rébellion (recrue
    * chez Dracolosse). Puis le palier : chacun reprend la moitié de ses PV (les K.O. se relèvent
@@ -4337,6 +4363,13 @@ async function boot(): Promise<void> {
   let time = 0;
   let fps = 60;
   const update = (dt: number) => {
+    // Ce qui part plus tard, au temps du jeu (finalEntrance).
+    if (cues.length && !paused()) {
+      for (const c of cues) c.t -= dt;
+      const due = cues.filter((c) => c.t <= 0);
+      cues = cues.filter((c) => c.t > 0);
+      for (const c of due) c.run();
+    }
     // Départ sous l'arche : le temps ralentit, puis la run commence.
     if (departing) {
       departing.t += dt;

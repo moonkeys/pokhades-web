@@ -461,14 +461,22 @@ export class MoveFx {
    * `dur` s, sur la marque de rayon `r` ; puis des éclats et un anneau de poussière. La boule de
    * feu arrive de biais, avec sa traînée.
    */
-  fall(kind: 'rock' | 'meteor' | 'hail', x: number, y: number, dur: number, r: number): void {
+  fall(kind: 'rock' | 'meteor' | 'hail' | 'draco', x: number, y: number, dur: number, r: number): void {
     const seed = Math.random() * 1000;
     const H = 11;
-    const slant = kind === 'meteor' ? 0.5 : kind === 'hail' ? 0.12 : 0;
+    // (Le Draco-Météore de Rayquaza, 8 décembre 2026 : une boule d'énergie bleu-violet, pas de roche.)
+    const draco = kind === 'draco';
+    const slant = kind === 'meteor' ? 0.5 : draco ? -0.4 : kind === 'hail' ? 0.12 : 0;
     const size = r * (kind === 'hail' ? 0.32 : 0.5);
     const OUT = 0.35;
     const [body, light, edge] =
-      kind === 'meteor' ? ['#6a2a14', '#c85a24', '#2a0c04'] : kind === 'hail' ? ['#cfefff', '#ffffff', '#5f98c8'] : ['#6b5a4a', '#9a8670', '#2e241c'];
+      kind === 'meteor'
+        ? ['#6a2a14', '#c85a24', '#2a0c04']
+        : draco
+          ? ['#4a3ab8', '#9a8cff', '#1c1450']
+          : kind === 'hail'
+            ? ['#cfefff', '#ffffff', '#5f98c8']
+            : ['#6b5a4a', '#9a8670', '#2e241c'];
     this.effects.push({
       t: 0,
       end: dur + OUT,
@@ -480,14 +488,20 @@ export class MoveFx {
           const px = v.X(x + slant * h);
           const py = v.Y(y, h);
           const s = v.S * size;
-          if (kind === 'meteor') {
+          if (kind === 'meteor' || draco) {
             b.globalCompositeOperation = 'lighter';
             const tx = v.X(x + slant * (h + 3));
             const ty = v.Y(y, h + 3);
-            line(b, px, py, tx, ty, s * 1.4, '#ff6a20', 0.35);
-            line(b, px, py, tx, ty, s * 0.6, '#ffd060', 0.6);
-            glow(b, px, py, s * 2.4, '#fff3b0', '#ff6a20', 0.9);
+            line(b, px, py, tx, ty, s * 1.4, draco ? '#6a4aff' : '#ff6a20', 0.35);
+            line(b, px, py, tx, ty, s * 0.6, draco ? '#b8f0ff' : '#ffd060', 0.6);
+            glow(b, px, py, s * 2.4, draco ? '#d8d0ff' : '#fff3b0', draco ? '#5a3aff' : '#ff6a20', 0.9);
             b.globalCompositeOperation = 'source-over';
+          }
+          if (draco) {
+            b.globalCompositeOperation = 'lighter';
+            glow(b, px, py, s * (1.3 + 0.2 * Math.sin(this.t * 34)), '#ffffff', '#7a8cff', 1);
+            b.globalCompositeOperation = 'source-over';
+            return;
           }
           rockShape(b, px, py, s, seed, body, light, edge, v.k);
           // La boule de feu : un cœur blanc-jaune par-dessus la roche, qui palpite.
@@ -500,7 +514,7 @@ export class MoveFx {
         const u = (this.t - dur) / OUT;
         const cx = v.X(x);
         const cy = v.Y(y, 0);
-        b.strokeStyle = rgba(kind === 'meteor' ? '#ffb060' : kind === 'hail' ? '#e8f8ff' : '#c8b8a0', (1 - u) * 0.7);
+        b.strokeStyle = rgba(kind === 'meteor' ? '#ffb060' : draco ? '#a8b8ff' : kind === 'hail' ? '#e8f8ff' : '#c8b8a0', (1 - u) * 0.7);
         b.lineWidth = Math.max(1, v.k * 2 * (1 - u));
         b.beginPath();
         b.arc(cx, cy, v.S * r * (0.4 + u * 0.9), 0, Math.PI * 2);
@@ -512,6 +526,59 @@ export class MoveFx {
           const w = Math.max(1, v.k * (kind === 'hail' ? 1.5 : 2.5));
           b.fillStyle = rgba(i % 2 ? body : light, 1 - u);
           b.fillRect(cx + Math.cos(a) * d - w / 2, cy + Math.sin(a) * d * 0.7 - hgt - w / 2, w, w);
+        }
+      },
+    });
+  }
+
+  /**
+   * L'arrivée du maître du sommet de la tour (main.ts, finalEntrance ; retour du 8 décembre 2026 :
+   * « encore un peu plus de suspense ») : le ciel s'assombrit, une longue ombre de serpent passe deux
+   * fois, sur (nx, ny) (le Pokémon joué, qu'on la voie) puis entre lui et le point où il va se poser
+   * (x, y) au bout de `dur` s ; elle s'y resserre, et la pénombre se lève ensuite.
+   */
+  skyShadow(x: number, y: number, dur: number, nx = x, ny = y): void {
+    const OUT = 1.2;
+    this.effects.push({
+      t: 0,
+      end: dur + OUT,
+      draw(b, v) {
+        const t = this.t;
+        const dark = 0.42 * clamp01(t / 1) * (t > dur ? 1 - clamp01((t - dur) / OUT) : 1);
+        b.fillStyle = `rgba(8, 10, 28, ${dark})`;
+        b.fillRect(0, 0, b.canvas.width, b.canvas.height);
+        // Un passage : le corps qui ondule, épais au cou, effilé à la queue, d'un seul voile.
+        const pass = (u: number, x0: number, y0: number, x1: number, y1: number) => {
+          if (u <= 0 || u >= 1) return;
+          const cx = lerp(x0, x1, u);
+          const cy = lerp(y0, y1, u);
+          const ang = Math.atan2(y1 - y0, x1 - x0);
+          b.beginPath();
+          for (let i = 0; i <= 28; i++) {
+            const s = i / 28;
+            const along = (0.5 - s) * 12;
+            const wig = Math.sin(s * 9 - t * 7) * 0.9;
+            const px = v.X(cx + Math.cos(ang) * along - Math.sin(ang) * wig);
+            const py = v.Y(cy + Math.sin(ang) * along + Math.cos(ang) * wig, 0);
+            const w = Math.max(0.15, 1 - Math.abs(s - 0.2) * 1.15) * 0.75 * v.S;
+            b.moveTo(px + w, py);
+            b.ellipse(px, py, w, w * 0.6, 0, 0, Math.PI * 2);
+          }
+          b.fillStyle = 'rgba(0, 0, 12, 0.38)';
+          b.fill();
+        };
+        const mx = (x + nx) / 2;
+        const my = (y + ny) / 2;
+        pass((t - 0.4) / 1.3, nx - 17, ny - 3, nx + 17, ny + 1);
+        pass((t - 1.9) / 1.2, mx + 17, my + 4, mx - 17, my - 2);
+        // Il descend : l'ombre se resserre en un disque qui grandit sous lui.
+        if (t > dur - 1.1 && t < dur + 0.15) {
+          const u = clamp01((t - (dur - 1.1)) / 1.1);
+          const r = lerp(0.8, 3.2, u * u) * v.S;
+          b.fillStyle = `rgba(0, 0, 12, ${0.22 + 0.35 * u})`;
+          b.beginPath();
+          b.ellipse(v.X(x), v.Y(y, 0), r, r * 0.5, 0, 0, Math.PI * 2);
+          b.fill();
         }
       },
     });

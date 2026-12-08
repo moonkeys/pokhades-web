@@ -113,7 +113,7 @@ export const SPECIALS: Record<SpecialId, { name: string; icon: EssIconKind; colo
   duel: { name: 'Duel', icon: 'duel', color: '#e8584c' },
   // Ajout (27 novembre 2026, « faire quelque chose de l'île et du temple de Lugia ») : l'épreuve du
   // temple, hors run, lancée depuis Lugia au Repaire (run/room.ts). Jamais proposée par une porte.
-  temple: { name: 'Temple de Lugia', icon: 'challenge', color: '#9fc4e8' },
+  temple: { name: 'Tour du temple', icon: 'challenge', color: '#9fc4e8' },
 };
 
 /**

@@ -139,6 +139,13 @@ export class Actor {
    */
   sizeMult = 1;
   cooldownMult = 1;
+  /**
+   * En train de tomber dans un trou de l'arène du gardien (combat/fury.ts, retour du 8 décembre
+   * 2026 : « c'est pas une chute, c'est juste tu peux plus y aller ; ou tu tombes ») : glissé vers le
+   * fond (x, y), il rapetisse et disparaît pendant `dur` s, sans commande ; la fureur le remonte au
+   * bord (backX, backY). Null le reste du temps.
+   */
+  fall: { t: number; dur: number; x: number; y: number; backX: number; backY: number } | null = null;
   /** IA d'un membre de l'équipe quand on ne le joue pas (compagnon). */
   ally: CompanionBrain | null = null;
   /** Recharges, verrous et combo de ce Pokémon (les membres de l'équipe attaquent). */
@@ -469,6 +476,14 @@ export class Actor {
       this.moving = false;
       this.dashT = 0;
       this.slideT = 0;
+      return;
+    }
+    // Dans un trou (combat/fury.ts mène la chute) : plus de commande.
+    if (this.fall) {
+      this.moving = false;
+      this.dashT = 0;
+      this.slideT = 0;
+      this.kbT = 0;
       return;
     }
     // Gelé ou endormi : il ne bouge plus, mais ses charges de dash reviennent.

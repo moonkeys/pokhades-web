@@ -57,6 +57,12 @@ const BOSS_DELAY = 1.8;
 /** Anneau d'annonce avant qu'un Pokémon ne se matérialise (CombatArena.gd:2281-2299). */
 const SPAWN_ANNOUNCE = 0.55;
 /**
+ * Le maître du sommet de la tour (meta/temple.ts, l'étage `hall` : Rayquaza) se fait attendre
+ * (retour du 8 décembre 2026 : « encore un peu plus de suspense ») : tant de secondes d'ombres et de
+ * grondements (main.ts, finalEntrance) avant qu'il ne se pose au centre, sans Poké Ball.
+ */
+const FINAL_ENTRANCE = 4.2;
+/**
  * Ligne de front : préavis avant les anneaux (s). La vague gronde, une
  * flèche montre le bout du couloir d'où elle vient ; le temps de se placer.
  * (Écart voulu : le jeu n'a pas de telles salles, donc pas d'annonce.)
@@ -245,6 +251,8 @@ export interface RoomHost {
   enterCave(): void;
   /** Tour du temple : on a monté l'escalier ouvert (openStairs) ; l'écran est noir, l'étage suivant se charge. */
   climb(): void;
+  /** Tour du temple : le maître du sommet arrive en (x, y) dans `delay` s (FINAL_ENTRANCE). */
+  finalEntrance(x: number, y: number, delay: number, name: string): void;
   /** Chrono du Défi, en secondes (null : on le masque). */
   setTimer(seconds: number | null, goal?: string): void;
   /** Défi raté : les sauvages encore debout s'enfuient. */
@@ -423,6 +431,7 @@ export class RoomDirector {
       const f = run.templeFloor;
       const floor = run.templeFloors[f];
       this.templeBoss = floor.name;
+      this.templeHall = !!floor.hall;
       // La faune du terrain de l'étage ; le hall du dernier, celle de toute la Ligue.
       const pool = [...new Set(floor.hall ? Object.values(FAUNA).flat() : FAUNA[floor.biome])].filter((id) => !SWIMMERS.has(id));
       const finalOf = (id: number) => {
@@ -700,8 +709,10 @@ export class RoomDirector {
     this.t = WAVE_GAP;
     // Ligne de front : les anneaux attendent le préavis (t négatif), le temps du grondement et de la flèche.
     const warn = world.front && !this.boss ? this.announce(world, player) : 0;
-    // Au temple, chaque vague s'annonce, et toutes les cinq celle du champion.
-    if (this.special === 'temple') {
+    // Au temple, chaque vague s'annonce, et toutes les cinq celle du champion. Au sommet, la dernière
+    // ne s'annonce pas : son maître se fait attendre (FINAL_ENTRANCE).
+    const finale = this.special === 'temple' && this.templeHall && this.wave === TEMPLE_FLOOR_WAVES - 1;
+    if (this.special === 'temple' && !finale) {
       const n = this.wave + 1;
       this.host.toast(n === TEMPLE_FLOOR_WAVES ? this.templeBoss : `Vague ${this.templeFloor * TEMPLE_FLOOR_WAVES + n}`, n === TEMPLE_FLOOR_WAVES ? 'Boss de l’étage' : n === TEMPLE_MINIBOSS_WAVE ? 'Un mini-boss' : undefined);
     }
@@ -726,12 +737,39 @@ export class RoomDirector {
       // test du 17 novembre 2026 : « l'as devrait apparaître sur la Poké Ball, pas dans les coins ») ;
       // les sauvages de l'escorte, à leurs places habituelles.
       const center = this.boss && mon.role !== 'wild' && world.podium ? { x: world.hub.x + 0.5, y: world.hub.y + 0.5 } : null;
+      if (finale) {
+        // Le maître du sommet se pose au milieu du hall, son escorte autour, tous ensemble.
+        const land = mon.role === 'boss' ? this.landing(world) : this.spawnPoint(world, player, swims);
+        if (!land) continue;
+        if (mon.role === 'boss') this.host.finalEntrance(land.x, land.y, FINAL_ENTRANCE, this.templeBoss);
+        this.pending.push({ ...mon, ...land, t: -FINAL_ENTRANCE });
+        continue;
+      }
       const at = center ?? (g && this.spawnNear(world, g.trainer, player, swims)) ?? this.spawnPoint(world, player, swims);
       if (!at) continue;
       this.pending.push({ ...mon, ...at, t: -warn });
       // Toutes les balls d'une vague partent ensemble ; elles s'ouvrent quand le Pokémon apparaît (0,55 s).
       this.fx.ballSend(at.x, at.y);
     }
+  }
+
+  /** Où se pose le maître du sommet : le centre du hall, ou la case libre la plus proche. */
+  private landing(world: WorldMap): { x: number; y: number } | null {
+    const hx = Math.floor(world.hub.x);
+    const hy = Math.floor(world.hub.y);
+    for (let r = 0; r < 6; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = hx + dx;
+          const y = hy + dy;
+          if (x < 1 || y < 1 || x >= world.w - 1 || y >= world.h - 1) continue;
+          const i = y * world.w + x;
+          if (!world.blocked[i] && !world.water[i]) return { x: x + 0.5, y: y + 0.5 };
+        }
+      }
+    }
+    return null;
   }
 
   /** Le dresseur se tourne vers le joueur pour lancer ; un top dresseur lance son défi. */
@@ -860,6 +898,8 @@ export class RoomDirector {
   private templeFloor = 0;
   /** Le nom du gardien de l'étage en cours (les étages sont tirés au sort : Run.templeFloors). */
   private templeBoss = '';
+  /** L'étage en cours est-il le sommet (FINAL_ENTRANCE) ? */
+  private templeHall = false;
 
   /** Les dresseurs encore dans la salle, pour le rendu. */
   get trainers(): Trainer[] {
