@@ -40,6 +40,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-habitats',
+    date: '8 décembre 2026',
+    title: 'Un habitat pour chaque type',
+    sections: [
+      {
+        title: 'Le vallon',
+        items: [
+          'Au sud du lac, deux sentiers descendent vers un vallon. Charpenti y bâtit, en bois, pierre et vivres, un habitat par type : la Mare, la Coulée de lave, le Tatami, la Banquise, la Grotte… dix-huit en tout, un peu plus chers à chaque fois.',
+          'Chaque habitat bâti donne 2 niveaux de départ aux Pokémon de son type. Un Pokémon à deux types qui a ses deux habitats part 4 niveaux plus haut.',
+          'Deux libérés du type s’installent dans chaque habitat : les Pokémon Eau nagent dans la mare, les Pokémon Combat frappent les mannequins.',
+        ],
+        images: artIcons([['Ptitard', 60], ['Magmar', 126], ['Mackogneur', 68], ['Lokhlass', 131], ['Élektek', 125], ['Noctali', 197]]),
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-stalagmites',
     date: '8 décembre 2026',
     title: 'Des pics qui sortent de terre',

@@ -27,6 +27,7 @@ import { quest, questEvent, type QuestEvent, contractEvent, contractText } from 
 import { leagueOpen, noteBoon, readyFeats } from './meta/feats';
 import { busy, mission, rewardText, tick as tickMissions } from './meta/missions';
 import { MATERIALS, NECTARS, materialName, tickCraft } from './meta/crafting';
+import { isHabitat } from './meta/habitats';
 import { campNews, fresh as freshNews, markSeen as markNewsSeen } from './meta/news';
 import { BossPreview } from './ui/bosspreview';
 import { RunSummary } from './ui/runsummary';
@@ -2240,9 +2241,11 @@ async function boot(): Promise<void> {
    */
   function buildCampWorld(): void {
     const built = (hostCamp?.built ?? save.built) as typeof save.built;
-    world = generate(REPAIRE, CAMP_SEED, { camp: true, glade: built.includes('clearing'), eastGlade: built.includes('eastglade'), atelier: built.includes('atelier'), pockets: campPockets(built) });
+    // Les habitats du vallon (meta/habitats.ts) : ceux de l'hôte quand on visite son Repaire.
+    const habitats = (hostCamp?.habitats ?? save.habitats) as typeof save.habitats;
+    world = generate(REPAIRE, CAMP_SEED, { camp: true, glade: built.includes('clearing'), eastGlade: built.includes('eastglade'), atelier: built.includes('atelier'), pockets: campPockets(built, habitats) });
     // Les recrues de l'hôte se voient autour du feu (retour de test : « je ne vois pas tous les Pokémon en attente »), mais restent les siennes.
-    if (hostCamp) camp.build(world, built, hostCamp.dwellers, { garden: [], nectar: null, candidates: hostCamp.recruits.map((species) => ({ species })) }, hostCamp.shiny);
+    if (hostCamp) camp.build(world, built, hostCamp.dwellers, { garden: [], nectar: null, candidates: hostCamp.recruits.map((species) => ({ species })), habitats }, hostCamp.shiny);
     else camp.build(world, save.built, campDwellers(), save, campShiny());
   }
 
@@ -3696,7 +3699,7 @@ async function boot(): Promise<void> {
     combat.hooks.drawZones = (b, camX, camY, k, t) => (remote() ? undefined : zones(b, camX, camY, k, t));
   }
   /** Invité : le Repaire de l'hôte, où l'on se promène (null : chez soi). */
-  let hostCamp: { built: string[]; dwellers: number[]; shiny: number[]; recruits: number[] } | null = null;
+  let hostCamp: { built: string[]; habitats: string[]; dwellers: number[]; shiny: number[]; recruits: number[] } | null = null;
   /** Les gardiens du Repaire d'un hôte qui répondent à ses invités (et vendent avec leur propre sauvegarde). */
   const HOST_CAMP_OPEN: ReadonlySet<string> = new Set(['online', 'team', 'moves', 'upgrades', 'items']);
   /** Invité : où l'hôte nous attend dans son Repaire (à côté de lui, pas sur lui). */
@@ -3855,7 +3858,7 @@ async function boot(): Promise<void> {
       }
       spawn[v.remote!] = { x: v.x, y: v.y };
     });
-    net.broadcast({ t: 'camp', epoch: netEpoch, built: [...save.built], dwellers: campDwellers(), shiny: campShiny(), recruits: save.candidates.map((c) => c.species), spawn });
+    net.broadcast({ t: 'camp', epoch: netEpoch, built: [...save.built], habitats: [...save.habitats], dwellers: campDwellers(), shiny: campShiny(), recruits: save.candidates.map((c) => c.species), spawn });
   };
 
   /** Hôte : où en sont l'hôte et ses invités dans le Repaire. */
@@ -4125,7 +4128,7 @@ async function boot(): Promise<void> {
     if (msg.t === 'camp') {
       // Le Repaire de l'hôte : on y arrive (première fois), ou il change autour de nous.
       const first = !hostCamp;
-      hostCamp = { built: msg.built, dwellers: msg.dwellers, shiny: msg.shiny ?? [], recruits: msg.recruits ?? [] };
+      hostCamp = { built: msg.built, habitats: (msg.habitats ?? []).filter(isHabitat), dwellers: msg.dwellers, shiny: msg.shiny ?? [], recruits: msg.recruits ?? [] };
       netEpoch = msg.epoch;
       // En fin de run, le Repaire de l'hôte arrive avant qu'on y rentre : la place est gardée pour enterCamp.
       campSpawn = msg.spawn[net.id] ?? null;

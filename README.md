@@ -1912,6 +1912,49 @@ stalagmites des grottes de Pokémon Essentials.
   au préavis, dressées, fêlées, puis brisées (deux coups sur trois pièges : trois tas d'éboulis,
   partis 2 s après). Aucune erreur dans la console.
 
+## Les habitats du vallon (8 décembre 2026)
+
+Demande du joueur : « des zones qui sont archétypes de chaque type de Pokémon […] on les achète au
+charpentier, et quand on les débloque, ça donne des bonus de départ aux Pokémon du type associé. Et
+un Pokémon de double type, si on a les deux zones correspondantes, ça fait un double bonus. »
+
+- **Les dix-huit habitats** (`meta/habitats.ts`, `HABITATS`) : un par type, chacun avec son nom, sa
+  carte et sa réplique d'habitant. Pâturage, Jardin, Tatami, Mare, Banquise, Perchoir, Fontaine,
+  Sanctuaire, Grotte au nord ; Sous-bois, Dune, Éboulis, Marais, Coulée de lave, Centrale, Forge,
+  Cimetière, Nid du dragon au sud.
+- **Le bonus** : chaque habitat bâti donne `HABITAT_LEVELS` (2) niveaux de départ aux Pokémon de son
+  type ; un Pokémon à deux types en gagne 4 si ses deux habitats sont bâtis. C'est `startLevel`
+  (`meta/save.ts`) qui l'ajoute, comme le Super Bonbon et l'entraînement : il se voit partout où le
+  niveau s'affiche (équipe, départ, run). Les types viennent de `src/data/types.json`, tiré des
+  fiches PokéAPI par `scripts/build-types.ts` (516 espèces et formes) : on les lit sans attendre le
+  chargement d'une fiche.
+- **Le prix** (`habitatCost`) : bois, pierre et vivres, 8 / 6 / 4 pour le premier, +2 de chaque à
+  chaque nouvel habitat (42 / 40 / 38 pour le dernier). Une fois tout le camp bâti, les ressources
+  des coffres et des missions ont enfin de quoi servir.
+- **Chez Charpenti** (`ui/campscreen.ts`, `renderHabitats`) : un onglet « Habitats n / 18 » à côté des
+  chantiers. Les cartes à bâtir d'abord, celles des types de l'équipe en tête, avec le nombre de
+  membres qui en profiteraient. Sur la fiche d'un membre, une pastille « ⌂ +2 » (ou +4) dit d'où
+  vient son bonus.
+- **Le vallon** (`run/camp.ts`, `VALLEY`, `buildValley`, `decorateHabitat`) : la carte du camp
+  descend de 66 à 88 rangées (`CAMP_H`, `generate.ts`), le lac et tout le camp gardent leur place
+  (`CAMP_LAKE`). Au premier habitat bâti, une prairie s'ouvre au sud du lac, et deux sentiers de
+  terre y descendent de part et d'autre de l'eau jusqu'à une promenade entre deux rangées de neuf
+  parcelles. Une parcelle pas encore bâtie a son panneau. Chaque habitat est fait des tuiles et des
+  objets du jeu : la mare a sa vraie eau et ses nénuphars, la coulée de lave, le marais et le nid
+  du dragon leurs blobs bordés, le Tatami la salle du Dojo et deux nattes, la Fontaine la fontaine
+  du camp, la Centrale deux lampadaires allumés la nuit.
+- **Les habitants** : chaque habitat loge deux libérés de son type, les derniers venus d'abord, en
+  plus des libérés du camp. Ceux qui nagent ne vont qu'à la Mare, où ils barbotent ; au Tatami, ils
+  frappent un mannequin comme au terrain d'entraînement. Ils parlent de leur habitat avant leurs
+  propres répliques.
+- **En ligne** : l'hôte envoie ses habitats avec son camp (`net/net.ts`, message `camp`) ; les
+  invités voient son vallon, et gardent leurs propres bonus.
+- Essayé sous `?debug` : les dix-huit décors bâtis (vue de toute la carte), l'achat (ressources
+  prises, prix suivant à 10 / 8 / 6, camp rebâti, notification), Pikachu de N.10 à N.12 avec la
+  Centrale, la pastille de sa fiche ; `habitatLevels` rend 4 pour Léviator (Eau et Vol) avec la
+  Mare et le Perchoir, 2 avec la Mare seule. La Centrale de nuit, en jeu. Aucune erreur dans la
+  console.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

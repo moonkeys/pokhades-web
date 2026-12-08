@@ -24,7 +24,18 @@ export interface Pocket {
   rx: number;
   ry: number;
 }
-export const CAMP_H = 66;
+/**
+ * 66 rangées jusqu'au 8 décembre 2026 ; le vallon des habitats (meta/habitats.ts, run/camp.ts) en
+ * ajoute 22 au sud du lac. Tout ce qui se mesurait depuis le bas de la carte (le lac, son île, sa
+ * berge) se mesure depuis CAMP_LAKE, qui garde ses cases d'avant : le camp ne bouge pas d'un pouce.
+ */
+export const CAMP_H = 88;
+/**
+ * Le lac du Repaire : la rangée de son centre et celle du centre de son île (H − 14 et H − 9,5 quand
+ * la carte faisait 66 rangées). `shoreEnd` : la berge s'arrête au-dessus de cette rangée ; plus bas,
+ * c'était la lisière de la carte, c'est désormais la forêt du vallon.
+ */
+export const CAMP_LAKE = { y: 52, islandY: 56.5, shoreEnd: 63 } as const;
 /**
  * La clairière défrichée du Repaire (aménagement « Défrichage », camp.ts) :
  * un ovale gagné sur la forêt, à l'ouest de la place, où s'installent le
@@ -520,12 +531,13 @@ export function generate(
    * nage qu'avec la CS Surf (les acteurs décident, cf. main.ts).
    */
   // (L'île est loin de la rive : depuis le feu, on ne la voit pas ; il faut descendre au bord du lac.)
-  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - W / 2) / 31, (y + 0.5 - (H - 14)) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
+  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - W / 2) / 31, (y + 0.5 - CAMP_LAKE.y) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
   /** La berge : une bande de terre autour du lac, qui le relie à la clairière du camp. */
   // (Repaire compact : la berge se resserre au milieu, la forêt reprend ses côtés.)
   const inShore = (x: number, y: number) =>
     Boolean(options.camp) &&
-    Math.hypot((x + 0.5 - W / 2) / (options.pockets ? 24 : 34), (y + 0.5 - (H - 14)) / 17.5) + (fbm(x * 0.12, y * 0.12, s + 437) - 0.5) * 0.3 < 1;
+    y < CAMP_LAKE.shoreEnd &&
+    Math.hypot((x + 0.5 - W / 2) / (options.pockets ? 24 : 34), (y + 0.5 - CAMP_LAKE.y) / 17.5) + (fbm(x * 0.12, y * 0.12, s + 437) - 0.5) * 0.3 < 1;
   /** Le Repaire défriché : la clairière de l'ouest (CAMP_GLADE), autour du feu (`hub`, connu plus bas). */
   const glade = Boolean(options.camp && options.glade);
   const eastGlade = Boolean(options.camp && options.eastGlade);
@@ -543,7 +555,7 @@ export function generate(
   };
   const inGlade = (x: number, y: number) =>
     (glade && inOval(x, y, CAMP_GLADE, 443)) || (eastGlade && inOval(x, y, CAMP_EAST_GLADE, 449)) || (atelierGlade && (inOval(x, y, CAMP_ATELIER_GLADE, 457) || inCorridor(x, y)));
-  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - W / 2) / 11.5, (y + 0.5 - (H - 9.5)) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
+  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - W / 2) / 11.5, (y + 0.5 - CAMP_LAKE.islandY) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
 
   // 1) Zone jouable : la lisière a une épaisseur bruitée de 1,8 à 4,4 cases
   // (elle était de 2,5 à 6 : « ça fait trop forêt » sur les côtés). La

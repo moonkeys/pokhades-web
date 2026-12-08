@@ -1131,6 +1131,18 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   trouvées dans les planches : barrière électrique (Gyms interior, pour le
   mur d'Électhor), dalles à flèches (un piège qui pousse), évent de lave
   (grand tileset), trous de grotte.
+- Les habitats du vallon (8 décembre 2026, README, « Les habitats du
+  vallon ») : dix-huit habitats, un par type, bâtis par Charpenti au sud
+  du lac (bois, pierre, vivres, de 8 / 6 / 4 à 42 / 40 / 38) ; +2 niveaux
+  de départ aux Pokémon du type, +4 pour un double type aux deux habitats ;
+  deux libérés du type par habitat. À juger en jeu : le bonus (+2 par
+  habitat, +4 en double type) assez sensible sans rendre les premières
+  salles trop faciles ; le prix total (450 bois, 414 pierres, 378 vivres)
+  face à ce que rapportent coffres et missions ; la marche jusqu'au vallon (le
+  sentier fait le tour du lac) ; les décors un peu carrés (mare, lave). Pas
+  fait : un raccourci vers le vallon (un pont, un passeur) ; un bonus
+  autre qu'en niveaux (statistique, objet tenu) ; les habitats dans le plan
+  du monde.
 
 ## 3. Déjà notés, toujours en attente
 

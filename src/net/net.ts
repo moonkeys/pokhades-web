@@ -211,6 +211,8 @@ export type HostMsg =
       epoch: number;
       /** Le Repaire de l'hôte, où les invités se promènent : ses aménagements et les libérés qui y vivent. */
       built: string[];
+      /** Les habitats du vallon de l'hôte (meta/habitats.ts) ; absent chez un hôte d'avant. */
+      habitats?: string[];
       dwellers: number[];
       /** Les chromatiques parmi eux (leurs rangs dans `dwellers`, meta/shiny.ts) ; absent chez un hôte d'avant. */
       shiny?: number[];

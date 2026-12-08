@@ -17,6 +17,7 @@ import { BIOME_MATERIAL, CRAFTED_TMS, GARDEN, MATERIALS, NECTARS, NECTAR_ROOMS, 
 import { BIOME_GRUNTS, GRUNT_THEMES } from '../data/grunts';
 import { BIOMES } from '../world/biomes';
 import { MISSIONS, available, busy, collect, mission, missionSlots, open as missionOpen, recall, rewardText, send, type Mission, type MissionId } from '../meta/missions';
+import { HABITATS, HABITAT_LEVELS, habitatCost, habitatsFor, typesOf } from '../meta/habitats';
 import { NICK_MAX, capacity, isBaseForm, isShiny, type Candidate, ownsShiny, recruitThreshold, welcomeMon, level, monName, ownedSpecies, ownsSpecies, roster as rosterIds, speciesOf, startLevel, type Save } from '../meta/save';
 import { oddsText } from '../meta/shiny';
 import { natureText, applyTraits } from '../meta/mons';
@@ -289,6 +290,8 @@ export class CampScreen {
   private news: ReadonlySet<string> = new Set();
   /** Améliorations : onglet affiché. */
   private tab: 'upgrades' | 'cs' = 'upgrades';
+  /** Aménagements : les chantiers du camp, ou les habitats du vallon. */
+  private builderTab: 'build' | 'habitats' = 'build';
   /** Leçons du savant : le chapitre ouvert. */
   private loreTab = LORE[0].id;
   /** Missions : l'envoi en cours (emplacement, puis mission choisie), null sur le tableau. */
@@ -1266,6 +1269,9 @@ export class CampScreen {
     const w0 = weights.get(id);
     if (w0) chip('weight', String(w0.total), `Poids ${w0.total} : Pokémon ${w0.mon} · attaques ${w0.moves} · objet ${w0.item}. L’équipe ne doit pas dépasser son plafond pour partir.`);
     chip('nature', natureText(indiv.nature).split(' (')[0], `Nature : ${natureText(indiv.nature)}`);
+    // Les habitats du vallon bâtis pour ses types (meta/habitats.ts) : leurs niveaux sont déjà dans N.
+    const homes = habitatsFor(save.habitats, speciesOf(save, id));
+    if (homes.length) chip('⌂', `+${homes.length * HABITAT_LEVELS}`, `Habitat${homes.length > 1 ? 's' : ''} du vallon : ${homes.map((t) => HABITATS.find((h) => h.type === t)?.name).join(' et ')}. +${homes.length * HABITAT_LEVELS} niveaux de départ, déjà comptés dans son niveau.`);
     // Le talent (data/abilities.ts), ou celui qu'apportera une évolution (Têtarte → Tarpaud).
     const talent = talentInLine(speciesOf(save, id));
     if (talent) chip('talent', talent.name, `Talent : ${talent.name} — ${talent.desc}${talent.level ? ` (une fois évolué, dès le niveau ${talent.level})` : ''}.`);
@@ -1519,6 +1525,19 @@ export class CampScreen {
 
   // ── Aménagements ─────────────────────────────────────────────────────
   private renderBuilder(main: HTMLElement, ctx: CampCtx): void {
+    // Deux onglets (8 décembre 2026) : les chantiers du camp, et les habitats du vallon.
+    const tabs = el('div', 'cs-tabs', main);
+    for (const [id, label] of [
+      ['build', 'Chantiers'],
+      ['habitats', `Habitats ${ctx.save.habitats.length} / ${HABITATS.length}`],
+    ] as const) {
+      const t = el('button', this.builderTab === id ? 'sel' : '', tabs, label);
+      t.addEventListener('click', () => {
+        this.builderTab = id;
+        void this.render();
+      });
+    }
+    if (this.builderTab === 'habitats') return this.renderHabitats(main, ctx);
     const built = ctx.save.built;
     // Ce qu'il a en tête : la forêt de l'ouest, puis celle de l'est, puis le bourg.
     const quote = built.includes('eastglade')
@@ -1568,6 +1587,53 @@ export class CampScreen {
       }
     }
     if (waiting && !shown.some((b) => built.includes(b.id))) this.builderTeaser(grid);
+  }
+
+  /**
+   * Les habitats du vallon (meta/habitats.ts, 8 décembre 2026) : un par type, bâtis au sud du lac.
+   * Chacun donne des niveaux de départ aux Pokémon de son type ; un Pokémon à deux types en gagne
+   * deux fois plus si ses deux habitats sont bâtis. Le prochain coûte un peu plus que le précédent.
+   * Ceux qui profiteraient à l'équipe du moment passent en tête.
+   */
+  private renderHabitats(main: HTMLElement, ctx: CampCtx): void {
+    const save = ctx.save;
+    const owned = save.habitats;
+    const quote = owned.length
+      ? `Le vallon, au sud du lac, prend forme : on y descend par les sentiers, de part et d’autre de l’eau. Chaque habitat donne +${HABITAT_LEVELS} niveaux de départ aux Pokémon de son type ; un Pokémon à deux types gagne les deux, si ses deux habitats sont bâtis.`
+      : `Au sud du lac, derrière la forêt, il y a un vallon. Bâtissons-y un habitat par type : les libérés du type s’y installeront, et l’équipe partira plus forte. +${HABITAT_LEVELS} niveaux de départ aux Pokémon du type ; deux habitats pour un Pokémon à deux types, et c’est +${HABITAT_LEVELS * 2}.`;
+    el('p', 'cs-quote', main, quote);
+    const grid = el('div', 'cs-grid', main);
+    const cost = habitatCost(owned.length);
+    // Les types de l'équipe du moment : leurs habitats passent devant, le bâti en dernier.
+    const teamTypes = new Set(save.team.flatMap((u) => typesOf(speciesOf(save, u))));
+    const order = [...HABITATS].sort((a, b) => Number(owned.includes(a.type)) - Number(owned.includes(b.type)) || Number(teamTypes.has(b.type)) - Number(teamTypes.has(a.type)));
+    for (const h of order) {
+      const done = owned.includes(h.type);
+      const card = el('div', `cs-card cs-build da-paper${done ? ' owned' : !canAfford(save.resources, cost) ? ' poor' : ''}`, grid);
+      card.style.setProperty('--c', typeColor(h.type));
+      art(h.art, card, 'cs-icon cs-build-art');
+      const head = el('div', 'cs-head', card);
+      head.append(el('b', '', undefined, h.name));
+      typePill(h.type, head);
+      const who = save.team.filter((u) => typesOf(speciesOf(save, u)).includes(h.type)).length;
+      el('small', 'cs-info', card, `${h.desc} +${HABITAT_LEVELS} niveaux de départ aux Pokémon ${TYPE_FR[h.type] ?? h.type}.${!done && who ? ` ${who > 1 ? `${who} Pokémon de ton équipe en profiteraient` : 'Un Pokémon de ton équipe en profiterait'}.` : ''}`);
+      if (done) {
+        el('div', 'da-tape cs-tag', card, 'Bâti');
+        continue;
+      }
+      resRow(cost, card, 'cs-cost', save.resources);
+      card.addEventListener('click', () =>
+        this.buy(
+          0,
+          () => {
+            owned.push(h.type);
+            ctx.notify('Habitat', `${h.name} : c’est bâti, au vallon au sud du lac. Les Pokémon ${TYPE_FR[h.type] ?? h.type} partiront ${HABITAT_LEVELS} niveaux plus haut.`, h.art);
+            ctx.teamChanged();
+          },
+          cost,
+        ),
+      );
+    }
   }
 
   /**

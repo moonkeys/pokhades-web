@@ -306,6 +306,15 @@ export const STALAGMITES: Record<StoneKind, { tip: Tile; body: Tile; rubble: Til
   moss: stone(134),
   grey: stone(136),
 };
+/**
+ * Une stalagmite debout d'un seul sprite (sa pointe est juste au-dessus de son corps dans l'atlas) :
+ * l'Éboulis du vallon des habitats (run/camp.ts, 8 décembre 2026). Elle bloque sa case.
+ */
+export const stalagmiteSprite = (kind: StoneKind): SpriteDef => ({
+  rect: [STALAGMITES[kind].tip[0] * TILE, STALAGMITES[kind].tip[1] * TILE, TILE, 2 * TILE],
+  foot: 2 * TILE - 1,
+  trunk: 1,
+});
 
 /**
  * Décors de sol des salles spéciales, pris dans Essentials (retour de test du 16 novembre
