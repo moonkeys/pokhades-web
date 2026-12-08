@@ -1545,6 +1545,49 @@ Poséidon dans Hades ». Écart voulu avec `CombatArena._roll_boon_rarity` du je
   Le banc est bruité (±15 % sur le temps, ±20 points de PV avec trois combats) : il sert à repérer
   un don muet ou un écart flagrant, pas à régler au pour cent.
 
+## Un combat plus nerveux (8 décembre 2026)
+
+Retour du 8 décembre 2026, après un essai de Poké Arena 2D (pokearena2d.com) : « j'aimerais bien
+avoir un jeu avec un gameplay un peu plus nerveux », puis « très bien ce que tu proposes, il faut
+aussi rendre notre gameplay plus nerveux ». Première étape (le ressenti) du plan proposé ; on n'a
+repris de Poké Arena 2D que des idées de mécanique, pas de code. Suivront, si le joueur les veut :
+la visée, le duel du gardien de la tour (choc de rayons, évolution en combat), l'économie de la tour.
+
+- **Gel à l'impact selon le coup** (`combat.ts`, `hitEnemy`, `HITSTOP_*`) : avant, 45 ms à chaque
+  coup du Pokémon joué, 90 ms au coup fatal. Maintenant de 35 ms (une égratignure) à 120 ms (un coup
+  qui emporte un tiers des PV de la cible ou plus), 90 ms au moins pour un K.O. ; un rebond ou un
+  écho (`extra`) ne gèle que 12 ms, sinon une chaîne figeait l'écran. Poké Arena 2D va de 35 à
+  130 ms selon les dégâts.
+- **Statuts par séries, plus au hasard** (`STATUS_BUILD`, `Combat.buildStatus`, `Actor.statusBuild`) :
+  chaque coup d'un type compte pour son statut, et au dernier coup de la série, en moins de 4 s,
+  le statut prend et s'annonce en gros à sa couleur (« BRÛLÉ ! », « PARALYSÉ ! »…,
+  `CombatFx.number` reçoit un texte et une couleur). Trois coups pour Feu, Poison et Électrik,
+  quatre pour la Glace, cinq pour Plante, Psy et Spectre : à peu près le rythme des anciennes
+  chances (`STATUS_ROLL` de StatusFx.gd, 25 % pour le Feu…). Dans les deux sens : un sauvage qui
+  enchaîne trois Flammèches brûle ; on voit venir la série, on peut en sortir d'un dash. Les dons
+  qui imposent un statut (Braises, Souffle Gelé, Cauchemar) et les attaques à statut garanti ne
+  changent pas.
+- **Esquive parfaite** (`Combat.perfectDodge`, `Pokemon.sureCrit`, `Actor.dodgeStreak`) : un coup
+  évité en plein dash par le Pokémon joué ralentit tout 0,45 s (pas ×0,35, `Combat.slowmo`, appliqué
+  dans la boucle de `main.ts`), rend une charge de dash, rend le critique certain 1,5 s et affiche
+  « PARFAIT ! » en or (« PARFAIT ×3 ! » en série, remise à zéro au premier coup encaissé). Une au
+  plus toutes les 1,2 s : un dash à travers un groupe n'en donne qu'une. Le critique passe par
+  `sureCrit` et non par un renforcement de critique, que le plafond de 60 % aurait bridé (et le HUD
+  affichait « +2900 % CRIT »). Pas de ralenti chez un hôte en ligne : sa simulation fait aussi jouer
+  ses invités, qui n'ont rien esquivé.
+- **Des sauvages plus vifs** (`enemy.ts`, `WILD_SPEED`, `WILD_COOLDOWN`) : ils marchaient à
+  3,4 cases/s contre 9,4 pour nous, et frappaient toutes les 1,8 s ; maintenant 4,3 cases/s et une
+  attaque toutes les 1,6 s. L'anticipation (`WINDUP`, 0,32 s) ne change pas : on les voit toujours
+  venir. Les Pokémon de champion et les as gardent leur pas et leurs recharges. Banc
+  (`balance.fight`, Reptincel seul au niveau 24, salle 21) : 2 victoires sur 4 avant ; 1 sur 4 à
+  1,35 s, 0 sur 6 à 1,45 s, 2 sur 6 en ne changeant que le pas, 1 sur 6 au réglage retenu. Le pilote
+  n'esquive jamais en dash : un vrai joueur gagne plus, mais le jeu est un peu plus dur si l'on
+  reste planté. Pas fait : des vagues moins nombreuses (les recrues se gagnent au nombre de K.O.).
+- **Une recrue de la tour au niveau du meneur** (`main.ts`, `teamMember(…, atLeast)`) : elle
+  arrivait à son niveau de départ alors que le meneur en avait pris en montant.
+- Vu au banc : dans une salle à trois, les compagnons font environ quatre fois les dégâts du
+  Pokémon joué. C'est l'argument de la visée et d'un joueur qui pèse plus (étape suivante).
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

@@ -40,6 +40,34 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-combat-nerveux',
+    date: '8 décembre 2026',
+    title: 'Un combat plus nerveux',
+    sections: [
+      {
+        title: 'L’esquive parfaite',
+        items: [
+          'Évite un coup en plein dash : le temps ralentit, ta charge de dash revient et tes coups sont critiques pendant 1,5 s. « PARFAIT ! » en or, et le compte monte si tu enchaînes sans être touché.',
+        ],
+      },
+      {
+        title: 'Des états qu’on voit venir',
+        items: [
+          'Plus de hasard : trois attaques Feu de suite brûlent, trois Électrik paralysent, trois Poison empoisonnent ; quatre Glace gèlent ; cinq Psy, Spectre ou Plante endorment ou empoisonnent. L’état s’annonce en gros.',
+          'Pareil pour les sauvages : compte leurs coups, et sors de la série d’un dash.',
+        ],
+      },
+      {
+        title: 'Des coups qui pèsent',
+        items: [
+          'Le petit arrêt à l’impact dépend du coup : une égratignure passe vite, un gros coup fige l’écran un instant.',
+          'Les sauvages courent plus vite et frappent plus souvent. Leur coup s’annonce toujours autant à l’avance.',
+          'Dans la tour, une recrue arrive au niveau de ton meneur.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-07-tour-porte',
     date: '7 décembre 2026',
     title: 'On entre dans la tour par la porte',

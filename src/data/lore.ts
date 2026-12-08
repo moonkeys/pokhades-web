@@ -46,8 +46,8 @@ export const LORE: LoreChapter[] = [
       { title: 'Le combo', text: 'Trois coups enchaînés en moins de 1,5 s : le 2ᵉ frappe à ×1,18, le 3ᵉ, le coup final, à ×1,55 et fait vaciller la cible. Pendant un combo, les recharges fondent (×0,42) ; le coup final, lui, recharge un peu plus lentement.' },
       // moves.ts:111-128, combat.ts:736-888
       { title: 'Physique ou spécial', text: 'Physique : tout autour de toi, de près (3 à 5 cases). Spécial : de loin (7 à 11 cases), sur l’ennemi visible le plus proche ; les murs l’arrêtent. Plus c’est puissant, plus ça porte et recharge lentement.' },
-      // actor.ts:15-18, combat.ts:69
-      { title: 'Le dash', text: 'Un bond où rien ne te touche : on traverse coups et ennemis, en mouvement seulement. Une charge au départ (1,6 s) ; Alakazam en vend d’autres, certains dons y ajoutent des effets.' },
+      // actor.ts:15-18, combat.ts:69, combat.ts perfectDodge
+      { title: 'Le dash', text: 'Un bond où rien ne te touche : on traverse coups et ennemis, en mouvement seulement. Une charge au départ (1,6 s) ; Alakazam en vend d’autres, certains dons y ajoutent des effets. Un coup évité en plein bond, c’est l’esquive parfaite : le temps ralentit, la charge revient et ton prochain coup est critique.' },
       // combat.ts:56-59
       { title: 'Lire les coups ennemis', text: 'Un sauvage prépare son coup une demi-seconde avant de frapper, sur une petite zone : sors-en à pied ou d’un dash. Les champions préparent plus longtemps, mais frappent plus large.' },
       // damage.ts:71-85, pokemon.ts:175-199
@@ -65,15 +65,15 @@ export const LORE: LoreChapter[] = [
   {
     id: 'etats',
     title: 'États',
-    intro: 'Un coup bien placé fait mal une fois. Un état bien placé fait mal pendant des secondes. Note bien : un Pokémon déjà atteint ne change pas d’état tant que le premier n’est pas passé.',
+    intro: 'Un coup bien placé fait mal une fois. Un état bien placé fait mal pendant des secondes. Pas de hasard : les coups d’un même type s’accumulent, et au dernier de la série (en moins de 4 s), l’état prend, annoncé en gros. Note bien : un Pokémon déjà atteint ne change pas d’état tant que le premier n’est pas passé.',
     cards: [
-      // pokemon.ts:13-24, combat.ts:86-94
-      { title: 'Brûlure', type: 'fire', text: '7 s. Fait perdre 4,5 % des PV max toutes les 0,9 s. Une attaque Feu brûle une fois sur quatre ; Feu Follet brûle à coup sûr.' },
-      { title: 'Poison', type: 'poison', text: '8 s. Fait perdre 6 % des PV max toutes les 0,9 s : le plus cruel. Une attaque Poison empoisonne trois fois sur dix, une attaque Plante une fois sur dix ; Toxik, Poudre Toxik et Vampigraine à coup sûr.' },
-      { title: 'Paralysie', type: 'electric', text: '5 s. Divise la vitesse par deux : la cible se traîne. Une attaque Électrik paralyse une fois sur quatre ; Cage-Éclair à coup sûr.' },
-      { title: 'Gel', type: 'ice', text: '3 s. La cible ne bouge plus et n’attaque plus. Une attaque Glace gèle une fois sur sept environ.' },
-      { title: 'Sommeil', type: 'psychic', text: '3 s. Comme le gel : plus un geste. Une attaque Psy endort une fois sur huit, une attaque Spectre une fois sur dix ; Poudre Dodo, Berceuse et Bâillement une fois sur deux. Un Pokémon de champion dort moitié moins longtemps.' },
-      { title: 'Ça marche dans les deux sens', text: 'Les sauvages t’infligent les mêmes états, aux mêmes chances. Aucun type n’y est immunisé. Seule Régénération (refresh) les soigne.' },
+      // pokemon.ts:13-24, combat.ts STATUS_BUILD
+      { title: 'Brûlure', type: 'fire', text: '7 s. Fait perdre 4,5 % des PV max toutes les 0,9 s. Trois attaques Feu de suite brûlent ; Feu Follet brûle à coup sûr.' },
+      { title: 'Poison', type: 'poison', text: '8 s. Fait perdre 6 % des PV max toutes les 0,9 s : le plus cruel. Trois attaques Poison de suite empoisonnent, ou cinq attaques Plante ; Toxik, Poudre Toxik et Vampigraine à coup sûr.' },
+      { title: 'Paralysie', type: 'electric', text: '5 s. Divise la vitesse par deux : la cible se traîne. Trois attaques Électrik de suite paralysent ; Cage-Éclair à coup sûr.' },
+      { title: 'Gel', type: 'ice', text: '3 s. La cible ne bouge plus et n’attaque plus. Quatre attaques Glace de suite gèlent.' },
+      { title: 'Sommeil', type: 'psychic', text: '3 s. Comme le gel : plus un geste. Cinq attaques Psy ou Spectre de suite endorment ; Poudre Dodo, Berceuse et Bâillement une fois sur deux. Un Pokémon de champion dort moitié moins longtemps.' },
+      { title: 'Ça marche dans les deux sens', text: 'Les sauvages t’infligent les mêmes états, au même rythme : compte leurs coups, et sors de la série d’un dash. Aucun type n’y est immunisé. Seule Régénération (refresh) les soigne.' },
       // world/weather.ts, combat.ts:465-478
       { title: 'Pluie et soleil', color: '#5aa0e8', text: 'Sous la pluie, l’Eau frappe à ×1,5 et le Feu à ×0,5 ; sous le soleil, c’est l’inverse. Choisis tes attaques selon le ciel.' },
       { title: 'Sable et grêle', color: '#c8a060', text: 'Toutes les 3 s, 3 % des PV max pour tout le monde, sans jamais descendre sous 1 PV. Le sable épargne Roche, Sol et Acier ; la grêle épargne la Glace. Le brouillard, lui, ne fait que gêner la vue. Pas de météo au Repaire, en boutique ni en grotte.' },

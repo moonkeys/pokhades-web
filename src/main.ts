@@ -32,7 +32,7 @@ import { RunSummary } from './ui/runsummary';
 import { SettingsMenu, type LeaveOffer } from './ui/settingsmenu';
 import { RunStats } from './meta/runstats';
 import { Dialogue, type Speaker } from './ui/dialogue';
-import { Combat, DEATH_TIME } from './combat/combat';
+import { Combat, DEATH_TIME, SLOWMO_SCALE } from './combat/combat';
 import { CompanionBrain } from './combat/companion';
 import { EnemyBrain } from './combat/enemy';
 import { BOONS, DONORS, RARITY_COLOR, RARITY_NAME, STAT_BOONS, ULT_MAX, type BoonOffer } from './combat/boons';
@@ -517,8 +517,11 @@ async function boot(): Promise<void> {
       if (team.length >= MAX_TOWER_TEAM || (net.role === 'host' && net.inRun) || net.role === 'client') return [];
       const here = new Set(team.filter((a) => !a.remote).map((a) => a.baseId));
       const left = save.team.filter((id) => !here.has(id));
+      // Au niveau du meneur (retour du 8 décembre 2026 : il a pris des niveaux en montant, la recrue
+      // arrivait à son niveau de départ et ne suivait pas).
+      const lead = Math.max(0, ...team.filter((a) => !a.remote).map((a) => a.pokemon?.level ?? 0));
       const out: Actor[] = [];
-      while (out.length < TOWER_RECRUIT_OFFER && left.length) out.push(teamMember(left.splice(towerRoll(left.length), 1)[0], world.hub.x, world.hub.y));
+      while (out.length < TOWER_RECRUIT_OFFER && left.length) out.push(teamMember(left.splice(towerRoll(left.length), 1)[0], world.hub.x, world.hub.y, lead));
       return out;
     },
     // Il rejoint, avec les objets déjà pris (ils valent pour toute l'équipe) ; les vagues de l'étage
@@ -1114,8 +1117,8 @@ async function boot(): Promise<void> {
     });
   };
   /** Un membre de l'équipe du Repaire, PV pleins, tel qu'il part en run (ou rejoint la tour à un palier). */
-  const teamMember = (id: number, x: number, y: number) => {
-    const m = newMember(id, x, y, startLevel(save, id, BASE_TEAM_LEVEL), true);
+  const teamMember = (id: number, x: number, y: number, atLeast = 0) => {
+    const m = newMember(id, x, y, Math.max(atLeast, startLevel(save, id, BASE_TEAM_LEVEL)), true);
     // Charges de dash achetées au Repaire ; au camp, on ne nage qu'avec la CS Surf (en run, toujours).
     m.dashMax = m.dashCharges = 1 + level(save, 'dash');
     m.canSwim = mode === 'run' ? director.swim : save.cs.includes('surf');
@@ -4183,6 +4186,12 @@ async function boot(): Promise<void> {
     if (combat.hitstop > 0) {
       combat.hitstop = Math.max(0, combat.hitstop - dt);
       return;
+    }
+    // Esquive parfaite (Combat.perfectDodge) : tout ralentit un instant. Pas chez un hôte en ligne,
+    // dont la simulation fait aussi jouer ses invités (ils n'ont rien esquivé, eux).
+    if (combat.slowmo > 0) {
+      combat.slowmo = Math.max(0, combat.slowmo - dt);
+      if (!(net.role === 'host' && net.inRun)) dt *= SLOWMO_SCALE;
     }
     time += dt;
     // Scène du prologue en cours : tout attend qu'elle finisse.

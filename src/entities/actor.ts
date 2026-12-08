@@ -120,6 +120,13 @@ export class Actor {
   brain: EnemyBrain | null = null;
   /** Membres de l'équipe qui ont touché ce sauvage : tous prennent l'XP à sa mort. */
   readonly hitBy = new Set<Actor>();
+  /**
+   * Coups reçus d'un même type, qui montent vers son statut (Combat, STATUS_BUILD) : le nombre, et
+   * l'heure du combat (Combat.clock) du premier de la série.
+   */
+  readonly statusBuild = new Map<string, { n: number; t0: number }>();
+  /** Esquives parfaites d'affilée sans être touché (Combat.perfectDodge : « PARFAIT ×3 ! »). */
+  dodgeStreak = 0;
   /** IA d'un membre de l'équipe quand on ne le joue pas (compagnon). */
   ally: CompanionBrain | null = null;
   /** Recharges, verrous et combo de ce Pokémon (les membres de l'équipe attaquent). */

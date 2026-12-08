@@ -1045,6 +1045,20 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   alors que le meneur a pris des niveaux ; le gardien d'un terrain qui
   tombe au quatrième étage (même force qu'un autre). À voir : avec une
   équipe du Repaire de deux, on n'a plus personne dès le deuxième palier.
+  Fait le 8 décembre 2026 : la recrue arrive au niveau du meneur.
+- Un combat plus nerveux (8 décembre 2026, README, « Un combat plus
+  nerveux ») : gel à l'impact selon la part des PV emportée, statuts par
+  séries de coups d'un même type (annoncés en gros), esquive parfaite en
+  plein dash (ralenti, charge rendue, critique certain 1,5 s), sauvages plus
+  rapides (4,3 cases/s) et qui frappent plus souvent (1,6 s). À juger en
+  jeu : la difficulté pour qui ne dashe pas (au banc, 1 victoire sur 6
+  contre 2 sur 4 avant) ; le ralenti trop long ou trop court ; le rythme
+  des séries (Psy à cinq coups, est-ce trop rare). Pas de ralenti en ligne
+  chez l'hôte ; l'invité, lui, ne le déclenche pas : à revoir. Pas fait :
+  des vagues moins nombreuses. Étapes suivantes proposées au joueur : la
+  visée (essayée d'abord dans la tour), le duel du gardien (choc de rayons,
+  évolution en combat), l'économie de la tour (règle du gardien annoncée,
+  objets à double tranchant, potions).
 
 ## 3. Déjà notés, toujours en attente
 

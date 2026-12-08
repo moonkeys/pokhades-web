@@ -276,12 +276,13 @@ export class CombatFx {
   }
 
   /** `text` remplace le montant (« ATT ↑ », « +12 »…). */
-  number(kind: NumberKind, x: number, y: number, amount = 0, text?: string): void {
+  number(kind: NumberKind, x: number, y: number, amount = 0, text?: string, color?: string): void {
     const style = NUMBER_STYLE[kind];
     const el = document.createElement('span');
     el.className = 'dmg';
     el.textContent = text ?? style.text ?? `${amount}${style.bang ? ' !' : ''}`;
-    el.style.color = style.color;
+    // `color` : un mot à sa couleur propre (un statut qui prend, l'esquive parfaite).
+    el.style.color = color ?? style.color;
     this.layer.append(el);
     // Apparition légèrement au hasard autour de la tête (CombatVFX.gd:44).
     this.numbers.push({ el, x: x + (Math.random() - 0.5) * 0.7, y: y + (Math.random() - 0.5) * 0.3, h: 1.7, t: 0, size: style.size * 0.01 });

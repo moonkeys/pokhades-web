@@ -95,16 +95,47 @@ export const EVOLVE = { dur: 1.6, swapAt: 0.85 };
 /** Durée du fondu de K.O. avant retrait (EnemyAI.gd:1351-1373). */
 export const DEATH_TIME = 0.5;
 
-/** StatusFx.gd:23-31 : statut tiré à chaque coup selon le type. */
-const STATUS_ROLL: Record<string, [Status, number]> = {
-  fire: ['burn', 0.25],
-  poison: ['poison', 0.3],
-  electric: ['paralysis', 0.25],
-  ice: ['freeze', 0.15],
-  psychic: ['sleep', 0.12],
-  grass: ['poison', 0.1],
-  ghost: ['sleep', 0.1],
+/**
+ * Le statut de chaque type, et le nombre de coups de ce type qui le déclenchent (dans
+ * STATUS_WINDOW). Écart voulu avec StatusFx.gd, qui le tirait au hasard à chaque coup (25 % pour
+ * le Feu…) : retour du 8 décembre 2026, « rendre le gameplay plus nerveux », après un essai de
+ * Poké Arena 2D, où trois coups d'un même type en trois secondes posent son statut, annoncé en
+ * gros. Plus de hasard : on sait qu'au troisième coup de Flammèche, il brûle ; on voit venir la
+ * paralysie, on peut l'esquiver. Les seuils reprennent les anciennes chances (un statut tous les
+ * quatre coups au Feu, à peu près ; les sommeils, plus rares, demandent cinq coups).
+ */
+const STATUS_BUILD: Record<string, [Status, number]> = {
+  fire: ['burn', 3],
+  poison: ['poison', 3],
+  electric: ['paralysis', 3],
+  ice: ['freeze', 4],
+  psychic: ['sleep', 5],
+  grass: ['poison', 5],
+  ghost: ['sleep', 5],
 };
+/** Fenêtre (s) dans laquelle les coups d'un type s'additionnent vers son statut. */
+const STATUS_WINDOW = 4;
+/** Le mot qui s'affiche quand le statut prend (fx.number, à la couleur du statut). */
+const STATUS_WORD: Record<Status, string> = { burn: 'BRÛLÉ !', poison: 'EMPOISONNÉ !', paralysis: 'PARALYSÉ !', freeze: 'GELÉ !', sleep: 'ENDORMI !' };
+/**
+ * Gel à l'impact d'un coup du Pokémon joué, selon la part des PV qu'il emporte (même retour) : de
+ * HITSTOP_MIN pour une égratignure à HITSTOP_MIN + HITSTOP_SPAN pour un coup qui emporte un tiers
+ * des PV ou plus. Poké Arena 2D gèle de 35 à 130 ms selon les dégâts ; ici 45 ms fixes avant.
+ */
+const HITSTOP_MIN = 0.035;
+const HITSTOP_SPAN = 0.085;
+/** Un rebond, un écho : à peine un accroc, sinon une chaîne figeait l'écran. */
+const HITSTOP_EXTRA = 0.012;
+/**
+ * Esquive parfaite (même retour) : un coup évité en plein dash par le Pokémon joué ralentit le
+ * temps (SLOWMO_TIME secondes réelles, à SLOWMO_SCALE), rend une charge de dash et garantit le
+ * critique pendant PERFECT_CRIT secondes. Pas plus d'une toutes les PERFECT_COOLDOWN secondes : un
+ * dash à travers un groupe n'en déclenche qu'une.
+ */
+export const SLOWMO_SCALE = 0.35;
+const SLOWMO_TIME = 0.45;
+const PERFECT_CRIT = 1.5;
+const PERFECT_COOLDOWN = 1.2;
 
 /**
  * Attaques de zone des champions et de leur as (EnemyBrain), posées au sol
@@ -183,6 +214,12 @@ export class Combat {
   hitstop = 0;
   /** Secousse de caméra (cases), plafonnée à 0,45 et décroissant de 2,2/s. */
   shake = 0;
+  /** Ralenti de l'esquive parfaite (s réelles qui restent) : main.ts réduit le pas tant qu'il dure. */
+  slowmo = 0;
+  /** Attente avant la prochaine esquive parfaite (s). */
+  private perfectCd = 0;
+  /** Horloge du combat (s) : les séries de coups vers un statut (STATUS_BUILD). */
+  private clock = 0;
   /** Temps depuis la dernière attaque du joueur : dans l'herbe, il reste repérable 2,5 s. */
   sinceAttack = Infinity;
   private strikes: Strike[] = [];
@@ -244,7 +281,7 @@ export class Combat {
 
   reset(): void {
     this.st.reset();
-    this.hitstop = this.shake = 0;
+    this.hitstop = this.shake = this.slowmo = this.perfectCd = 0;
     this.sinceAttack = Infinity;
     this.strikes = [];
     this.psyWaves = [];
@@ -510,6 +547,8 @@ export class Combat {
     this.ringFlash = Math.max(0, this.ringFlash - dt * 4);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.sinceAttack += dt;
+    this.clock += dt;
+    this.perfectCd = Math.max(0, this.perfectCd - dt);
 
     this.player = player;
     this.enemies = enemies;
@@ -1191,13 +1230,19 @@ export class Combat {
     // Le « pac » des jeux selon l'efficacité, coup fatal compris (le cri du K.O. suit, dans kill).
     sfx(kind === 'super' || kind === 'crit' ? 'hitSuper' : kind === 'weak' || kind === 'immune' ? 'hitWeak' : 'hit');
     const own = by === this.player;
-    if (own) this.freeze(fatal ? 0.09 : 0.045);
+    if (own) {
+      const share = damage / Math.max(1, e.pokemon?.maxHp ?? damage);
+      const t = extra ? HITSTOP_EXTRA : HITSTOP_MIN + HITSTOP_SPAN * Math.min(1, share * 3);
+      this.freeze(fatal ? Math.max(t, 0.09) : t);
+    }
     if (!fatal) {
-      // Un don peut imposer le statut (Braises, Souffle Gelé, Cauchemar) ; sinon le type le tire.
+      // Un don peut imposer le statut (Braises, Souffle Gelé, Cauchemar) ; sinon le type le monte.
       const forced = this.run ? forcedStatus(this.run.boons, this.random) : null;
-      const roll = STATUS_ROLL[type];
       if (forced) this.hooks.inflict(e, forced, true);
-      else if (roll && this.random() < roll[1]) this.hooks.inflict(e, roll[0]);
+      else {
+        const kind = this.buildStatus(e, type);
+        if (kind && this.hooks.inflict(e, kind)) this.statusWord(e, kind);
+      }
     }
     if (ranged !== null && by && !extra) this.hooks.onHit(by, e, damage, ranged, this.enemies);
     if (fatal) this.kill(e, by);
@@ -1261,7 +1306,8 @@ export class Combat {
     // Esquivé : en plein dash (et juste après, Ombre Portée comprise), sous Abri, ou par chance (Reflet).
     const dashing = player.dashT > 0 || (led && player.sinceDash < DASH_IFRAMES_AFTER + this.hooks.dashGrace());
     if (dashing || player.protectT > 0 || this.random() < mon.dodgeChance) {
-      this.fx.number('dodge', player.x, player.y);
+      if (dashing && own && this.perfectCd <= 0) this.perfectDodge(player);
+      else this.fx.number('dodge', player.x, player.y);
       if (dashing && led) this.hooks.onDodgedByDash(player, damage, this.enemies);
       return;
     }
@@ -1280,6 +1326,7 @@ export class Combat {
     player.flash = { color: '#ff4d4d', t: 0.15, dur: 0.15, alpha: 0.65 };
     const len = Math.hypot(player.x - fromX, player.y - fromY) || 1;
     this.fx.impact(player.x, player.y, '#ff6b59', (player.x - fromX) / len, (player.y - fromY) / len);
+    player.dodgeStreak = 0;
     this.fx.number(kind, player.x, player.y, damage);
     if (own) {
       this.freeze(0.05);
@@ -1288,8 +1335,8 @@ export class Combat {
     }
     // Phénix, Souhait, Renaissance peuvent encore empêcher le K.O. de n'importe quel membre ; Épines renvoie.
     this.hooks.onHurt(player, damage, this.enemies, led);
-    const roll = STATUS_ROLL[type];
-    if (!mon.fainted && roll && this.random() < roll[1]) mon.applyStatus(roll[0]);
+    const status = mon.fainted ? null : this.buildStatus(player, type);
+    if (status && mon.applyStatus(status)) this.statusWord(player, status);
     if (mon.fainted) {
       // Sacrifice (duo Mew + Darkrai) : le Pokémon joué absorbe la force du compagnon tombé.
       if (!own) this.hooks.onCompanionDown();
@@ -1299,6 +1346,43 @@ export class Combat {
       player.atk.comboStep = 0;
       if (own) this.addShake(0.2);
     }
+  }
+
+  /**
+   * Un coup de `type` sur `a` : un de plus dans sa série (STATUS_BUILD) ; le statut à poser quand la
+   * série est complète (elle repart de zéro), null sinon. Un statut déjà là laisse la série monter.
+   */
+  private buildStatus(a: Actor, type: string): Status | null {
+    const rule = STATUS_BUILD[type];
+    if (!rule) return null;
+    let s = a.statusBuild.get(type);
+    if (!s || this.clock - s.t0 > STATUS_WINDOW) a.statusBuild.set(type, (s = { n: 0, t0: this.clock }));
+    s.n++;
+    if (s.n < rule[1]) return null;
+    a.statusBuild.delete(type);
+    return rule[0];
+  }
+
+  /** Le statut qui prend, écrit en gros au-dessus du Pokémon, à sa couleur. */
+  private statusWord(a: Actor, kind: Status): void {
+    this.fx.number('debuff', a.x, a.y - 0.4, 0, STATUS_WORD[kind], STATUS[kind].color);
+  }
+
+  /**
+   * Esquive parfaite : le temps ralentit (main.ts lit `slowmo`), une charge de dash revient, et les
+   * coups qui suivent sont critiques un court instant. « PARFAIT ! » en doré.
+   */
+  private perfectDodge(player: Actor): void {
+    this.perfectCd = PERFECT_COOLDOWN;
+    this.slowmo = SLOWMO_TIME;
+    player.dashCharges = Math.min(player.dashMax, player.dashCharges + 1);
+    player.dodgeStreak++;
+    const mon = player.pokemon;
+    if (mon) mon.sureCrit = Math.max(mon.sureCrit, PERFECT_CRIT);
+    this.fx.number('dodge', player.x, player.y, 0, player.dodgeStreak > 1 ? `PARFAIT ×${player.dodgeStreak} !` : 'PARFAIT !', '#ffd959');
+    this.fx.attackAnim('fx_boost', player.x, player.y);
+    this.addShake(0.08);
+    sfx('ability', -2);
   }
 
   /** Statuts des sauvages : tics de brûlure et de poison. */

@@ -31,6 +31,15 @@ const SPEED = 3.4;
 const ATTACK_RANGE = 2.8;
 const RANGED_RANGE = 6.5;
 const ATTACK_COOLDOWN = 1.8;
+/**
+ * Un sauvage plus vif (retour du 8 décembre 2026, « rendre le gameplay plus nerveux » : on les
+ * distançait sans effort, 3,4 cases/s contre 9,4, et ils ne frappaient que toutes les 1,8 s).
+ * Il marche à WILD_SPEED et frappe toutes les WILD_COOLDOWN secondes ; son anticipation (WINDUP)
+ * ne change pas : on le voit toujours venir. Les Pokémon de champion et les as gardent leur pas et
+ * leurs recharges, réglés au banc d'équilibrage.
+ */
+const WILD_SPEED = 4.3;
+const WILD_COOLDOWN = 1.6;
 /** Le coup part si la cible est encore à moins de portée × 1,35 à la fin de l'anticipation. */
 const RANGE_SLACK = 1.35;
 const WINDUP = 0.32;
@@ -191,10 +200,15 @@ export class EnemyBrain {
     return this.actor.role === 'boss' ? 1.6 : this.actor.role === 'champion' ? 1.25 : 1;
   }
 
+  /** Pas de marche (cases/s) : WILD_SPEED pour un sauvage, SPEED pour un Pokémon de champion. */
+  private get pace(): number {
+    return this.actor.role === 'wild' ? WILD_SPEED : SPEED;
+  }
+
   /** Recharge entre deux attaques, raccourcie pour un champion et son as. */
   private get cooldown(): number {
     const rage = this.actor.enraged ? ENRAGED_COOLDOWN : 1;
-    return this.actor.role === 'wild' ? ATTACK_COOLDOWN : ATTACK_COOLDOWN * (this.actor.role === 'boss' ? ACE_COOLDOWN_MULT : BOSS_COOLDOWN_MULT) * rage;
+    return this.actor.role === 'wild' ? WILD_COOLDOWN : ATTACK_COOLDOWN * (this.actor.role === 'boss' ? ACE_COOLDOWN_MULT : BOSS_COOLDOWN_MULT) * rage;
   }
 
   get attackRange(): number {
@@ -415,7 +429,7 @@ export class EnemyBrain {
   private approach(target: Actor, mult: number, dt: number, world: WorldMap): void {
     const a = this.actor;
     const dir = this.nav.direction(dt, world, a.x, a.y, target.x, target.y, a.canSwim);
-    const v = SPEED * mult * a.pokemon!.speedMult;
+    const v = this.pace * mult * a.pokemon!.speedMult;
     a.steerVx = dir.x * v;
     a.steerVy = dir.y * v;
   }
@@ -431,7 +445,7 @@ export class EnemyBrain {
   private flee(target: Actor, mult: number): void {
     const a = this.actor;
     const len = Math.hypot(a.x - target.x, a.y - target.y) || 1;
-    const v = SPEED * mult * a.pokemon!.speedMult;
+    const v = this.pace * mult * a.pokemon!.speedMult;
     this.fleeing = v;
     a.steerVx = ((a.x - target.x) / len) * v;
     a.steerVy = ((a.y - target.y) / len) * v;
