@@ -154,6 +154,17 @@ const PERFECT_COOLDOWN = 1.2;
  * AIM_ASSIST : un ennemi à moins de cet angle (rad, ~29°) de la visée l'attire vers lui.
  */
 const AIM_ASSIST = 0.5;
+/**
+ * La cible accrochée (8 décembre 2026, retour du joueur : « c'est compliqué de viser ; c'est
+ * rectiligne, quand c'est tout droit c'est pas évident ; tu es obligé d'avancer »). Au clavier, le
+ * sens visé était celui de la marche : pour toucher, il fallait marcher vers l'ennemi, et l'on ne
+ * pouvait pas fuir en tirant. Désormais le coup s'accroche à un ennemi à portée (le plus proche
+ * d'abord) et le garde tant qu'il est debout et à portée, même dans le dos. Marcher vers un autre
+ * ennemi, à moins de LOCK_SWITCH de l'axe de la marche, et plus dans l'axe que la cible actuelle,
+ * fait changer de cible. Sans ennemi à portée, le coup part devant soi. Le stick droit d'une
+ * manette garde la visée libre (l'aide AIM_ASSIST seule), comme le pilote du banc (aimAt).
+ */
+const LOCK_SWITCH = 0.8;
 /** Demi-angle (rad, ~63°) de l'arc d'un coup au contact visé. */
 const MELEE_ARC = 1.1;
 /** Un ennemi collé (cases) est touché même hors de l'arc : on ne rate pas ce qu'on a dans les pattes. */
@@ -318,6 +329,10 @@ export class Combat {
   aimDx = 0;
   aimDy = 1;
   private aimSet = false;
+  /** Le sens visé vient du stick droit (ou du banc, aimAt) : visée libre, sans cible accrochée. */
+  private aimStick = false;
+  /** La cible accrochée (LOCK_SWITCH) : celle du Pokémon joué, dans la tour. */
+  locked: Actor | null = null;
   /** La carte du dernier pas : les rayons visés s'arrêtent au premier mur. */
   private world: WorldMap | null = null;
   /** L'arène du gardien (ARENA_R0 et suivantes) : centre, rayon, temps depuis qu'elle s'est posée. */
@@ -422,6 +437,8 @@ export class Combat {
     this.st.reset();
     this.hitstop = this.shake = this.slowmo = this.perfectCd = 0;
     this.aimSet = false;
+    this.aimStick = false;
+    this.locked = null;
     this.arena = null;
     this.clash = null;
     this.fury.reset();
@@ -700,17 +717,21 @@ export class Combat {
     // La visée : le stick droit d'une manette, sinon le sens de la marche ; à l'arrêt, on garde le dernier.
     const ax = input.ax ?? 0;
     const ay = input.ay ?? 0;
-    const [vx, vy] = Math.hypot(ax, ay) > 0.3 ? [ax, ay] : [input.mx, input.my];
+    const stick = Math.hypot(ax, ay) > 0.3;
+    const [vx, vy] = stick ? [ax, ay] : [input.mx, input.my];
     const vl = Math.hypot(vx, vy);
     if (vl > 0.3) {
       this.aimDx = vx / vl;
       this.aimDy = vy / vl;
       this.aimSet = true;
+      this.aimStick = stick;
     } else if (!this.aimSet) {
       const a = (player.dir * Math.PI) / 4;
       this.aimDx = Math.sin(a);
       this.aimDy = Math.cos(a);
     }
+    if (this.aimed && !this.aimStick) this.updateLock(player, vl > 0.3);
+    else this.locked = null;
     // Début de dash : les dons de dash frappent le segment balayé, pour le joueur comme pour un
     // invité en ligne (son dash arrive avec sa position ; sa direction, celle de son regard).
     for (const a of [player, ...allies]) {
@@ -1226,6 +1247,41 @@ export class Combat {
     this.aimDx = dx;
     this.aimDy = dy;
     this.aimSet = true;
+    this.aimStick = true;
+  }
+
+  /** Un ennemi qu'on peut viser : debout, visible, à portée `reach` du Pokémon joué. */
+  private aimable(player: Actor, e: Actor | null, reach: number): e is Actor {
+    return !!e && e.deathT < 0 && !!e.pokemon && !e.pokemon.fainted && !e.hidden && this.enemies.includes(e) && Math.hypot(e.x - player.x, e.y - player.y) <= reach + AREA_BODY;
+  }
+
+  /**
+   * La cible accrochée (LOCK_SWITCH), à chaque pas : en marchant, l'ennemi le plus dans l'axe de la
+   * marche la prend s'il l'est nettement plus que l'actuelle ; sinon on garde l'actuelle ; plus de
+   * cible (tombée, hors de portée) : la plus proche. Portée : celle du coup choisi.
+   */
+  private updateLock(player: Actor, moving: boolean): void {
+    const reach = player.pokemon?.moves[this.st.selected] ? this.reach(player, this.st.selected) : 0;
+    const angle = (e: Actor) => {
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      return d < 0.05 ? 0 : Math.acos(Math.max(-1, Math.min(1, ((e.x - player.x) * this.aimDx + (e.y - player.y) * this.aimDy) / d)));
+    };
+    const cands = this.alive(this.enemies).filter((e) => this.aimable(player, e, reach));
+    const held = this.aimable(player, this.locked, reach) ? this.locked : null;
+    if (moving) {
+      let best: Actor | null = null;
+      let bestA = LOCK_SWITCH;
+      for (const e of cands) {
+        const a = angle(e);
+        if (a <= bestA) [best, bestA] = [e, a];
+      }
+      if (best && best !== held && (!held || bestA + 0.15 < angle(held))) {
+        this.locked = best;
+        return;
+      }
+    }
+    if (held) return;
+    this.locked = cands.reduce<Actor | null>((a, e) => (!a || Math.hypot(e.x - player.x, e.y - player.y) < Math.hypot(a.x - player.x, a.y - player.y) ? e : a), null);
   }
 
   /**
@@ -1255,7 +1311,10 @@ export class Combat {
     const reach = this.reach(player, slot);
     let dx = this.aimDx;
     let dy = this.aimDy;
-    const target = kind === 'around' ? null : this.assist(player, dx, dy, reach);
+    // La cible accrochée d'abord (si ce coup-ci la porte) ; sinon l'aide sur le sens visé ; au clavier,
+    // sinon le plus proche à portée de ce coup (une capacité au contact porte moins loin que l'accroche).
+    const lock = !this.aimStick && this.aimable(player, this.locked, reach) ? this.locked : null;
+    const target = kind === 'around' ? null : (lock ?? this.assist(player, dx, dy, reach) ?? (this.aimStick ? null : this.nearestIn(player, reach)));
     if (target) {
       const d = Math.hypot(target.x - player.x, target.y - player.y);
       if (d > 0.05) {
@@ -1312,6 +1371,18 @@ export class Combat {
         best = e;
         bestScore = score;
       }
+    }
+    return best;
+  }
+
+  /** L'ennemi visible le plus proche à portée `reach`, ou null. */
+  private nearestIn(player: Actor, reach: number): Actor | null {
+    let best: Actor | null = null;
+    let bd = Infinity;
+    for (const e of this.alive(this.enemies)) {
+      if (!this.aimable(player, e, reach)) continue;
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d < bd) [best, bd] = [e, d];
     }
     return best;
   }

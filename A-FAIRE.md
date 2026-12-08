@@ -1088,6 +1088,13 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   (3,2 cases/s) ; la lisibilité de la pluie de feu sur le sol du Volcan.
   Pas fait : des dangers propres aux autres types (si d'autres gardiens
   arrivent), des débris qui restent au sol.
+- La visée accrochée (8 décembre 2026, README, « La visée accrochée ») :
+  le coup s'accroche à l'ennemi le plus proche à portée et le garde, même
+  dans le dos ; marcher vers un autre (à moins de 46°) change de cible. À
+  juger en jeu : une cible qui change trop ou pas assez ; un rocher ou un
+  sauvage qu'on voudrait viser exprès (pas de touche pour changer de cible) ;
+  la visée devenue presque automatique (est-ce encore « viser ») ; l'anneau
+  doré assez visible pour lire la cible.
 
 ## 3. Déjà notés, toujours en attente
 

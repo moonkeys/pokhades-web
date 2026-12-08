@@ -40,6 +40,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-accroche',
+    date: '8 décembre 2026',
+    title: 'Viser sans courir après',
+    sections: [
+      {
+        title: 'Tes coups s’accrochent à leur cible',
+        items: [
+          'Dans la tour, plus besoin de marcher vers un ennemi pour le viser : ton coup s’accroche au plus proche à portée (anneau doré) et le garde, même dans ton dos. Tu peux fuir en tirant.',
+          'Pour changer de cible, marche vers un autre ennemi. À la manette, le stick droit vise toujours librement.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-fureur',
     date: '8 décembre 2026',
     title: 'La fureur du gardien',

@@ -1893,7 +1893,7 @@ async function boot(): Promise<void> {
     nuzCaptured.clear();
     if (runNuzlocke) runHud.notify({ title: 'Mode Nuzlocke', text: 'Un Pokémon encore K.O. ou capturé en fin de run sera relâché pour de bon.', icon: 'faint', color: '#e84040' });
     // La visée (Combat.aimed) ne vaut que dans la tour : on le dit en entrant, sinon les coups qui ratent surprennent.
-    if (temple || aimAll) runHud.notify({ title: 'Ici, on vise', text: 'Tes coups partent où tu marches ou regardes (stick droit à la manette) ; la forme au sol montre où ils tombent, et la cible proche de l’axe attire le tir.', art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
+    if (temple || aimAll) runHud.notify({ title: 'Ici, on vise', text: 'Tes coups s’accrochent à l’ennemi le plus proche (anneau doré) : marche vers un autre pour changer de cible. La forme au sol montre où ils tombent.', art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
     runBaies = 0;
     for (const r of RESOURCE_IDS) runRes[r] = 0;
     stats.reset();

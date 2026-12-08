@@ -1729,6 +1729,33 @@ typhons, des tornades, à esquiver ». Tant que l'arène du gardien tient, elle 
 - Écart voulu avec les jeux, où le terrain ne bouge pas : l'esprit de Poké Arena 2D (arène fermée,
   boss qui sature l'écran), pour la tour seulement. Seule l'équipe du joueur subit les dangers.
 
+## La visée accrochée (8 décembre 2026)
+
+Retour du joueur après l'essai de la visée : « c'est compliqué de viser ; c'est rectiligne, quand
+c'est tout droit c'est pas évident ; tu es obligé d'avancer ». Au clavier, le sens visé était celui
+de la marche : pour toucher, il fallait marcher vers l'ennemi (et vers ses coups), et l'on ne
+pouvait pas fuir en tirant. L'aide (29° autour de l'axe) ne rattrapait que les huit directions.
+
+- **La cible accrochée** (`Combat.locked`, `updateLock`, `LOCK_SWITCH`) : le coup s'accroche à un
+  ennemi visible à portée du coup choisi, le plus proche d'abord, et le garde tant qu'il est debout
+  et à portée, même dans le dos : on fuit en tirant. En marchant, l'ennemi le plus dans l'axe de la
+  marche (à moins de 46°) la prend s'il l'est nettement plus que la cible actuelle (0,15 rad
+  d'écart, pour ne pas sauter d'une cible à l'autre). Plus de cible : la plus proche. Sans ennemi
+  à portée, le coup part devant soi, comme avant.
+- **Dans `aimPlan`** : la cible accrochée si ce coup-ci la porte ; sinon l'aide sur le sens visé ;
+  sinon, au clavier, le plus proche à portée de ce coup (une capacité au contact porte moins loin
+  que l'accroche, choisie sur la portée du coup sélectionné). La forme du coup reste orientée vers
+  la cible : bien se placer paie toujours (un rayon, un cône ou un arc en touchent plusieurs).
+- **Le stick droit d'une manette** garde la visée libre (l'aide seule), comme le pilote du banc
+  (`aimAt`). La notification « Ici, on vise » dit le nouveau geste.
+- **Banc** (Reptincel seul niveau 24, salle 21, 16 combats, le pilote « naive » qui marche sans
+  viser) : 15,5 dégâts par seconde (14,2 avant, 15,8 sans visée, 17,2 en visant juste), 1,18 PV
+  perdu par seconde (1,31 avant). Toujours aucune victoire du pilote, cinq combats à la limite de
+  temps.
+- Essayé sous `?debug` (trois sauvages figés autour de Pikachu) : au contact (portée 3,7), le plus
+  proche à l'arrêt, puis Rattata en marchant vers lui, gardé en s'éloignant ; avec Éclair (8,3),
+  Tiboudet en marchant vers le haut, et la pluie tombe sur lui.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait
