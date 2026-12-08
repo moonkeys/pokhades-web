@@ -1631,6 +1631,50 @@ contact touchait tout le disque autour du Pokémon et le tir allait seul au plus
 - Pas fait : la visée à la souris (les flèches et Z Q S D prennent les deux mains), et la visée
   hors de la tour, à décider après l'essai.
 
+## Le gardien de la tour : arène, choc des rayons, évolution (8 décembre 2026)
+
+Troisième étape du plan « plus nerveux » (« yes enchaine please ») : « l'arène fermée qui
+rétrécit, le choc des rayons, et l'évolution en plein combat qui reste jusqu'au sommet », pris à
+Poké Arena 2D. Dans la tour du temple seulement (elle ne se joue pas en ligne : rien à relayer).
+
+- **L'arène du gardien** (`Combat.closeArena`, `updateArena`, `CombatFx.drawArena`) : quand le
+  gardien d'un étage paraît (`main.ts`, `spawnEnemy`, rôle `boss`), un cercle de 15 cases se pose
+  sur le hall (`ARENA_R0`), voile violet au-dehors. 15 s plus tard (`ARENA_WAIT`), « L'arène se
+  resserre ! » : il perd 0,3 case/s (`ARENA_SHRINK`) jusqu'à 5 (`ARENA_MIN`), le bord rose pulse.
+  Dehors, un membre de l'équipe perd 8 % de ses PV max par seconde (`ARENA_BURN`, par demi-seconde ;
+  ni dash ni Abri n'y font rien) ; les ennemis sont ramenés dedans. Le gardien à terre, l'arène
+  tombe. Corrigé en route : le Pokémon du gardien se charge après coup, l'arène se levait aussitôt
+  posée (on teste `!pokemon?.fainted`, pas `pokemon`).
+- **Le choc des rayons** (`Combat.tryClash`, `updateClash`, `MoveFx.clash`) : une spéciale visée
+  (tir, rayon, souffle ; pas une pluie) lancée vers le gardien (à 0,5 rad près, `CLASH_ANGLE`)
+  pendant que son rayon ou son souffle couvre le joueur : les deux jets se heurtent, « CHOC ! ».
+  Chacun est tenu en place 1,4 s au plus (`CLASH_TIME`), sans autre attaque ; le point de
+  rencontre glisse toutes les 0,14 s (`CLASH_PULSE`) vers le plus faible, de 0,12 au plus
+  (`CLASH_STEP`), avec des poussées critiques (×1,8) d'autant plus fréquentes qu'on a peu de PV
+  (12 % à pleine vie, 47 % à vide). Le perdant prend le coup de l'autre, ×1,5 (`CLASH_MULT`) :
+  « CHOC GAGNÉ ! » ou « CHOC PERDU… ».
+  La force d'un jet : la puissance de l'attaque × son efficacité sur l'autre, ±25 % de chance au
+  départ (`CLASH_LUCK`), pas les dégâts réels. Avec les dégâts, un légendaire de la tour gagnait
+  presque toujours (simulé : à 0,8 de rapport, 18 % de victoires) ; avec la puissance, Laser Glace
+  en fin de combo bat la Ball'Météo d'Ho-Oh (173 à 214 contre 50 à 59), et le gardien perd 23 à 24
+  PV par choc gagné.
+- **L'évolution en plein combat** (`main.ts`, `towerEvoGain`, `towerEvolve`, `Actor.towerEvo`,
+  `Hud.setEvo`) : chaque membre qui peut encore évoluer remplit une jauge en frappant (pleine pour
+  15 fois ses PV max infligés, `EVO_DEALT`), en encaissant (3 fois, `EVO_TAKEN`) et avec le temps
+  de combat (1/150 par seconde, `EVO_PASSIVE`). Pleine : « Évolution prête », et F fait évoluer le
+  Pokémon joué (avant la Méga, qui garde F sinon ; le bouton tactile passe de MÉGA à ÉVOL.), même
+  sous le niveau d'évolution ; il se soigne de 30 % de ses PV max (`EVO_HEAL`, ajoutés à sa part
+  d'avant). Un compagnon évolue seul. Évoli et ses semblables : l'écran d'évolution laisse choisir
+  la forme (`evolutionScreen`, « Choisis sa forme »), la forme régionale du biome s'il y en a une.
+  La forme tient jusqu'au sommet et ne se garde pas : la run suivante repart de la sauvegarde
+  (`evolvedStart`), comme toute évolution en run. La jauge est au HUD, à la place du bouton Méga.
+- Essayé sous `?debug` : Pikachu niveau 30 (au-dessus de la tour) remplit 45 % de sa jauge en 8 s ;
+  F le fait passer Raichu, de 67 à 83 % de PV (jauge cachée ensuite : Raichu n'évolue plus) ;
+  arène de 15 cases au gardien, 8,7 à 36 s, le joueur dehors brûle ; choc contre Électhor (ancienne
+  force, perdu) et contre Ho-Oh (nouvelle, gagné). Pas de banc : le pilote ne vise pas le gardien et
+  ne lance pas de choc.
+- Pas fait : le choc et l'arène en ligne (la tour est hors ligne), la jauge pour un invité.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

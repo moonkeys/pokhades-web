@@ -494,6 +494,14 @@
 .hud-mega.ready {
   animation: hud-ult-glow 0.7s ease-in-out infinite alternate;
 }
+/* Évolution de la tour (main.ts) : la jauge dorée se remplit dans le ruban, blanc d'or quand elle est pleine. */
+.hud-mega.evo {
+  color: var(--ink);
+  background: linear-gradient(90deg, #f2c24f var(--fill, 0%), rgba(242, 194, 79, 0.3) var(--fill, 0%));
+}
+.hud-mega.evo.ready {
+  background: linear-gradient(90deg, #fff3b0, #f2c24f 60%, #fff3b0);
+}
 /* Attaques en 2 × 2, comme dans les jeux Pokémon : une bande de papier chacune, un trait
    de feutre à la couleur du type, le type collé au nom, la touche sur ruban noir. */
 .hud-moves {

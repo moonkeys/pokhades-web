@@ -275,6 +275,11 @@ export class CombatFx {
     this.moves.play(styleOf(api, type, special), type, () => from, () => to, arrive, power, api);
   }
 
+  /** Le choc des rayons (MoveFx.clash). */
+  clash(get: () => { ax: number; ay: number; bx: number; by: number; u: number; ta: string; tb: string } | null): void {
+    this.moves.clash(get);
+  }
+
   /** Le croissant d'un coup visé au contact (MoveFx.swing). */
   swing(type: string, x: number, y: number, dx: number, dy: number, r: number, half: number, api?: string): void {
     this.moves.swing(type, x, y, dx, dy, r, half, api);
@@ -455,6 +460,31 @@ export class CombatFx {
    * sortir), voile à la couleur du type qui se remplit jusqu'à l'impact,
    * liseré rouge qui s'épaissit et clignote sur la dernière fraction.
    */
+  /**
+   * L'arène du gardien (Combat.arena) : le dehors assombri d'un voile pourpre, le bord en trait
+   * lumineux, qui palpite une fois qu'elle se resserre (`closing`).
+   */
+  drawArena(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, r: number, closing: boolean): void {
+    const px = (x * TILE - camX) * k;
+    const py = (y * TILE - camY) * k;
+    const R = r * TILE * k;
+    const W = b.canvas.width;
+    const H = b.canvas.height;
+    b.save();
+    b.beginPath();
+    b.rect(0, 0, W, H);
+    b.arc(px, py, R, 0, Math.PI * 2, true);
+    b.fillStyle = closing ? 'rgba(90,10,60,0.34)' : 'rgba(60,10,50,0.18)';
+    b.fill();
+    const beat = closing ? 0.75 + 0.25 * Math.sin(performance.now() / 120) : 0.6;
+    b.lineWidth = Math.max(2, Math.round(k * 2));
+    b.strokeStyle = `rgba(255,96,170,${beat})`;
+    b.beginPath();
+    b.arc(px, py, R, 0, Math.PI * 2);
+    b.stroke();
+    b.restore();
+  }
+
   /** `hostile` : bordée de rouge (à fuir) ; sinon une zone de l'équipe (la visée de la tour), bordée de sa couleur. */
   drawArea(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, shape: AreaShape, u: number, color: string, hostile = true): void {
     const px = (x * TILE - camX) * k;

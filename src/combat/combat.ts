@@ -174,6 +174,39 @@ const ZONE_DELAY = 0.28;
 /** Sans cible attirée, la pluie tombe devant soi, à cette distance au plus (cases). */
 const ZONE_AHEAD = 4.5;
 
+/**
+ * L'arène du gardien, troisième étape du plan « plus nerveux » (8 décembre 2026 : « le gardien de la
+ * tour en duel, une arène fermée qui rétrécit », comme Poké Arena 2D qui resserre la sienne après
+ * 45 s) : quand le gardien d'un étage paraît, un cercle de ARENA_R0 cases se pose sur le hall ;
+ * ARENA_WAIT s plus tard, il se resserre de ARENA_SHRINK cases/s jusqu'à ARENA_MIN. Dehors, un
+ * membre de l'équipe perd ARENA_BURN de ses PV max par seconde (dash ni Abri n'y font rien) ; le
+ * gardien et ses sbires sont ramenés dedans. Le gardien tombé, le cercle s'efface.
+ */
+const ARENA_R0 = 15;
+const ARENA_WAIT = 15;
+const ARENA_SHRINK = 0.3;
+const ARENA_MIN = 5;
+const ARENA_BURN = 0.08;
+/**
+ * Le choc des rayons (même étape) : un Pokémon de boss (gardien de la tour, as d'un champion) lance
+ * un rayon ou un souffle sur le Pokémon joué, qui riposte avant l'impact d'une attaque spéciale
+ * visée vers lui (à CLASH_ANGLE près) : les deux jets se heurtent. Le point de rencontre glisse vers
+ * le plus faible, poussé par la force de chacun et par des poussées critiques toutes les CLASH_PULSE
+ * s, plus fréquentes pour qui a peu de PV ; de CLASH_STEP au plus par poussée. La force : la
+ * puissance de l'attaque (combo compris : le coup final pousse ×1,55) fois son efficacité contre
+ * l'autre, ±CLASH_LUCK de chance au départ. Pas les niveaux ni les stats : un légendaire de la tour,
+ * plus fort par construction, gagnait tous les chocs (simulé : à force 0,8 contre 1, on en gagne
+ * 18 %). Au bout de CLASH_TIME, ou si le point touche un lanceur, le jet perdant s'effondre : son
+ * lanceur prend le coup de l'autre (les vrais dégâts), ×CLASH_MULT. Pas de martelage, comme dans
+ * Poké Arena 2D : ça se gagne au bon type et au bon coup.
+ */
+const CLASH_ANGLE = 0.5;
+const CLASH_TIME = 1.4;
+const CLASH_PULSE = 0.14;
+const CLASH_LUCK = 0.25;
+const CLASH_STEP = 0.12;
+const CLASH_MULT = 1.5;
+
 /** Ce que fait un coup visé : arc devant soi, disque autour (Séisme, Explosion), tir, rayon, cône, pluie. */
 export type AimKind = 'arc' | 'around' | 'shot' | 'beam' | 'cone' | 'zone';
 /** Le coup visé de l'emplacement choisi, tel qu'il partirait maintenant (Combat.aimPlan, dessiné par le renderer). */
@@ -284,6 +317,33 @@ export class Combat {
   private aimSet = false;
   /** La carte du dernier pas : les rayons visés s'arrêtent au premier mur. */
   private world: WorldMap | null = null;
+  /** L'arène du gardien (ARENA_R0 et suivantes) : centre, rayon, temps depuis qu'elle s'est posée. */
+  arena: { x: number; y: number; r: number; t: number; tick: number } | null = null;
+  /** Le choc des rayons en cours (CLASH_ANGLE et suivantes). */
+  private clash: {
+    player: Actor;
+    boss: Actor;
+    /** Où chacun est tenu pendant le choc. */
+    px: number;
+    py: number;
+    bx: number;
+    by: number;
+    t: number;
+    pulse: number;
+    /** Point de rencontre, de 0 (sur le joueur) à 1 (sur le boss). */
+    u: number;
+    /** Force de chaque jet (puissance × efficacité, chance comprise) et dégâts qu'il fera s'il gagne. */
+    forceP: number;
+    forceB: number;
+    dmgP: number;
+    dmgB: number;
+    critP: boolean;
+    critB: boolean;
+    type: string;
+    bossType: string;
+    move?: string;
+    bossMove?: string;
+  } | null = null;
   /** Temps depuis la dernière attaque du joueur : dans l'herbe, il reste repérable 2,5 s. */
   sinceAttack = Infinity;
   private strikes: Strike[] = [];
@@ -347,6 +407,8 @@ export class Combat {
     this.st.reset();
     this.hitstop = this.shake = this.slowmo = this.perfectCd = 0;
     this.aimSet = false;
+    this.arena = null;
+    this.clash = null;
     this.sinceAttack = Infinity;
     this.strikes = [];
     this.psyWaves = [];
@@ -654,7 +716,8 @@ export class Combat {
         if (mon?.moves[this.st.selected]) this.attack(player, input, enemies, this.st.selected);
       }
     }
-    if (input.move >= 0 && mon?.moves[input.move] && mon.canAct && player.deathT < 0 && !player.evolve && !player.trapped) {
+    if (this.clash) this.updateClash(dt);
+    if (input.move >= 0 && !this.clash && mon?.moves[input.move] && mon.canAct && player.deathT < 0 && !player.evolve && !player.trapped) {
       // Une touche sélectionne l'emplacement, puis le lance s'il est prêt et que rien n'est trop près.
       this.st.selected = input.move;
       if (this.ready(input.move) && this.minRangeOk(player, enemies, input.move)) this.attack(player, input, enemies, input.move);
@@ -662,7 +725,9 @@ export class Combat {
 
     // Les sauvages choisissent leur cible dans toute l'équipe sur le terrain (EnemyAI._find_target).
     const team = [player, ...allies];
-    for (const e of enemies) e.brain?.update(dt, team, enemies, world, this);
+    // (Le boss pris dans un choc de rayons ne décide plus rien tant qu'il dure.)
+    for (const e of enemies) if (e !== this.clash?.boss) e.brain?.update(dt, team, enemies, world, this);
+    if (this.arena) this.updateArena(dt, team, enemies);
     this.updateIntros(dt, enemies);
     this.updateEvolutions(dt, team);
     this.updateStrikes(dt, world, team);
@@ -854,6 +919,152 @@ export class Combat {
     }
   }
 
+  /** Pose l'arène du gardien sur (x, y) (main.ts, quand le gardien d'un étage de la tour paraît). */
+  closeArena(x: number, y: number): void {
+    this.arena = { x, y, r: ARENA_R0, t: 0, tick: 0 };
+  }
+
+  /**
+   * L'arène se resserre ; dehors, l'équipe brûle (ARENA_BURN), les ennemis sont ramenés dedans. Plus
+   * de boss debout : elle s'efface.
+   */
+  private updateArena(dt: number, team: readonly Actor[], enemies: readonly Actor[]): void {
+    const a = this.arena!;
+    // (Un boss qui vient d'arriver n'a pas encore son Pokémon : attach le charge à part.)
+    if (!enemies.some((e) => e.role === 'boss' && e.deathT < 0 && !e.pokemon?.fainted)) {
+      this.arena = null;
+      return;
+    }
+    const wasWaiting = a.t < ARENA_WAIT;
+    a.t += dt;
+    if (a.t >= ARENA_WAIT) {
+      if (wasWaiting) this.notify('L’arène se resserre !');
+      a.r = Math.max(ARENA_MIN, a.r - ARENA_SHRINK * dt);
+    }
+    for (const e of enemies) {
+      if (e.deathT >= 0 || !e.pokemon) continue;
+      const d = Math.hypot(e.x - a.x, e.y - a.y);
+      const max = a.r - 0.6;
+      if (d > max && d > 0.01) {
+        e.x = a.x + ((e.x - a.x) / d) * max;
+        e.y = a.y + ((e.y - a.y) / d) * max;
+      }
+    }
+    a.tick += dt;
+    if (a.tick < 0.5) return;
+    a.tick -= 0.5;
+    for (const m of team) {
+      const mon = m.pokemon;
+      if (!mon || mon.fainted || m.deathT >= 0 || m.evolve || Math.hypot(m.x - a.x, m.y - a.y) <= a.r) continue;
+      const dmg = Math.min(mon.hp, Math.max(1, Math.round(mon.maxHp * ARENA_BURN * 0.5)));
+      mon.hp -= dmg;
+      this.taken(m, dmg);
+      this.fx.number('player', m.x, m.y, dmg);
+      if (m === this.player) this.addShake(0.05);
+      if (mon.fainted) m.deathT = 0;
+    }
+  }
+
+  /**
+   * Le Pokémon joué riposte d'un coup visé (`plan`) : y a-t-il un rayon ou un souffle de boss sur
+   * le point de le frapper, parti du boss, qui le couvre, et la riposte vise-t-elle ce boss ? Alors
+   * le choc commence (le jet du boss est retiré : il se jouera dans le choc).
+   */
+  private tryClash(player: Actor, plan: AimPlan, power: number, type: string, moveApi?: string): boolean {
+    for (const o of this.strikes) {
+      const area = o.area;
+      if (!o.hostile || !area || o.t >= o.dur || (area.shape.kind !== 'line' && area.shape.kind !== 'cone')) continue;
+      const boss = area.source;
+      if (boss.role !== 'boss' || !boss.pokemon || boss.pokemon.fainted || boss.deathT >= 0 || !player.pokemon) continue;
+      if (Math.hypot(o.x - boss.x, o.y - boss.y) > 1.2 || !this.inArea(o, area.shape, player.x, player.y)) continue;
+      const d = Math.hypot(boss.x - player.x, boss.y - player.y);
+      if (d < 0.5) continue;
+      const cos = ((boss.x - player.x) * plan.dx + (boss.y - player.y) * plan.dy) / d;
+      if (Math.acos(Math.max(-1, Math.min(1, cos))) > CLASH_ANGLE) continue;
+      const t = this.hooks.morph(type, boss);
+      const mine = calculateDamage(player.pokemon, boss.pokemon, power, t, 'special', this.random);
+      const theirs = calculateDamage(boss.pokemon, player.pokemon, area.power, o.type, area.cls, this.random);
+      const dmgP = Math.max(1, Math.round(mine.damage * this.hooks.dmgOut(player, boss)));
+      const dmgB = Math.max(1, theirs.damage);
+      const luck = () => 1 - CLASH_LUCK + 2 * CLASH_LUCK * this.random();
+      this.strikes.splice(this.strikes.indexOf(o), 1);
+      this.clash = {
+        player,
+        boss,
+        px: player.x,
+        py: player.y,
+        bx: boss.x,
+        by: boss.y,
+        t: 0,
+        pulse: 0,
+        u: 0.5,
+        forceP: power * mine.effectiveness * luck(),
+        forceB: area.power * theirs.effectiveness * luck(),
+        dmgP,
+        dmgB,
+        critP: mine.crit,
+        critB: theirs.crit,
+        type: t,
+        bossType: o.type,
+        move: t === type ? moveApi : undefined,
+        bossMove: o.move,
+      };
+      this.face(player, boss.x, boss.y);
+      boss.dir = dirFromVector(player.x - boss.x, player.y - boss.y);
+      boss.brain?.cancelWindup();
+      const c = this.clash;
+      this.fx.clash(() => (this.clash === c ? { ax: c.px, ay: c.py, bx: c.bx, by: c.by, u: c.u, ta: c.type, tb: c.bossType } : null));
+      this.fx.number('super', (player.x + boss.x) / 2, (player.y + boss.y) / 2 - 0.4, 0, 'CHOC !', '#ffd959');
+      sfx('ability');
+      this.addShake(0.12);
+      this.freeze(0.08);
+      player.playAction(['Shoot', 'Charge', 'Attack'], CLASH_TIME);
+      boss.playAction(['Shoot', 'Charge', 'Attack'], CLASH_TIME);
+      return true;
+    }
+    return false;
+  }
+
+  /** Un pas du choc : chacun tenu en place, les poussées, et la fin (CLASH_TIME, ou un jet qui touche son lanceur). */
+  private updateClash(dt: number): void {
+    const c = this.clash!;
+    const { player, boss } = c;
+    // Le joueur a changé de Pokémon, ou l'un des deux est tombé : le choc s'éteint sans vainqueur.
+    if (player !== this.player || !player.pokemon || player.pokemon.fainted || player.deathT >= 0 || !boss.pokemon || boss.pokemon.fainted || boss.deathT >= 0) {
+      this.clash = null;
+      return;
+    }
+    player.x = player.prevX = c.px;
+    player.y = player.prevY = c.py;
+    boss.x = boss.prevX = c.bx;
+    boss.y = boss.prevY = c.by;
+    c.t += dt;
+    c.pulse += dt;
+    while (c.pulse >= CLASH_PULSE) {
+      c.pulse -= CLASH_PULSE;
+      // Plus on a peu de PV, plus la poussée critique vient souvent (Poké Arena 2D).
+      const critP = 0.12 + 0.35 * (1 - player.pokemon.hp / player.pokemon.maxHp);
+      const critB = 0.12 + 0.35 * (1 - boss.pokemon.hp / boss.pokemon.maxHp);
+      const fp = c.forceP * (this.random() < critP ? 1.8 : 1) * (0.85 + 0.3 * this.random());
+      const fb = c.forceB * (this.random() < critB ? 1.8 : 1) * (0.85 + 0.3 * this.random());
+      c.u = Math.max(0, Math.min(1, c.u + (CLASH_STEP * (fp - fb)) / (fp + fb)));
+      this.addShake(0.03);
+    }
+    if (c.t < CLASH_TIME && c.u > 0.05 && c.u < 0.95) return;
+    this.clash = null;
+    this.addShake(0.35);
+    this.freeze(0.12);
+    if (c.u >= 0.5) {
+      // Le jet du boss s'effondre sur lui.
+      this.fx.number('super', boss.x, boss.y - 0.6, 0, 'CHOC GAGNÉ !', '#ffd959');
+      this.hitEnemy(boss, Math.round(c.dmgP * CLASH_MULT), player.x, player.y, c.type, typeColor(c.type), true, 'crit', true, c.move, player);
+    } else {
+      this.fx.number('debuff', player.x, player.y - 0.6, 0, 'CHOC PERDU…', '#ff6b59');
+      this.hitPlayer(player, Math.round(c.dmgB * CLASH_MULT), boss.x, boss.y, c.bossType, 'crit');
+      this.fx.attackAnim(c.bossType, player.x, player.y, c.bossMove);
+    }
+  }
+
   /**
    * Une pluie visée du Pokémon joué (Combat.aimed, aimedShot) tombe : chaque ennemi encore dedans,
    * dégâts calculés maintenant, recul depuis le centre. Le premier touché déclenche les dons ; rien
@@ -941,7 +1152,9 @@ export class Combat {
     const plan = this.aimed && own ? this.aimPlan(player, slot) : null;
     const api = move.power > 0 ? move.api : undefined;
     let lock: number;
-    if (plan && cls === 'special') {
+    if (plan && cls === 'special' && plan.kind !== 'zone' && this.tryClash(player, plan, dmgPower, type, api)) {
+      lock = CLASH_TIME;
+    } else if (plan && cls === 'special') {
       lock = this.aimedShot(player, plan, targets, reach, dmgPower, type, api);
     } else if (cls === 'special') {
       lock = this.rangedAttack(player, input, targets, reach, dmgPower, type, color, api);
@@ -1747,6 +1960,7 @@ export class Combat {
   /** Marques au sol des attaques spéciales sur le point de frapper, sous les Pokémon. */
   drawStrikes(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
     this.powerUps.drawGround(b, camX, camY, k);
+    if (this.arena) this.fx.drawArena(b, camX, camY, k, this.arena.x, this.arena.y, this.arena.r, this.arena.t >= ARENA_WAIT);
     for (const o of this.strikes) {
       if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color, o.hostile);
       else this.fx.drawMark(b, camX, camY, k, o.x, o.y, o.hostile ? ENEMY_STRIKE_RADIUS : STRIKE_RADIUS, o.t / o.dur, o.color, o.hostile);

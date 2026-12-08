@@ -1067,6 +1067,15 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   viser au clavier en huit directions. À décider : la visée partout (essai
   avec `?visee`), à la souris, pour les compagnons ; en ligne si elle sort
   de la tour (les croissants `swing` ne sont pas relayés aux invités).
+- Le gardien de la tour (8 décembre 2026, README, « Le gardien de la tour :
+  arène, choc des rayons, évolution ») : arène de 15 cases qui se resserre
+  après 15 s, choc des rayons contre le gardien, évolution en plein combat
+  (jauge, F). À juger en jeu : la vitesse de la jauge (45 % en 8 s pour un
+  meneur au-dessus de la tour ; trop lente au niveau ?) ; l'arène (15 s
+  d'attente, 0,3 case/s, 5 au plus serré, 8 %/s dehors) ; la fréquence du
+  choc (il faut viser le gardien pendant son rayon) et son équilibre (un
+  gardien à la Ball'Météo perd presque tous les chocs) ; le soin de 30 % à
+  l'évolution ; F partagé avec la Méga (l'évolution passe d'abord).
 
 ## 3. Déjà notés, toujours en attente
 

@@ -112,6 +112,7 @@ export class Hud {
   private readonly ultLabel: HTMLElement;
   /** Méga-évolution (main.ts) : prête (touche F) ou en cours. */
   private readonly mega: HTMLElement;
+  private readonly evo: HTMLElement;
   private buffKey = '';
   private readonly moves: HTMLElement;
   private readonly combo = el('div', 'hud-combo');
@@ -158,6 +159,8 @@ export class Hud {
     this.ultLabel = el('span', '', this.ult);
     this.mega = el('div', 'hud-mega', card);
     this.mega.hidden = true;
+    this.evo = el('div', 'hud-mega evo', card);
+    this.evo.hidden = true;
     this.moves = el('div', 'hud-moves', this.root);
     parent.append(this.danger, this.tagLayer, this.teamList, this.root, this.combo, this.ko);
   }
@@ -174,6 +177,20 @@ export class Hud {
       this.mega.append(text);
     }
     this.mega.classList.toggle('ready', state === 'ready');
+  }
+
+  /**
+   * Jauge d'évolution de la tour (main.ts) : de 0 à 1, null la masque. Pleine, le ruban pulse et
+   * dit la touche, comme la Méga.
+   */
+  setEvo(fill: number | null): void {
+    this.evo.hidden = fill === null;
+    if (fill === null) return;
+    const ready = fill >= 1;
+    const text = ready ? 'Évolution prête — F' : `Évolution ${Math.floor(fill * 100)} %`;
+    if (this.evo.textContent !== text) this.evo.textContent = text;
+    this.evo.style.setProperty('--fill', `${Math.min(100, fill * 100)}%`);
+    this.evo.classList.toggle('ready', ready);
   }
 
   /** Reconstruit la carte et les attaques quand le Pokémon joué change (HUD.set_active). */

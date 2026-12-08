@@ -331,6 +331,59 @@ export class MoveFx {
   }
 
   /**
+   * Le choc des rayons (Combat.tryClash, 8 décembre 2026) : deux jets, de A (le Pokémon joué, aux
+   * couleurs de `ta`) et de B (le boss, `tb`), qui se rejoignent au point `u` (0 : sur A, 1 : sur
+   * B), où ils éclatent. `get` rend l'état du choc à chaque image, null quand il est fini : l'effet
+   * s'éteint alors en 0,15 s.
+   */
+  clash(get: () => { ax: number; ay: number; bx: number; by: number; u: number; ta: string; tb: string } | null): void {
+    let last = get();
+    if (!last) return;
+    const palA = paletteOf(last.ta);
+    const palB = paletteOf(last.tb);
+    const seed = Math.random() * 1000;
+    const OPEN = 99;
+    this.effects.push({
+      t: 0,
+      end: OPEN,
+      update() {
+        const now = get();
+        if (now) last = now;
+        else if (this.end === OPEN) this.end = this.t + 0.15;
+      },
+      draw(b, v) {
+        const st = last!;
+        const fade = this.end === OPEN ? 1 : clamp01((this.end - this.t) / 0.15);
+        const ax = v.X(st.ax);
+        const ay = v.Y(st.ay, BODY_H);
+        const bx = v.X(st.bx);
+        const by = v.Y(st.by, BODY_H);
+        const mx = lerp(ax, bx, st.u);
+        const my = lerp(ay, by, st.u);
+        b.globalCompositeOperation = 'lighter';
+        const jet = (x: number, y: number, pal: readonly [string, string, string], ph: number) => {
+          const w = v.S * 0.45 * (0.85 + 0.15 * Math.sin(this.t * 80 + ph));
+          line(b, x, y, mx, my, w * 1.6, pal[2], 0.35 * fade);
+          line(b, x, y, mx, my, w, pal[1], 0.8 * fade);
+          line(b, x, y, mx, my, w * 0.4, pal[0], fade);
+          glow(b, x, y, w * 1.3, pal[0], pal[1], 0.9 * fade);
+        };
+        jet(ax, ay, palA, seed);
+        jet(bx, by, palB, seed + 2);
+        // Le point de rencontre : une boule de lumière qui palpite, et des étincelles des deux couleurs.
+        const pulse = 1 + 0.25 * Math.sin(this.t * 45);
+        glow(b, mx, my, v.S * 0.9 * pulse, '#ffffff', palA[1], fade);
+        glow(b, mx, my, v.S * 0.6 * pulse, '#ffffff', palB[1], fade);
+        for (let i = 0; i < 10; i++) {
+          const a = seed + i * 2.4 + this.t * (6 + i);
+          const r = v.S * (0.4 + ((this.t * 3 + i * 0.37) % 1) * 1.1);
+          disc(b, mx + Math.cos(a) * r, my + Math.sin(a) * r * 0.7, Math.max(1, v.k * 1.2), i % 2 ? palA[0] : palB[0], 0.9 * fade);
+        }
+      },
+    });
+  }
+
+  /**
    * Coup visé au contact (la visée de la tour, Combat.aimed, 8 décembre 2026) : un croissant qui
    * balaie l'arc touché, du centre (x, y) dans le sens (dx, dy), de ±`half` radians, au rayon
    * `r` cases. Il montre où le coup a porté, touché ou non.

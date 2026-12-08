@@ -455,8 +455,17 @@ async function boot(): Promise<void> {
   /** Le meneur a-t-il encaissé un coup dans cette salle (quête « Sans une égratignure ») ? */
   let roomHurt = false;
   combat.hurt = () => (roomHurt = true);
-  combat.dealtBy = (by, n) => mode === 'run' && stats.dealtBy(by, n);
-  combat.taken = (m, n) => mode === 'run' && stats.takenBy(m, n);
+  combat.dealtBy = (by, n) => {
+    if (mode !== 'run') return;
+    stats.dealtBy(by, n);
+    // La jauge d'évolution de la tour (towerEvoGain) : frapper la remplit.
+    if (by?.pokemon) towerEvoGain(by, n / (EVO_DEALT * by.pokemon.maxHp));
+  };
+  combat.taken = (m, n) => {
+    if (mode !== 'run') return;
+    stats.takenBy(m, n);
+    if (m.pokemon) towerEvoGain(m, n / (EVO_TAKEN * m.pokemon.maxHp));
+  };
   // Arbres à baies de la salle (A-FAIRE 1.4) : seulement dehors, en run — en
   // grotte, la salle du dehors (et ses baies au sol) attend, figée.
   const berries = new BerryGrove({
@@ -775,8 +784,11 @@ async function boot(): Promise<void> {
     const next = regionalEvolution(plain, mode === 'run' ? run.biome : null);
     beginEvolution(m, mon, next);
   };
-  /** Charge la forme `next` puis joue l'évolution de `m` (combat.evolve). */
-  const beginEvolution = (m: Actor, mon: Pokemon, next: number) => {
+  /**
+   * Charge la forme `next` puis joue l'évolution de `m` (combat.evolve). `after` : une fois la forme
+   * prise, avec la part de PV d'avant (l'évolution de la tour ne soigne que EVO_HEAL).
+   */
+  const beginEvolution = (m: Actor, mon: Pokemon, next: number, after?: (evo: Pokemon, ratio: number) => void) => {
     evolving.add(m);
     // Planche, fiche et stats de la forme suivante d'abord : l'échange, au pic
     // de blanc, doit être instantané.
@@ -788,6 +800,7 @@ async function boot(): Promise<void> {
       if (!sheet || !prev || prev.id !== mon.id || prev.fainted || m.deathT >= 0 || !team.includes(m)) return;
       combat.evolve(m, () => {
         const old = m.pokemon!;
+        const ratio = old.hp / old.maxHp;
         // Le nom de l'espèce avant que le surnom ne passe à la forme évoluée.
         const species = evo.name;
         evo.inherit(old);
@@ -795,6 +808,7 @@ async function boot(): Promise<void> {
         m.sheet = sheet;
         m.info = info;
         m.pokemon = evo;
+        after?.(evo, ratio);
         runHud.notify({ title: 'Évolution', text: `${old.name} évolue en ${species} !`, art: next, color: 'var(--yel)' });
         // Phénix Doré (duo Ho-Oh + Jirachi) : l'évolution remplit la jauge d'ultime.
         if (mode === 'run' && run.boons.has('duo_goldphoenix')) {
@@ -906,10 +920,62 @@ async function boot(): Promise<void> {
     }
     megaFrom.clear();
   };
+  // ── Évolution de la tour (8 décembre 2026, étape 3 du plan « plus nerveux » : « l'évolution en
+  // plein combat, qui reste jusqu'au sommet, ça colle avec le départ en solo », comme dans Poké Arena
+  // 2D) ─────────────────────────────────────────────────────────────────────
+  // Dans la tour, chaque membre qui peut encore évoluer remplit une jauge en frappant, en encaissant
+  // et un peu avec le temps de combat. Pleine, le Pokémon joué évolue à la touche F (un compagnon,
+  // seul), même sous le niveau de son évolution, et se soigne de EVO_HEAL. La forme tient jusqu'à la
+  // fin de l'essai : la run suivante repart de la sauvegarde (evolvedStart), comme toute évolution
+  // en run. Écart voulu avec les jeux : on n'évolue d'habitude qu'au niveau.
+  /** Jauge pleine : dégâts infligés égaux à EVO_DEALT fois ses PV max, ou PV perdus EVO_TAKEN fois. */
+  const EVO_DEALT = 15;
+  const EVO_TAKEN = 3;
+  /** Part de jauge par seconde de combat (salle avec des ennemis debout). */
+  const EVO_PASSIVE = 1 / 150;
+  /** L'évolution de la tour soigne de cette part des PV max (pas entièrement, comme au niveau). */
+  const EVO_HEAL = 0.3;
+  const canTowerEvolve = (m: Actor): boolean =>
+    templeRun && mode === 'run' && !m.remote && !!m.pokemon && !m.pokemon.fainted && m.deathT < 0 && !m.evolve && !evolving.has(m) && !megaFrom.has(m) && evolutionsOf(m.pokemon.id).length > 0;
+  const towerEvoGain = (m: Actor | null, amount: number) => {
+    if (!m || !canTowerEvolve(m) || m.towerEvo >= 1) return;
+    m.towerEvo = Math.min(1, m.towerEvo + amount);
+    if (m.towerEvo >= 1 && m === player) {
+      sfx('statUp');
+      runHud.notify({ title: 'Évolution prête', text: `${m.pokemon!.name} peut évoluer : appuie sur F.`, art: m.speciesId, color: '#f2c24f' });
+    }
+  };
+  /** Fait évoluer `m` si sa jauge est pleine ; Évoli et ses semblables : le joueur choisit la forme. */
+  const towerEvolve = (m: Actor): boolean => {
+    if (m.towerEvo < 1 || !canTowerEvolve(m)) return false;
+    const mon = m.pokemon!;
+    const forms = evolutionsOf(mon.id).map((e) => e.next);
+    m.towerEvo = 0;
+    const go = (next: number) =>
+      beginEvolution(m, mon, regionalEvolution(next, run.biome), (evo, ratio) => {
+        evo.hp = Math.min(evo.maxHp, Math.round(evo.maxHp * (ratio + EVO_HEAL)));
+      });
+    if (forms.length > 1 && m === player) {
+      evolutionScreen.show(
+        { id: mon.id, name: mon.name, level: mon.level, shiny: m.shiny },
+        forms,
+        (picked) => {
+          input.flush();
+          if (picked !== null && m.pokemon === mon) go(picked);
+          else m.towerEvo = 1;
+        },
+        { title: `${mon.name} évolue !`, sub: 'Choisis sa forme', go: 'Évoluer !' },
+      );
+      return true;
+    }
+    go(forms[0]);
+    return true;
+  };
   addEventListener('keydown', (e) => {
     if (actionOf(e.code) !== 'mega' || e.repeat || e.metaKey || e.ctrlKey || paused() || dialogue.open) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
-    megaEvolve();
+    // Dans la tour, F fait d'abord évoluer (jauge pleine) ; sinon, la Méga.
+    if (!towerEvolve(player)) megaEvolve();
   });
 
   /** Offres de la récompense de la salle : tirées quand elle apparaît, fixes ensuite. */
@@ -1304,6 +1370,8 @@ async function boot(): Promise<void> {
     }
     attach(a, false, level);
     wild.push(a);
+    // Le gardien d'un étage de la tour : l'arène se ferme sur le hall (Combat.closeArena).
+    if (floorBoss && mode === 'run') combat.closeArena(world.hub.x, world.hub.y);
     // Le Pokédex note l'espèce dès qu'on la croise.
     if (markSeen(save, id)) writeSave(save);
     return a;
@@ -4229,6 +4297,14 @@ async function boot(): Promise<void> {
     for (const a of wild) a.updateWild(dt, world, wildRng);
     combat.aimed = mode === 'run' && (templeRun || aimAll);
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
+    // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
+    // dont elle est pleine évolue seul (le Pokémon joué attend F).
+    if (templeRun && wild.some((e) => e.deathT < 0 && e.pokemon && !e.pokemon.fainted)) {
+      for (const m of team) {
+        towerEvoGain(m, EVO_PASSIVE * dt);
+        if (m !== player && m.towerEvo >= 1) towerEvolve(m);
+      }
+    }
     // Les attaques des invités, reçues depuis le dernier pas.
     for (const r of remoteMoves.splice(0)) if (team.includes(r.a)) combat.remoteAttack(r.a, r.slot, r.mx, r.my, wild);
     // L'ultime d'un invité : la jauge est commune, n'importe quel joueur la lance (R).
@@ -4460,6 +4536,7 @@ async function boot(): Promise<void> {
     cave.placeLabels(proj);
     camp.placeLabels(proj);
     hud.setMega(megaReady() ? 'ready' : megaFrom.has(player) ? 'on' : null);
+    hud.setEvo(canTowerEvolve(player) ? player.towerEvo : null);
     hud.update(frameDt, player, combat, wild, proj, time, team);
     // L'équipe à gauche, au Repaire aussi (retour de test) : les cartes de ceux qui partiront, tenues à jour.
     if (mode === 'camp') refreshCampTeam();

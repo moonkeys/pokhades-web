@@ -127,6 +127,11 @@ export class Actor {
   readonly statusBuild = new Map<string, { n: number; t0: number }>();
   /** Esquives parfaites d'affilée sans être touché (Combat.perfectDodge : « PARFAIT ×3 ! »). */
   dodgeStreak = 0;
+  /**
+   * Jauge d'évolution de la tour du temple (main.ts, `towerEvoGain`), de 0 à 1 : pleine, le Pokémon
+   * évolue en plein combat (F pour le Pokémon joué, seul pour un compagnon), jusqu'au sommet.
+   */
+  towerEvo = 0;
   /** IA d'un membre de l'équipe quand on ne le joue pas (compagnon). */
   ally: CompanionBrain | null = null;
   /** Recharges, verrous et combo de ce Pokémon (les membres de l'équipe attaquent). */

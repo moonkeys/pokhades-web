@@ -196,6 +196,9 @@ export class TouchControls {
     this.ult.classList.toggle('full', !!ult?.classList.contains('full'));
     this.mega.hidden = !document.querySelector('.hud-mega.ready:not([hidden])');
     this.mega.classList.toggle('full', !this.mega.hidden);
+    // Le même bouton fait évoluer dans la tour (jauge d'évolution pleine, main.ts) : il le dit.
+    const word = document.querySelector('.hud-mega.evo.ready:not([hidden])') ? 'ÉVOL.' : 'MÉGA';
+    if (this.mega.textContent !== word) this.mega.textContent = word;
     this.swap.hidden = !document.querySelector('.hud-team .member');
   }
 }

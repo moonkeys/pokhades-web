@@ -40,6 +40,33 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-08-tour-gardien',
+    date: '8 décembre 2026',
+    title: 'Le gardien de la tour se mérite',
+    sections: [
+      {
+        title: 'Une arène qui se resserre',
+        items: [
+          'Quand le gardien d’un étage paraît, une arène se ferme autour du hall. Au bout de 15 s, elle rétrécit : reste dedans, dehors on brûle.',
+        ],
+      },
+      {
+        title: 'Le choc des rayons',
+        items: [
+          'Tire vers le gardien pendant que son rayon te vise : les deux jets se heurtent. Le plus puissant et le mieux adapté au type de l’autre gagne, et le perdant prend le coup en plein.',
+          'Avec peu de PV, tes poussées sont plus souvent critiques : on peut renverser un choc mal parti.',
+        ],
+      },
+      {
+        title: 'Évoluer en plein combat',
+        items: [
+          'Dans la tour, frapper, encaisser et durer remplissent une jauge d’évolution. Pleine, appuie sur F : ton Pokémon évolue sur-le-champ, même sous son niveau, et reprend 30 % de ses PV.',
+          'Tes compagnons évoluent seuls. Évoli choisit sa forme. L’évolution tient jusqu’au sommet de la tour, pas au-delà.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-tour-visee',
     date: '8 décembre 2026',
     title: 'Dans la tour, on vise',
