@@ -13,6 +13,10 @@
 //      réduite à 256 px par sips comme les autres (import-assets.ts). Dossier non vidé : seules
 //      les absentes sont tirées.
 //
+//   3. public/game/data/pmd/NNNN/shiny/ (9 décembre 2026) : pour les espèces que la table trahit
+//      (zones repeintes à part, planche redessinée), les vraies planches chromatiques, et leur
+//      liste dans src/data/shiny-sheets.json (une douzaine d'espèces, 1,6 Mo).
+//
 //   node scripts/import-shiny.ts          (après import-assets, quand de nouvelles espèces arrivent)
 //
 // Les PNG sont lus ici sans dépendance (zlib de Node) : SpriteCollab publie des RGBA 8 bits ou
@@ -194,6 +198,14 @@ const ids = fs
 const out: Record<number, string> = {};
 const skipped: string[] = [];
 const loose: string[] = [];
+/**
+ * Les espèces dont la table trahit la chromatique (9 décembre 2026, A-FAIRE : « les zones repeintes
+ * à part, Carabaffe, Aquali…, que la table de couleurs ne sépare pas ») : une même couleur normale y
+ * prend deux teintes selon la zone (agree < 0,9), ou la planche chromatique est redessinée (shape <
+ * 0,97 : la table n'y peut rien). Pour elles seules, on livre les vraies planches chromatiques de
+ * SpriteCollab (public/game/data/pmd/NNNN/shiny/), que pmd.ts charge à la place du repeint.
+ */
+const exact: { id: number; dir: string; shinyDir: string }[] = [];
 for (let i = 0; i < ids.length; i += 8) {
   await Promise.all(
     ids.slice(i, i + 8).map(async (id) => {
@@ -205,11 +217,15 @@ for (let i = 0; i < ids.length; i += 8) {
       const normal = a && decodePng(a);
       const shiny = b && decodePng(b);
       const pal = normal && shiny ? paletteOf(normal, shiny) : null;
+      if (normal && shiny && pal && pal.shape < 0.97) exact.push({ id, dir, shinyDir });
       if (!pal || pal.shape < 0.97 || !pal.map.size) {
         skipped.push(`${id} (${!b ? 'pas de chromatique' : !pal || pal.shape < 0.97 ? 'redessinée' : 'mêmes couleurs'})`);
         return;
       }
-      if (pal.agree < 0.9) loose.push(`${id} (${Math.round(pal.agree * 100)} %)`);
+      if (pal.agree < 0.9) {
+        loose.push(`${id} (${Math.round(pal.agree * 100)} %)`);
+        exact.push({ id, dir, shinyDir });
+      }
       // Douze chiffres hexadécimaux par couleur : six pour la normale, six pour la chromatique.
       out[id] = [...pal.map].map(([f, t]) => f + t).join('');
     }),
@@ -223,6 +239,33 @@ if (skipped.length) console.log(`  sans palette (le jeu décale la teinte) : ${s
 
 // Illustrations chromatiques : toutes celles qui ont une illustration normale (une Méga sans planche
 // à elle, dessinée avec celle de son espèce, a la sienne : un chromatique peut méga-évoluer en run).
+// Les vraies planches des espèces de `exact` : chacune de nos planches (*-Anim.png), prise dans le
+// dossier chromatique de SpriteCollab, gardée seulement si elle a les mêmes dimensions (le découpage
+// en images vient de notre AnimData.xml). Une planche absente se repeint par la table, comme avant.
+const sheetFiles: Record<number, string[]> = {};
+let sheets = 0;
+for (const { id, shinyDir } of exact.sort((a, b) => a.id - b.id)) {
+  const own = path.join(PMD, pad4(id));
+  const out = path.join(own, 'shiny');
+  fs.rmSync(out, { recursive: true, force: true });
+  const got: string[] = [];
+  for (const file of fs.readdirSync(own).filter((f) => f.endsWith('-Anim.png'))) {
+    const mine = decodePng(fs.readFileSync(path.join(own, file)));
+    const buf = await collab(`${shinyDir}/${file}`);
+    const theirs = buf && decodePng(buf);
+    if (!mine || !theirs || mine.w !== theirs.w || mine.h !== theirs.h) continue;
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, file), buf!);
+    got.push(file.replace(/-Anim\.png$/, ''));
+  }
+  if (got.length) sheetFiles[id] = got;
+  sheets += got.length;
+}
+// Par espèce, les planches livrées (sans « -Anim.png ») : pmd.ts ne demande que celles-là.
+fs.writeFileSync(path.join(WEB, 'src/data/shiny-sheets.json'), `${JSON.stringify(sheetFiles)}
+`);
+console.log(`Planches chromatiques livrées telles quelles : ${sheets}, pour ${Object.keys(sheetFiles).join(', ') || 'aucune espèce'}`);
+
 const SHINY_ART = path.join(ART, 'shiny');
 fs.mkdirSync(SHINY_ART, { recursive: true });
 const arts = fs

@@ -1030,9 +1030,11 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   mesurée (660 à 830 sauvages par run complète, d'où 1 sur 1024 au lieu de
   512) ; en ligne, testé à deux onglets, chacun reçoit le sien et l'invité
   voit la gerbe. À juger en jeu : la gerbe et le scintillement assez visibles ;
-  reste à essayer entre deux vraies machines. À voir : les douze
-  espèces sans chromatique chez SpriteCollab (teinte tournée), et les zones
-  repeintes à part (Carabaffe, Aquali…) que la table de couleurs ne sépare pas.
+  reste à essayer entre deux vraies machines. À voir : les espèces sans
+  chromatique chez SpriteCollab (teinte tournée). Fait le 9 décembre 2026 :
+  les zones repeintes à part (Carabaffe, Aquali…) et les planches redessinées
+  (Félinferno) ont leurs vraies planches chromatiques (13 espèces, README).
+  Reste Mateloutre (502), dont la chromatique n'a pas les mêmes dimensions.
 - La tour étage par étage (7 décembre 2026, README, « Les étages habillés ») :
   chaque étage est l'intérieur de la tour (le hall dans le noir, ses
   colonnades, ses torches, un escalier au fond) habillé aux couleurs de son

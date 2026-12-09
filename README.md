@@ -2008,6 +2008,18 @@ foutue ».
   dormeurs sur leur paillasse, un flâneur), le Marais. 56 habitants, 2118 objets, le camp bâti en 152 ms, aucune erreur dans la
   console.
 
+## Les vraies planches chromatiques (9 décembre 2026)
+
+Les chromatiques se repeignent au chargement par une table « couleur normale → couleur
+chromatique » (`src/data/shiny.json`). Chez treize espèces, la table trahit la version
+officielle : une même couleur y prend deux teintes selon la zone (Carabaffe, Aquali, Empiflor,
+Magnéton…), ou la planche chromatique est redessinée (Félinferno). Pour elles seules,
+`scripts/import-shiny.ts` livre les vraies planches de SpriteCollab dans
+`public/game/data/pmd/NNNN/shiny/` (101 planches, 1,6 Mo), seulement celles qui ont les mêmes
+dimensions que les nôtres, et leur liste dans `src/data/shiny-sheets.json`. `loadSheet`
+(`assets/pmd.ts`) charge ces planches à la place du repeint ; une planche absente se repeint comme
+avant. Reste Mateloutre (502), dont la chromatique n'a pas les mêmes dimensions (teinte tournée).
+
 ## Deux lignées et des éboulis (9 décembre 2026)
 
 - **Vipélierre, Lianaja, Majaspic** (Automne) et **Tylton, Altaria** (Montagne glacée) : les

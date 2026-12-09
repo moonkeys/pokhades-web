@@ -167,6 +167,17 @@ function resolve(anims: Map<string, AnimEntry>, name: string): { file: string; a
 // teinte tourne, pour qu'un chromatique se voie quand même.
 
 let shinyTables: Promise<Record<string, string>> | null = null;
+/**
+ * Les espèces dont la table trahirait la chromatique (9 décembre 2026 : zones repeintes à part,
+ * planche redessinée) : leurs vraies planches chromatiques sont livrées dans `pmd/NNNN/shiny/`
+ * (scripts/import-shiny.ts). Une planche qui n'y est pas se repeint par la table, comme les autres.
+ */
+let shinySheets: Promise<Record<string, string[]>> | null = null;
+/** Les planches chromatiques livrées pour une espèce (noms sans « -Anim.png »), vide sinon. */
+const exactShiny = (id: number): Promise<ReadonlySet<string>> => {
+  shinySheets ??= import('../data/shiny-sheets.json').then((m) => m.default as Record<string, string[]>).catch(() => ({}));
+  return shinySheets.then((all) => new Set(all[id] ?? []));
+};
 
 /** La table d'une espèce (couleur RVB → couleur RVB), ou null : pas de palette, la teinte tourne. */
 async function shinyTable(id: number): Promise<Map<number, number> | null> {
@@ -267,12 +278,15 @@ export function loadSheet(id: number, actions: readonly string[] = [], shiny = f
         const walk = found.anim;
         const image = await loadImage(`${dir}/${found.file}-Anim.png`);
         const loaded = new Map<string, ActionAnim>();
+        /** La planche d'où vient chaque image (pour prendre sa vraie chromatique, `exactShiny`). */
+        const fileOf = new Map<SheetImage, string>([[image, found.file]]);
         await Promise.all(
           actions.map(async (name) => {
             const a = resolve(anims, name);
             if (!a) return;
             const img = a.file === found.file ? image : await loadImage(`${dir}/${a.file}-Anim.png`).catch(() => null);
             if (!img) return;
+            fileOf.set(img, a.file);
             const durations = a.anim.durations.map((d) => d / 60);
             loaded.set(name, {
               name,
@@ -292,10 +306,20 @@ export function loadSheet(id: number, actions: readonly string[] = [], shiny = f
         let sheetImage: SheetImage = image;
         if (shiny) {
           const table = await shinyTable(id);
-          const done = new Map<SheetImage, HTMLCanvasElement>();
-          const paint = (img: SheetImage) => done.get(img) ?? done.set(img, repaint(img, table, id)).get(img)!;
-          sheetImage = paint(image);
-          for (const a of loaded.values()) a.image = paint(a.image);
+          const exact = await exactShiny(id);
+          const done = new Map<SheetImage, Promise<SheetImage>>();
+          // La vraie planche chromatique si elle est livrée, sinon la normale repeinte.
+          const paint = (img: SheetImage): Promise<SheetImage> => {
+            let p = done.get(img);
+            if (!p) {
+              const file = fileOf.get(img);
+              p = (file && exact.has(file) ? loadImage(`${dir}/shiny/${file}-Anim.png`) : Promise.reject(new Error())).catch(() => repaint(img, table, id));
+              done.set(img, p);
+            }
+            return p;
+          };
+          sheetImage = await paint(image);
+          for (const a of loaded.values()) a.image = await paint(a.image);
         }
         return {
           id,

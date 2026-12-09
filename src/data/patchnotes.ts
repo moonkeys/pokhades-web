@@ -77,6 +77,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
         items: [
           'Vipélierre, Lianaja et Majaspic poussent dans l’Automne ; Tylton et Altaria planent sur la Montagne glacée. Chromatiques compris.',
           'Les rochers de l’Éboulement d’un gardien laissent leurs éboulis au sol quelques secondes.',
+          'Treize chromatiques (Carabaffe, Aquali, Félinferno…) ont enfin leurs vraies couleurs, zone par zone.',
         ],
         images: artIcons([['Vipélierre', 495], ['Tylton', 333]]),
       },
