@@ -4663,7 +4663,7 @@ async function boot(): Promise<void> {
     runHud.update(frameDt, clientHud?.place ?? 'En ligne', clientHud?.money ?? 0, director.fade);
   };
 
-  startLoop(update, (alpha, frameDt) => {
+  const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
     const extras = [...runExtras(), ...camp.extras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
@@ -4710,7 +4710,7 @@ async function boot(): Promise<void> {
     // Au Repaire, les places : combien de Pokémon il loge sur combien, et ceux qui attendent qu'on
     // leur parle (retour de test : « avoir un moyen de voir combien t'as de place dans ton hub »).
     if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : campPlaces(), save.baies, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0, 'Baies');
-    else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade));
+    else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade, camp.fade));
     if (frameDt > 0) fps += (1 / frameDt - fps) * 0.05;
     const name = player.info?.name ?? '…';
     panel.setStatus(
@@ -4809,6 +4809,7 @@ async function boot(): Promise<void> {
 
         step: (n: number) => {
           for (let i = 0; i < n; i++) update(STEP);
+          drawFrame(STEP);
         },
       },
     });

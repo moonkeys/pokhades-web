@@ -12,7 +12,7 @@ import type { Projector } from '../render/combatfx';
 import { HABITATS, typesOf, type Habitat, type PokeType } from '../meta/habitats';
 import type { ParticleKind } from '../world/biomes';
 import { blobTile, CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_W, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
-import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DOJO_HALL, DOJO_MAT, EXTRA, FENCES, FLOWERS, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DOJO_HALL, DOJO_MAT, EXTRA, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
@@ -233,6 +233,11 @@ const LINES = {
 /** Portée d'un poste (on parle à son gardien ou on s'approche de l'arche) et d'un Pokémon à qui parler. */
 const POST_REACH = 2.4;
 const TALK_REACH = 2;
+/** Portée du passeur, depuis l'endroit où l'on se tient sur sa rive. */
+const FERRY_REACH = 1.6;
+/** La traversée : le voile tombe (s), reste noir le temps de passer (s), se relève (s). */
+const CROSS_FADE = 0.35;
+const CROSS_HOLD = 0.25;
 /** Libérés qui nagent dans le lac du Repaire : les jouables de type Eau, et ceux qui nagent d'eux-mêmes. */
 const AQUATIC = new Set([7, ...SWIMMERS]);
 /** Marge (cases) avant de lâcher celui à qui l'on parle au profit d'un voisin. */
@@ -382,6 +387,11 @@ const VALLEY = {
   /** Les sentiers, de la berge à la première promenade (points d'une courbe lissée), entre deux colonnes. */
   west: [[-20, 21], [-29, 24], [-36, 30], [-37.5, 37], [-35.5, 43], [-32.6, 49], [-32, 57.5]],
   east: [[18, 21], [28, 24], [36, 30], [37.5, 37], [35.5, 43], [32.6, 49], [32, 57.5]],
+  /**
+   * Le raccourci (9 décembre 2026, « un passeur ») : du débarcadère du passeur, sur la rive sud du
+   * lac, à l'est de l'île du temple, droit jusqu'à la première promenade, entre le Jardin et la Forge.
+   */
+  landing: [[16, 44.5], [16, 51], [16, 57.6]],
   /** Les passages d'une promenade à l'autre, entre deux colonnes. */
   links: [-32, 0, 32],
 } as const;
@@ -435,6 +445,9 @@ function cellPocket(c: Cell): Pocket {
   return { x: c.x0 + c.w / 2, y: c.y0 + c.h / 2 + south, rx: c.w / 2 + 0.7, ry: c.h / 2 + 0.8 + south, p: 5 };
 }
 
+/** Le débarcadère du passeur (le haut du sentier du raccourci), en cases. */
+const landingAt = (hub: { x: number; y: number }) => ({ x: hub.x + VALLEY.landing[0][0] + 0.5, y: hub.y + VALLEY.landing[0][1] });
+
 /** Les tracés du vallon (deux sentiers, deux promenades, trois passages), lissés, un point par quart de case. */
 function valleyTrails(hub: { x: number; y: number }): [number, number][][] {
   const at = (p: readonly [number, number]) => [hub.x + p[0], hub.y + p[1]] as const;
@@ -442,6 +455,7 @@ function valleyTrails(hub: { x: number; y: number }): [number, number][][] {
   return [
     smoothLane(VALLEY.west.map(at)),
     smoothLane(VALLEY.east.map(at)),
+    smoothLane(VALLEY.landing.map(at)),
     ...VALLEY.walks.map((w) => smoothLane(w.map(at))),
     ...VALLEY.links.map((x) => smoothLane([at([x, a[2][1] - 0.2]), at([x, b[2][1] + 0.2])])),
   ];
@@ -463,6 +477,8 @@ export function campPockets(built: readonly BuildingId[], habitats: readonly str
     ? [
         ...HABITATS.flatMap((h, i) => (habitats.includes(h.type) ? [cellPocket(habitatCell(i, hub))] : [])),
         ...valleyTrails(hub).flatMap((pts) => pts.filter((_, i) => i % 6 === 0).map(([x, y]) => ({ x, y, rx: TRAIL_POCKET, ry: TRAIL_POCKET }))),
+        // Le débarcadère du passeur, sur la rive sud : une petite clairière où l'attendre.
+        { ...landingAt(hub), rx: 4, ry: 2.6 },
       ]
     : [];
   return [
@@ -497,6 +513,8 @@ const DWELLERS = 16;
 const DWELLERS_PER: Partial<Record<BuildingId, number>> = { houses: 10, hamlet: 12, gardens: 2, lamps: 2 };
 /** Libérés logés par chaque habitat du vallon, en plus des autres (les derniers venus de son type). */
 const HABITAT_DWELLERS = 3;
+/** Visiteurs qui font la navette entre deux habitats voisins, au plus. */
+const VALLEY_ROAMERS = 6;
 /**
  * Ce que dit un sauvage de passage dans un habitat (après la réplique de l'habitat), faute de
  * répliques à lui au bestiaire.
@@ -582,6 +600,17 @@ export class Camp {
   /** Le plan en petit, peint sur le panneau. */
   private boardArt: HTMLCanvasElement | null = null;
   private atBoard = false;
+  /**
+   * Le passeur du lac (9 décembre 2026, « un raccourci vers le vallon ») : deux rives, chacune où
+   * l'on se tient pour l'appeler (`stand`) ; E y fait traverser. Vide tant que le vallon est fermé.
+   */
+  private ferries: { stand: Spot; dir: number }[] = [];
+  /** La rive dont on s'approche (indice dans `ferries`), -1 sinon. */
+  private atFerry = -1;
+  /** La traversée en cours : le temps écoulé, la rive d'arrivée, et si l'on y a déjà été posé. */
+  private crossing: { t: number; to: number; moved: boolean } | null = null;
+  /** Le voile de la traversée (de 0 à 1), que main.ts ajoute au sien. */
+  fade = 0;
   private lead = '';
   private readonly icons = new Map<string, HTMLImageElement>();
   private flame: HTMLImageElement | null = null;
@@ -619,6 +648,10 @@ export class Camp {
     this.posts = [];
     this.board = null;
     this.atBoard = false;
+    this.ferries = [];
+    this.atFerry = -1;
+    this.crossing = null;
+    this.fade = 0;
     this.talkers = [];
     this.stalls = [];
     this.jetty = null;
@@ -1147,6 +1180,31 @@ export class Camp {
       }
     }
 
+    // Le passeur (9 décembre 2026, « un raccourci vers le vallon : un pont, un passeur ») : dès que le
+    // vallon est ouvert, un Lokhlass attend au ponton (au bord de l'eau, sans ponton) et un autre sur
+    // la rive sud, au bout du sentier qui descend tout droit à la première promenade. E près de l'un
+    // fait traverser le lac sous un voile, plutôt que d'en faire le tour par les sentiers.
+    if (valleyHomes.length) {
+      const north = this.jetty
+        ? { stand: { x: jx + 0.5, y: shore + 2.8 }, boat: { x: jx - 0.5, y: shore + 4.4 } }
+        : { stand: { x: jx + 0.5, y: shore - 0.2 }, boat: { x: jx + 0.5, y: shore + 1.7 } };
+      // La rive sud, sous le sentier du raccourci : la première case d'eau en remontant du vallon
+      // (sans passer le milieu du lac : au-delà, ce serait la rive nord).
+      const lx = hx + VALLEY.landing[0][0];
+      let wy = hy + Math.round(VALLEY.landing[1][1]);
+      while (wy > CAMP_LAKE.y && !isWater(lx, wy)) wy--;
+      const south = { stand: { x: lx + 0.5, y: wy + 1.9 }, boat: { x: lx + 0.5, y: wy + 0.7 } };
+      put(TOWN_DECOR.sign, south.stand.x + 1.8, south.stand.y - 0.3);
+      if (!this.jetty) put(TOWN_DECOR.sign, north.stand.x + 1.8, north.stand.y - 0.3);
+      for (const [k, side] of [north, south].entries()) {
+        const lines = k ? ['Le Repaire, de l’autre côté du lac ? Monte, je te ramène.', 'Je fais la navette toute la journée. Le lac, je le connais par cœur.'] : ['Le vallon, au sud du lac ? Monte, je t’y emmène.', 'Faire le tour par les sentiers, c’est long. Sur mon dos, c’est l’affaire d’un instant.'];
+        const t = this.talk(131, side.boat, k ? 0 : 4, ['Idle'], lines);
+        t.actor.canSwim = t.actor.nativeSwimmer = t.actor.swimming = true;
+        t.actor.swimBlend = 1;
+        this.ferries.push({ stand: side.stand, dir: k ? 0 : 4 });
+      }
+    }
+
     if (has('clearing')) {
       // Ce qui reste de la forêt abattue : des souches, et le bois empilé au bout de l'allée —
       // jusqu'aux maisons, qui l'emploient (leurs paillasses prennent sa place).
@@ -1561,6 +1619,24 @@ export class Camp {
         this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines).wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
       });
     });
+    // Les visiteurs qui passent d'un habitat à l'autre (9 décembre 2026) : entre deux habitats bâtis
+    // voisins d'une même rangée, un sauvage du premier sur deux fait la navette par la promenade,
+    // comme le porteur d'eau (il s'attarde chez l'un, puis chez l'autre). Six au plus.
+    const pairs = valleyHomes.flatMap((a, h) => {
+      const b = valleyHomes.find((o) => o.cell.row === a.cell.row && Math.abs(o.cell.x0 - (a.cell.x0 + a.cell.w)) < 0.5);
+      return b && hash2(h, a.cell.row, 953) < 0.6 ? [{ a, b, h }] : [];
+    });
+    for (const { a, b, h } of pairs.slice(0, VALLEY_ROAMERS)) {
+      // Le dernier de la file des visiteurs : les premiers logent déjà chez lui (plus haut).
+      const pool = a.habitat.visitors.filter((id) => !AQUATIC.has(id)).sort((x, y) => hash2(x, h, 947) - hash2(y, h, 947));
+      const id = pool[pool.length - 1];
+      if (id === undefined) continue;
+      const stop = (home: ValleyHome, k: number) => place.freeSpot(Math.floor(home.floor.x + (k ? 2.5 : -2.5)), Math.floor(home.floor.y), 4);
+      const stops = [stop(a, 1), stop(b, 0)];
+      const lines = [`Un coup ici, un coup chez les voisins : de « ${a.habitat.name} » en « ${b.habitat.name} », je ne tiens pas en place.`, ...(linesOf(id) ?? [VISITOR_LINES[(id + h) % VISITOR_LINES.length]])];
+      const t = this.talk({ id, shiny: false }, stops[0], 2, ['Idle'], lines);
+      t.errand = { stops, i: 1, wait: 1 + hash2(h, 5, 957) * 4, carry: false, path: null, stuckT: 0 };
+    }
   }
 
   /**
@@ -1581,6 +1657,7 @@ export class Camp {
     // qui couvrent sa poche sans trop déborder chez ses voisines).
     clearAreas(world, [
       ...trails.flatMap((pts) => pts.filter((_, i) => i % 6 === 0).map(([x, y]) => ({ x, y, rx: TRAIL_R + 0.9, ry: TRAIL_R + 0.9 }))),
+      { ...landingAt(hub), rx: 3.4, ry: 2 },
       ...built.flatMap(({ cell }) => {
         const p = cellPocket(cell);
         const out: { x: number; y: number; rx: number; ry: number }[] = [];
@@ -1999,9 +2076,10 @@ export class Camp {
         break;
       }
       case 'fire': {
-        // Coulée de lave : une terre de cailloux sombres, trois coulées de lave bordées de roche (on n'y entre pas),
-        // trois braseros, des arbres morts, des rochers ; des braises qui montent (ZONE_LOOK).
-        lane(zone, [GROUND.cobble]);
+        // Coulée de lave : un sol de cendre (9 décembre 2026 ; des cailloux sombres avant), trois coulées
+        // de lave bordées de roche (on n'y entre pas), trois braseros, des arbres morts, des rochers ;
+        // des braises qui montent (ZONE_LOOK).
+        lane(zone, GROUND.ash);
         for (const [dx, dy, rx, ry] of [
           [-2.2, -2, 4.8, 1.5],
           [4.2, 1.6, 2.8, 1.6],
@@ -2057,11 +2135,15 @@ export class Camp {
         break;
       }
       case 'ghost': {
-        // Cimetière : deux rangées de stèles (les gargouilles de l'Autel, sur leur socle), la grande
-        // gargouille au fond, des pierres pâles, des arbres creux et morts, des éclats violets ; des feux
-        // follets qui errent, sous une teinte violette (ZONE_LOOK). Le tileset n'a pas de tombes.
-        for (const [r, dy] of [-0.6, 1.8].entries()) for (const [k, dx] of [-4, 0, 4].entries()) put(ALTAR_PROPS.statues[(k + r) % 2], dx, dy);
-        put(ALTAR_PROPS.tall, 0, 4);
+        // Cimetière : un sol de cendre au milieu, deux rangées de tombes (les stèles gravées du
+        // tileset, 9 décembre 2026 : avant, des gargouilles en tenaient lieu), deux gargouilles qui
+        // les gardent, la grande au fond, des pierres pâles, des arbres creux et morts, des éclats
+        // violets ; des feux follets qui errent, sous une teinte violette (ZONE_LOOK).
+        lane(shape(0, 0.8, 5.6, 3, 3, 0.25), GROUND.ash);
+        for (const [r, dy] of [-0.6, 2].entries()) for (const [k, dx] of [-3.6, 0, 3.6].entries()) put(GRAVES[(k + r) % 2], dx, dy);
+        put(ALTAR_PROPS.statues[0], -4.8, 4.4);
+        put(ALTAR_PROPS.statues[1], 4.8, 4.4);
+        put(ALTAR_PROPS.tall, 0, 4.2);
         bed(-6.4, -1.4);
         bed(6.4, -1.4);
         scatter(TREES.hollow, 2, { gap: 3 });
@@ -2152,6 +2234,24 @@ export class Camp {
   update(dt: number, input: InputSample, player: Actor, world: WorldMap): void {
     if (!this.active) return;
     this.lead = player.info?.name ?? 'toi';
+    // La traversée du passeur : le voile tombe, on est posé sur l'autre rive, le voile se lève.
+    const cross = this.crossing;
+    if (cross) {
+      cross.t += dt;
+      this.fade = cross.t < CROSS_FADE ? cross.t / CROSS_FADE : Math.min(1, Math.max(0, 1 - (cross.t - CROSS_FADE - CROSS_HOLD) / CROSS_FADE));
+      if (!cross.moved && cross.t >= CROSS_FADE) {
+        const to = this.ferries[cross.to];
+        player.x = player.prevX = to.stand.x;
+        player.y = player.prevY = to.stand.y;
+        player.dir = to.dir;
+        cross.moved = true;
+      }
+      if (cross.t >= CROSS_FADE * 2 + CROSS_HOLD) {
+        this.crossing = null;
+        this.fade = 0;
+      }
+      return;
+    }
     // Sous l'arche, en marchant vers le nord : on part.
     this.leaveT = Math.max(0, this.leaveT - dt);
     // (On bute contre le seuil une case et demie sous la ligne de l'arche : c'est là qu'on la passe.)
@@ -2200,6 +2300,12 @@ export class Camp {
     const db = this.board ? Math.hypot(player.x - this.board.x, player.y - (this.board.y + 0.6)) : Infinity;
     this.atBoard = db < POST_REACH && (!near || db < dist(near));
     if (this.atBoard) near = null;
+    // Le passeur : se tenir sur sa rive l'emporte sur tout voisin (lui compris, qui sinon bavarde).
+    this.atFerry = this.ferries.findIndex((f) => Math.hypot(player.x - f.stand.x, player.y - f.stand.y) < FERRY_REACH);
+    if (this.atFerry >= 0) {
+      near = null;
+      this.atBoard = false;
+    }
     this.near = near;
     // Les gardiens se tournent vers qui vient leur parler.
     for (const p of this.posts) {
@@ -2242,6 +2348,11 @@ export class Camp {
     this.mark.classList.toggle('open', Boolean(near && 'station' in near));
     this.renderPrompt();
     if (input.interact && this.atBoard) return void this.open('map');
+    if (input.interact && this.atFerry >= 0) {
+      this.crossing = { t: 0, to: 1 - this.atFerry, moved: false };
+      this.prompt.hidden = true;
+      return;
+    }
     if (!input.interact || !near) return;
     if ('station' in near) this.open(near.station, near.arg);
     else {
@@ -2329,7 +2440,7 @@ export class Camp {
 
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.atBoard ? '[E] Plan du monde' : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.atBoard ? '[E] Plan du monde' : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;

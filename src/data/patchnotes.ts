@@ -40,6 +40,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-09-vallon-passeur',
+    date: '9 décembre 2026',
+    title: 'Le passeur du vallon',
+    sections: [
+      {
+        title: 'Un raccourci',
+        items: [
+          'Un Lokhlass attend au bord du lac (au bout du ponton, s’il est bâti) : parle-lui et il te fait traverser jusqu’au vallon, sans faire le tour par les sentiers. Un autre te ramène depuis la rive sud, d’où un sentier descend tout droit à la promenade.',
+          'Chez Charpenti, l’onglet des habitats montre le plan du vallon : où est chaque habitat, et ceux qui sont déjà bâtis.',
+        ],
+        images: artIcons([['Lokhlass', 131]]),
+      },
+      {
+        title: 'Un vallon plus vivant',
+        items: [
+          'Entre deux habitats voisins, certains visiteurs font la navette : on les croise sur la promenade, d’une parcelle à l’autre.',
+          'Le Cimetière a de vraies tombes, sur un sol de cendre ; la Coulée de lave aussi a son sol de cendre.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-08-habitats-vallon',
     date: '8 décembre 2026',
     title: 'Le vallon, en grand',

@@ -84,6 +84,8 @@ export const GROUND = {
   cobble: t(26, 16),
   /** Neige (#e9f0f0) : le centre de la plaque de neige 28-30,15-17. */
   snow: t(29, 16),
+  /** Cendre grise mouchetée (Outside.png d'Essentials, recopiée par ESSENTIALS_BLOCKS). */
+  ash: [t(133, 4)],
 } as const;
 
 // ── Bordures ────────────────────────────────────────────────────────────
@@ -291,6 +293,10 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   { sheet: 'caves', from: t(5, 120), size: [2, 2], to: t(132, 9) },
   { sheet: 'caves', from: t(5, 151), size: [2, 2], to: t(134, 9) },
   { sheet: 'caves', from: t(5, 172), size: [2, 2], to: t(136, 9) },
+  // La cendre de la Coulée de lave et du Cimetière (9 décembre 2026, « un sol de cendre ») : le
+  // terrain gris moucheté d'Outside.png (colonne 2 de la rangée 27, le milieu de sa plaque : la seule
+  // case sans bord ni touffe), dans une case vide de l'atlas.
+  { sheet: 'outside', from: t(2, 27), size: [1, 1], to: t(133, 4) },
 ];
 
 /**
@@ -338,6 +344,11 @@ export const ALTAR_PROPS = {
   /** Urnes, dorée et violette. */
   urns: [sprite(136 * TILE, TILE, TILE, TILE, TILE - 1, 1), sprite(136 * TILE, 2 * TILE, TILE, TILE, TILE - 1, 1)],
 };
+/**
+ * Les stèles gravées du tileset (9 décembre 2026, « des tombes » au Cimetière) : la bleue et la grise
+ * à plaque dorée, deux cases de large, posées parmi les meubles de ville (vers 1410,947).
+ */
+export const GRAVES: readonly SpriteDef[] = [sprite(1410, 947, 29, 29, 27, 2), sprite(1441, 947, 30, 30, 28, 2)];
 /** La salle d'entraînement au toit rouge du tileset, derrière le tatami du Dojo. */
 export const DOJO_HALL: SpriteDef = { rect: [208, 2111, 96, 80], foot: 79, trunk: 5, depth: 40 };
 

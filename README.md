@@ -2008,6 +2008,35 @@ foutue ».
   dormeurs sur leur paillasse, un flâneur), le Marais. 56 habitants, 2118 objets, le camp bâti en 152 ms, aucune erreur dans la
   console.
 
+## Le passeur du vallon (9 décembre 2026)
+
+Suite du vallon : ce qui restait « pas fait » le 8 décembre.
+
+- **Le passeur** (`run/camp.ts`, `Camp.ferries`, `crossing`) : dès le premier habitat bâti, un
+  Lokhlass attend sur la rive nord du lac (au pied de l'échelle du ponton s'il est bâti, sinon au
+  bord de l'eau, avec un panneau), et un autre sur la rive sud, à l'est de l'île du temple. Se tenir
+  sur sa rive (`FERRY_REACH`) affiche « [E] Lokhlass — Traverser vers le vallon » ; E fait tomber un
+  voile (`Camp.fade`, que main.ts ajoute au sien), pose le joueur sur l'autre rive, puis le relève
+  (`CROSS_FADE`, `CROSS_HOLD`). Un sentier (`VALLEY.landing`) descend du débarcadère sud tout droit à
+  la première promenade, entre le Jardin et la Forge, avec une petite clairière au bord de l'eau.
+- **Des visiteurs qui font la navette** : entre deux habitats bâtis voisins d'une même rangée, un
+  sauvage du premier sur deux (six au plus, `VALLEY_ROAMERS`) va de l'un à l'autre par la
+  promenade, comme le porteur d'eau (`Talker.errand`), et s'attarde à chaque bout.
+- **Des tombes et un sol de cendre** (`world/tiles.ts`, `GRAVES`, `GROUND.ash`) : pas de dessin à la
+  main, mais deux stèles gravées du tileset (la bleue et la grise à plaque dorée) et le terrain gris
+  moucheté d'Outside.png d'Essentials, recopié dans une case libre de l'atlas. Le Cimetière a deux
+  rangées de tombes sur la cendre, deux gargouilles qui les gardent ; la Coulée de lave est sur la
+  cendre plutôt que sur des cailloux sombres.
+- **Le plan du vallon** (`ui/campscreen.ts`, `valleyPlan`) : chez Charpenti, l'onglet des habitats
+  montre la grille de six sur trois sous le lac, le froid à gauche, la lave à droite ; les habitats
+  bâtis à la couleur de leur type.
+- **Debug** : `pokhades.step(n)` dessine aussi une image (`startLoop` rend la fonction de rendu),
+  pour regarder le jeu quand le navigateur ne cadence plus l'affichage.
+- Essayé sous `?debug` : la traversée dans les deux sens (voile, arrivée tournée vers le camp ou
+  vers le vallon), avec et sans ponton ; le Cimetière et la Coulée de lave ; six visiteurs qui
+  alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
+  Aucune erreur dans la console, `tsc` et `vite build` passent.
+
 ## Les chromatiques (4 décembre 2026)
 
 Demande du 4 décembre 2026 : « il faut ajouter la gestion des shiny et décider comment on pourrait

@@ -2407,6 +2407,58 @@
   grid-column: 1 / -1;
   margin: 0;
 }
+/* Le plan du vallon, chez Charpenti (renderHabitats) : la grille des habitats sous le lac. */
+.cs-valley {
+  margin: 0 0 calc(1.4 * var(--u));
+  max-width: calc(60 * var(--u));
+  color: #e4dccb;
+}
+.cs-valley-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: calc(0.5 * var(--u));
+  font-size: calc(1.2 * var(--u));
+}
+.cs-valley-head span,
+.cs-valley-axis {
+  opacity: 0.75;
+  font-size: calc(1 * var(--u));
+}
+.cs-valley-lake {
+  margin: 0 15% calc(0.5 * var(--u));
+  padding: calc(0.3 * var(--u));
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background: #4f7fb8;
+  color: #e8f2ff;
+  text-align: center;
+  font-size: calc(0.95 * var(--u));
+}
+.cs-valley-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: calc(0.35 * var(--u));
+}
+.cs-valley-cell {
+  padding: calc(0.45 * var(--u)) calc(0.2 * var(--u));
+  border: 1px dashed rgba(228, 220, 203, 0.35);
+  border-radius: calc(0.4 * var(--u));
+  text-align: center;
+  font-size: calc(0.95 * var(--u));
+  line-height: 1.15;
+  opacity: 0.55;
+}
+.cs-valley-cell.built {
+  border: 1px solid var(--c);
+  background: color-mix(in srgb, var(--c) 45%, transparent);
+  color: #fff;
+  opacity: 1;
+}
+.cs-valley-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(0.3 * var(--u));
+}
 /* Dans le volet du gardien : à droite, le tampon mordait sur les illustrations. */
 .cs-purse {
   position: absolute;

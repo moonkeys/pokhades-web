@@ -1150,9 +1150,14 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   sauvages de passage), la Falaise à la place de la Grotte. À juger en
   jeu : la marche jusqu'à la rangée du sud ; les teintes de jour (réglées
   de nuit) ; les stèles du Cimetière (des gargouilles, faute de tombes) ;
-  la densité des particules. Pas fait : des tombes et un sol de cendre
-  dessinés exprès ; des habitants qui changent de parcelle (un visiteur qui
-  passe d'un habitat à l'autre) ; les habitats sur le plan du camp.
+  la densité des particules. Fait le 9 décembre 2026 (README, « Le passeur
+  du vallon ») : des tombes et un sol de cendre (pris aux planches du jeu,
+  pas dessinés à la main) ; des visiteurs qui font la navette entre deux
+  habitats voisins ; le plan du vallon chez Charpenti ; le raccourci, un
+  Lokhlass passeur. À juger en jeu : les tombes (deux cases de large, un peu
+  grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
+  les sentiers inutiles. Pas fait : un vrai pont sur le lac ; un plan du
+  camp entier (il n'y a que celui du vallon).
 
 ## 3. Déjà notés, toujours en attente
 

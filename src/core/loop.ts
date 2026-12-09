@@ -14,7 +14,7 @@ export function startLoop(
   update: (dt: number) => void,
   render: (alpha: number, frameDt: number) => void,
   keepAlive: () => boolean = () => false,
-): void {
+): (frameDt: number) => void {
   let acc = 0;
   let last = performance.now();
   const advance = (now: number): number => {
@@ -54,4 +54,6 @@ export function startLoop(
   } catch {
     // Pas de worker (navigateur très ancien) : la simulation s'arrête onglet caché, comme avant.
   }
+  // Dessine une image à la demande (tests automatisés, onglet caché : `pokhades.step`).
+  return (frameDt) => render(acc / STEP, frameDt);
 }
