@@ -12,7 +12,8 @@ import type { Status } from './pokemon';
 // depuis : à la revue du 27 novembre 2026 (« j'ai l'impression que plein de dons
 // ne marchent pas, à vérifier tous »), sept d'entre eux sont branchés. Ceux qui
 // demandent des compagnons (`TEAM_BOONS`) ne sont proposés qu'à une équipe d'au
-// moins deux. Restent hors jeu Invocation et Conscience Collective.
+// moins deux. Invocation et Conscience Collective, les deux derniers, sont branchés depuis le
+// 9 décembre 2026 (main.ts, summonAlly ; boonhooks.ts, focus).
 //
 // Ce fichier décrit les dons et tient l'état de la run ; leurs effets sont
 // appliqués par combat.ts, aux mêmes points d'accroche que le jeu.
@@ -76,7 +77,9 @@ const b = (id: string, god: BoonDef['god'], name: string, base: number, fmt: Fmt
 const LIST: BoonDef[] = [
   b('elec_ricochet', 'electhor', 'Arc Vagabond', 0.4, 'pct', 'Tes attaques de mêlée ricochent sur un 2ᵉ ennemi proche.'),
   b('elec_static', 'electhor', 'Décharge Statique', 3.5, 'mult', 'Tous les 10 coups, tu te décharges en zone autour de toi.'),
-  b('elec_dash', 'electhor', 'Nerf à Vif', 1, 'flag', 'Ton dash laisse un sillage qui paralyse.'),
+  // Les trois sillages de dash : une durée qui monte avec la rareté (combat/boonhooks.ts, TRAIL_AT ;
+  // 9 décembre 2026 : ils n'avaient pas de valeur, une reprise ne changeait rien).
+  b('elec_dash', 'electhor', 'Nerf à Vif', 2, 'sec', 'Ton dash paralyse ce qu’il traverse et laisse un sillage qui paralyse.'),
   b('elec_finisher', 'electhor', 'Fusible', 4, 'radius', 'Ton finisher paralyse tout autour de la cible.'),
   b('elec_network', 'electhor', 'Réseau', 0.25, 'pct', 'Les ennemis paralysés subissent plus de dégâts.'),
   // Surtension : un vrai rebond d'ennemi en ennemi, avec l'attaque elle-même (une Flammèche rebondit
@@ -90,7 +93,7 @@ const LIST: BoonDef[] = [
   // si bien qu'une reprise ne changeait rien ; revue du 27 novembre 2026).
   b('feu_burn', 'sulfura', 'Braises', 0.5, 'pct', 'Tes coups ont une chance de brûler.'),
   b('feu_finisher', 'sulfura', 'Terre Brûlée', 4.5, 'radius', 'Ton finisher embrase tout autour de la cible.'),
-  b('feu_dash', 'sulfura', 'Traînée', 1, 'flag', 'Ton dash laisse un chemin de flammes.'),
+  b('feu_dash', 'sulfura', 'Traînée', 2, 'sec', 'Ton dash laisse un chemin de flammes qui brûle ce qui le traverse.'),
   b('feu_poise', 'sulfura', 'Attisement', 1, 'flag', 'Frapper un ennemi qui brûle le fait reculer, ténacité ignorée.'),
   b('feu_phoenix', 'sulfura', 'Phénix', 0.3, 'pct', 'Une fois par salle, chaque Pokémon se relève au lieu de tomber K.O.'),
   b('feu_kill', 'sulfura', 'Colère du Volcan', 4, 'radius', 'Chaque ennemi tué embrase ses voisins.'),
@@ -99,7 +102,7 @@ const LIST: BoonDef[] = [
   // Souffle Gelé : 20 % au Commun (12 % avant la revue du 27 novembre 2026 : « je gèle à chaque
   // attaque, j'ai l'impression qu'il ne marche pas » ; il était aussi masqué par Braises).
   b('glace_freeze', 'artikodin', 'Souffle Gelé', 0.2, 'pct', 'Chaque coup a une chance de geler.'),
-  b('glace_dash', 'artikodin', 'Verglas', 1, 'flag', "Ton dash gèle ce qu'il traverse."),
+  b('glace_dash', 'artikodin', 'Verglas', 1.5, 'sec', 'Ton dash gèle ce qu’il traverse et laisse du verglas qui ralentit.'),
   b('glace_shatter', 'artikodin', 'Éclat', 0.7, 'pct', 'Frapper un ennemi gelé le brise — dégâts majorés, le gel saute au voisin.'),
   b('glace_finisher', 'artikodin', 'Blizzard de Poche', 0.5, 'pct', 'Ton finisher ralentit toute la salle.'),
   b('glace_shield', 'artikodin', 'Armure de Givre', 0.6, 'pct', 'Un bouclier absorbe une partie du premier coup encaissé.'),
@@ -112,14 +115,21 @@ const LIST: BoonDef[] = [
   b('psy_transfer', 'mew', 'Transfert', 0.04, 'pct', 'Une part de tes dégâts te soigne.'),
   b('psy_morph', 'mew', 'Morphing', 1, 'flag', 'Tes attaques de type Normal prennent le type le plus efficace contre la cible.'),
   b('psy_finisher', 'mew', 'Lien Psychique', 1, 'flag', 'Un finisher recharge sur-le-champ les capacités des autres membres de l’équipe.'),
-  b('psy_summon', 'mew', 'Invocation', 1, 'flag', 'Un allié rejoint ton équipe sur-le-champ, pour toute la run.', false),
+  // Invocation (9 décembre 2026, A-FAIRE : « Invocation et Conscience Collective, à imaginer pour
+  // l'équipe ») : un mercenaire de la boutique, gratuit et sans solde, dont le rang suit la rareté
+  // (SUMMON_RANKS). Un seul par run (`flag`) ; pas en ligne, ni l'équipe pleine (`summonOk`).
+  b('psy_summon', 'mew', 'Invocation', 1, 'flag', 'Un allié rejoint ton équipe sur-le-champ, pour toute la run, sans rien te coûter.'),
   b('psy_focus', 'mew', 'Concentration', 1, 'stat', 'Attaque Spéciale nettement augmentée.'),
   b('psy_premonition', 'mew', 'Prémonition', 1, 'flag', 'Un coup évité par ton dash est renvoyé en entier au plus proche.'),
   // Écho, même retour : « certaines attaques ne font qu'un projectile ; un don pour en avoir
   // plusieurs, deux Flammèches au lieu d'une ». Les tirs en plus vont chacun à un autre ennemi : sur
   // une cible seule (un as), le don ne double pas les dégâts.
   b('psy_echo', 'mew', 'Écho', 1, 'count', 'Tes tirs se dédoublent : des projectiles de plus partent vers d’autres ennemis, à 45 % des dégâts.'),
-  b('psy_hivemind', 'mew', 'Conscience Collective', 1, 'flag', 'Tes compagnons copient la capacité que tu as sélectionnée.', false),
+  // Conscience Collective, repensée pour l'équipe (9 décembre 2026) : dans le jeu, les compagnons
+  // copiaient la capacité choisie, ce qui n'a pas de sens ici (chacun a les siennes). Ils partagent
+  // plutôt la cible : l'ennemi que le Pokémon mené vient de toucher attire ses compagnons, qui le
+  // frappent plus fort (combat/boonhooks.ts, focus ; combat/companion.ts, pickTarget).
+  b('psy_hivemind', 'mew', 'Conscience Collective', 0.25, 'pct', 'Tes compagnons s’en prennent à l’ennemi que tu viens de toucher, et le frappent plus fort.'),
   // Cauchemar : 10 % (15 % avant) et +50 % sur un endormi (le double avant). Retour du 27 novembre
   // 2026, « le don qui endort, c'est trop abusé » : au Prismatique, plus d'un coup sur trois
   // endormait, et chaque coup suivant comptait double pendant 3 s.
@@ -129,7 +139,9 @@ const LIST: BoonDef[] = [
   // Le dash rend déjà invulnérable dans le prototype : Ombre Portée prolonge cette invulnérabilité.
   b('tenb_phase', 'darkrai', 'Ombre Portée', 0.3, 'sec', 'Tu restes intangible un instant de plus après ton dash.'),
   b('tenb_lastbreath', 'darkrai', 'Dernier Souffle', 0.5, 'pct', 'Sous 30 % de PV, tu cognes plus fort et plus vite.'),
-  b('tenb_debt', 'darkrai', 'Dette', 1, 'flag', 'Tu encaisses le double, mais tous les dons trouvés montent d’une rareté.'),
+  // Dette : le double au Commun, moins à chaque rareté (debtMult ; 9 décembre 2026, elle n'avait pas
+  // de valeur : la reprendre ne changeait rien).
+  b('tenb_debt', 'darkrai', 'Dette', 1, 'mult', 'Tu encaisses plus de dégâts, mais tous les dons trouvés montent d’une rareté.'),
   b('tenb_precision', 'darkrai', 'Point Faible', 1, 'stat', 'Tes coups critiques deviennent fréquents.'),
   b('tenb_void', 'darkrai', 'Vide', 8, 'sec', 'Chaque ennemi tué laisse une ombre qui ronge ce qui la traverse.'),
   b('sol_reach', 'groudon', 'Séisme', 0.5, 'pct', 'Tes attaques portent plus loin.'),
@@ -181,7 +193,7 @@ const LIST: BoonDef[] = [
 export const BOONS: Record<string, BoonDef> = Object.fromEntries(LIST.map((d) => [d.id, d]));
 
 /** Les dons qui ne servent qu'avec des compagnons : jamais proposés à un Pokémon seul. */
-export const TEAM_BOONS: ReadonlySet<string> = new Set(['psy_empathy', 'psy_finisher', 'sacre_revive', 'duo_sacrifice']);
+export const TEAM_BOONS: ReadonlySet<string> = new Set(['psy_empathy', 'psy_finisher', 'psy_hivemind', 'sacre_revive', 'duo_sacrifice']);
 
 /**
  * Dons de statistique (RB.STAT_EFFECTS). Rééquilibrage du 12 novembre 2026 : +25 % au lieu de
@@ -262,6 +274,23 @@ export function extraShots(rarity: number | undefined): number {
 export const CHAIN_RATIO = 0.6;
 export const ECHO_RATIO = 0.45;
 
+/**
+ * Invocation : l'allié invoqué, selon la rareté. Les rangs des mercenaires de la boutique (run/shop.ts,
+ * RANKS) : Éclaireur au Commun, Vétéran au Rare, Champion Sauvage à l'Épique, et deux niveaux de plus
+ * au Prismatique. `lvl` : décalage sur le niveau d'un mercenaire (10 + salles franchies).
+ */
+export const SUMMON_RANKS: readonly { name: string; pool: 'scout' | 'veteran' | 'champion'; lvl: number }[] = [
+  { name: 'Éclaireur', pool: 'scout', lvl: -2 },
+  { name: 'Vétéran', pool: 'veteran', lvl: 0 },
+  { name: 'Champion Sauvage', pool: 'champion', lvl: 3 },
+  { name: 'Champion Sauvage', pool: 'champion', lvl: 5 },
+];
+
+/** Dette : ce que valent les coups encaissés, ×2 au Commun, de moins en moins à chaque rareté. */
+export function debtMult(rarity: number): number {
+  return Math.round((1 + 1 / RARITY_SCALE[rarity]) * 20) / 20;
+}
+
 /** Valeur d'un don à une rareté. */
 export function boonValue(id: string, rarity: number): number {
   return (BOONS[id]?.base ?? 0) * RARITY_SCALE[rarity];
@@ -273,21 +302,29 @@ export function valueText(id: string, rarity: number): string {
   if (!def) return '';
   const v = boonValue(id, rarity);
   // Sous 5 %, une décimale : Sève (0,8 % par seconde) ne s'affichait qu'en « 1 % » à toutes les raretés.
+  // Une décimale, à la française (« 2,8 s », pas « 2.8 s »).
+  const dec = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
   const pct = (x: number) => (x < 0.05 ? `${String(Math.round(x * 1000) / 10).replace('.', ',')} %` : `${Math.round(x * 100)} %`);
   // Surtension et Écho : un rebond ou un tir de plus à chaque rareté (1 au Commun, 4 au Prismatique).
   if (id === 'elec_split' || id === 'psy_echo') {
     const n = extraShots(rarity);
     return id === 'elec_split' ? `${n} rebond${n > 1 ? 's' : ''}` : `+${n} tir${n > 1 ? 's' : ''}`;
   }
+  if (id === 'psy_summon') return `un ${SUMMON_RANKS[rarity].name}${rarity === 3 ? ' (+2 niv.)' : ''}`;
+  if (id === 'tenb_debt') return `coups encaissés ×${String(debtMult(rarity)).replace('.', ',')}`;
   switch (def.fmt) {
     case 'pct':
       return pct(id === 'feu_burn' ? Math.min(1, v) : id === 'glace_finisher' || id === 'glace_hail' ? Math.min(id === 'glace_hail' ? 0.85 : 0.75, v) : id === 'temps_cooldown' || id === 'dragon_delta' ? Math.min(0.75, v) : id === 'glace_shield' ? Math.min(1, v) : v) + (id === 'temps_regen' ? ' des PV par seconde' : '');
     case 'radius':
-      return `rayon ${Math.round(v * 10) / 10} cases`;
+      return `rayon ${dec(v)} cases`;
     case 'sec':
-      return `${Math.round(v * 10) / 10} s`;
+      // L'Orage frappe toutes les 8 s ÷ l'échelle (boonhooks.ts) : sa carte disait 8 s × l'échelle,
+      // un délai qui s'allongeait à chaque rareté alors qu'il raccourcit (corrigé le 9 décembre 2026).
+      if (id === 'elec_storm') return `toutes les ${dec(def.base / RARITY_SCALE[rarity])} s`;
+      if (id === 'elec_dash' || id === 'feu_dash' || id === 'glace_dash') return `sillage de ${dec(v)} s`;
+      return `${dec(v)} s`;
     case 'mult':
-      return `×${Math.round(v * 10) / 10}`;
+      return `×${dec(v)}`;
     case 'count':
       return `+${Math.round(v)}`;
     case 'money':
@@ -338,6 +375,15 @@ export class Boons {
    * compagnons (`TEAM_BOONS`) ne sont pas proposés.
    */
   teamSize = 1;
+  /**
+   * Le souvenir porté (Save.keepsake, posé par main.ts au départ) : tant qu'il n'a pas donné, ses
+   * portes passent avant les autres (pickDonor) et ses cartes sont au moins Rares (offer). Son
+   * premier don pris, la run reprend son cours (`keepsakeDone`).
+   */
+  keepsake: DonorId | null = null;
+  keepsakeDone = false;
+  /** Invocation : une place dans l'équipe pour un allié de plus (main.ts le pose : pas en ligne, moins de six). */
+  summonOk: () => boolean = () => false;
   /** Combien de fois chaque don a agi dans la run : le banc des dons (debug/boonbench.ts) le lit. */
   readonly fired = new Map<string, number>();
 
@@ -361,6 +407,7 @@ export class Boons {
     const cur = this.owned.get(id);
     const r = Math.min(3, cur === undefined ? rarity : Math.max(rarity, cur + 1));
     this.owned.set(id, r);
+    if (this.keepsake && BOONS[id]?.god === this.keepsake) this.keepsakeDone = true;
     return r;
   }
 
@@ -370,7 +417,7 @@ export class Boons {
    * reprendre gâchait un choix (revue du 27 novembre 2026).
    */
   private usable(d: BoonDef): boolean {
-    return d.solo && (this.teamSize > 1 || !TEAM_BOONS.has(d.id)) && !(d.fmt === 'flag' && this.owned.has(d.id));
+    return d.solo && (this.teamSize > 1 || !TEAM_BOONS.has(d.id)) && !(d.fmt === 'flag' && this.owned.has(d.id)) && (d.id !== 'psy_summon' || this.summonOk());
   }
 
   /** Dons encore proposables d'un donateur : jouables seuls et pas encore prismatiques. */
@@ -423,8 +470,10 @@ export class Boons {
       const j = rng.int(i + 1);
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
+    // Le souvenir : les cartes de son légendaire, tant qu'il n'a pas donné, sont au moins Rares.
+    const floor = god === this.keepsake && !this.keepsakeDone ? 1 : 0;
     const card = (id: string): BoonCard => {
-      const rarity = this.rollRarity(rng, room);
+      const rarity = Math.max(floor, this.rollRarity(rng, room));
       const cur = this.owned.get(id);
       return { id, rarity, result: Math.min(3, cur === undefined ? rarity : Math.max(rarity, cur + 1)) };
     };
@@ -458,6 +507,7 @@ export class Boons {
    * légendaires différents par run, le premier ne donnant que 17 % des dons.
    */
   pickDonor(rng: Rng): DonorId | null {
+    if (this.keepsake && !this.keepsakeDone && this.offerableFrom(this.keepsake).length >= 3) return this.keepsake;
     const met = this.met();
     let pool = DONOR_IDS.filter((g) => this.offerableFrom(g).length >= 3);
     if (met.size >= MAX_DONORS && pool.some((g) => met.has(g))) pool = pool.filter((g) => met.has(g));

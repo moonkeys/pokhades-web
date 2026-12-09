@@ -5,9 +5,10 @@ import { typeColor, withAlpha } from '../render/combatfx';
 import type { Run } from '../run/run';
 import type { WorldMap } from '../world/generate';
 import { TILE } from '../world/tiles';
-import { RARITY_SCALE, STAT_BOONS, statGain, ULT_MAX, ULT_POWER_MULT, type Boons, type DonorId, DONORS } from './boons';
+import { debtMult, RARITY_SCALE, STAT_BOONS, statGain, ULT_MAX, ULT_POWER_MULT, type Boons, type DonorId, DONORS } from './boons';
 import { TYPE_CHART, typeMultiplier } from './damage';
 import { STATUS, type Status } from './pokemon';
+import { TOWER_LEECH, TOWER_REGEN, TOWER_REGEN_CALM, TOWER_SITRUS_AT, TOWER_SITRUS_HEAL } from '../meta/temple';
 
 // Effets des dons, branchés aux points d'accroche de RunBoons.gd :
 // dmg_mult_out / dmg_mult_in, cooldown_mult, reach_mult, on_hit (et sa branche
@@ -60,7 +61,23 @@ interface Zone {
   color: string;
   /** Le don qui l'a posée (compteur du banc). */
   id: string;
+  /** Un statut posé à chaque pulsation sur ce qui la traverse (les sillages de dash). */
+  status?: Status;
 }
+
+/**
+ * Les sillages de dash (9 décembre 2026, A-FAIRE : « des dons `flag` qui gagneraient une valeur selon
+ * la rareté (les sillages de dash) ») : Nerf à Vif, Traînée et Verglas ne frappaient qu'au départ du
+ * dash, alors que leur texte promet un sillage. Ils posent maintenant trois petites nappes le long du
+ * dash, qui durent la valeur du don (en s, plus longue à chaque rareté) : ce qui les traverse est
+ * paralysé, brûlé (et un peu blessé) ou ralenti. Le coup au départ du dash reste.
+ */
+const TRAIL_AT = [0.7, 2.1, 3.5];
+const TRAIL_R = 1.15;
+/** Traînée : dégâts d'une pulsation (0,5 s), en part de la puissance de base. */
+const TRAIL_FIRE = 0.12;
+/** Verglas : ralentissement des nappes. */
+const TRAIL_SLOW = 0.45;
 
 /** Ce qui se compte pour chaque Pokémon de l'équipe, remis à neuf à chaque salle. */
 interface Guard {
@@ -78,6 +95,10 @@ interface Guard {
   history: { x: number; y: number; hp: number }[];
   historyT: number;
   rewindCd: number;
+  /** Restes (objet de la tour) : PV rendus en attente d'un entier. */
+  towerAcc: number;
+  /** Baie Sitrus (objet de la tour) : déjà mangée dans cet étage. */
+  sitrus: boolean;
 }
 
 /** Une nappe frappe ce qu'elle couvre toutes les 0,5 s (BoonZone.gd:23). */
@@ -103,11 +124,12 @@ export class BoonHooks {
   reset(): void {
     this.zones = [];
     this.guards.clear();
+    this.focus = null;
   }
 
   private guard(a: Actor): Guard {
     let g = this.guards.get(a);
-    if (!g) this.guards.set(a, (g = { sinceHurt: 0, shieldReady: true, phoenix: false, wish: false, hits: 0, regenAcc: 0, stillT: 0, stillLatched: false, history: [], historyT: 0, rewindCd: 0 }));
+    if (!g) this.guards.set(a, (g = { sinceHurt: 0, shieldReady: true, phoenix: false, wish: false, hits: 0, regenAcc: 0, stillT: 0, stillLatched: false, history: [], historyT: 0, rewindCd: 0, towerAcc: 0, sitrus: false }));
     return g;
   }
 
@@ -200,11 +222,24 @@ export class BoonHooks {
   }
 
   /** Empathie : facteur des coups des compagnons. */
-  companionMult(): number {
+  companionMult(target?: Actor): number {
     const b = this.boons;
-    if (!b?.has('psy_empathy')) return 1;
-    b.fire('psy_empathy');
-    return 1 + b.v('psy_empathy');
+    if (!b) return 1;
+    let k = 1;
+    if (b.has('psy_empathy')) (b.fire('psy_empathy'), (k *= 1 + b.v('psy_empathy')));
+    // Conscience Collective : la cible du Pokémon mené, frappée plus fort.
+    if (target && target === this.hivemindFocus()) (b.fire('psy_hivemind'), (k *= 1 + b.v('psy_hivemind')));
+    return k;
+  }
+
+  /** Conscience Collective : le dernier ennemi touché par le Pokémon mené, tant qu'il tient debout. */
+  private focus: Actor | null = null;
+
+  hivemindFocus(): Actor | null {
+    const f = this.focus;
+    if (!f || !this.boons?.has('psy_hivemind')) return null;
+    if (!f.pokemon || f.pokemon.fainted || f.deathT >= 0) return (this.focus = null);
+    return f;
   }
 
   /** Sacrifice : un compagnon vient de tomber. */
@@ -224,6 +259,14 @@ export class BoonHooks {
   metaXp = 1;
   /** Charges de dash achetées au Repaire, en plus de la première. */
   metaDash = 0;
+  /**
+   * Les objets rares de la tour (meta/temple.ts, 9 décembre 2026), pris au palier par main.ts
+   * (takeTowerItem) et remis à faux au départ de chaque run : Restes, Grelot Coque, Baie Sitrus.
+   * Hors des dons : ils valent même sans aucun don, et pour toute l'équipe.
+   */
+  towerRegen = false;
+  towerLeech = false;
+  towerSitrus = false;
 
   /** Cendres : plus d'XP par ennemi vaincu. */
   xpMult(): number {
@@ -255,9 +298,12 @@ export class BoonHooks {
    * les tirs d'Écho n'y passent pas (Combat les résout comme des tirs, sans redéclencher on_hit).
    */
   onHit(player: Actor, target: Actor, damage: number, ranged: boolean, enemies: readonly Actor[]): void {
+    // Grelot Coque (objet de la tour) : une part des dégâts rendue à qui frappe.
+    if (this.towerLeech && player.pokemon && !player.pokemon.fainted) this.heal(player, damage * TOWER_LEECH);
     const b = this.boons;
     const run = this.run();
     if (!b || !run || !player.pokemon) return;
+    if (b.has('psy_hivemind') && player === this.host.team()[0]) this.focus = target;
     b.ultGauge = Math.min(ULT_MAX, b.ultGauge + damage);
     const g = this.guard(player);
     g.hits++;
@@ -361,6 +407,9 @@ export class BoonHooks {
     const b = this.boons;
     if (!b) return;
     if (b.has('temps_rewind')) this.rewind(player, b, this.guard(player));
+    this.trail(player, dx, dy, 'elec_dash', 'damage', 0, 'electric', 'paralysis');
+    this.trail(player, dx, dy, 'feu_dash', 'damage', Math.max(1, Math.round(this.basePower(player) * TRAIL_FIRE)), 'fire', 'burn');
+    this.trail(player, dx, dy, 'glace_dash', 'slow', TRAIL_SLOW, 'ice');
     const hitters = ['elec_dash', 'feu_dash', 'glace_dash', 'sol_dash', 'dragon_dash_hit'].filter((id) => b.has(id));
     if (!hitters.length) return;
     for (const e of this.around(enemies, player.x, player.y, DASH_REACH + DASH_HALF_WIDTH)) {
@@ -421,7 +470,7 @@ export class BoonHooks {
     const b = this.boons;
     if (!b) return damage;
     let d = damage;
-    if (b.has('tenb_debt')) d *= 2;
+    if (b.has('tenb_debt')) d *= debtMult(b.owned.get('tenb_debt')!);
     const g = this.guard(a);
     if (b.has('glace_shield') && g.shieldReady) {
       g.shieldReady = false;
@@ -447,9 +496,11 @@ export class BoonHooks {
   onHurt(player: Actor, damage: number, enemies: readonly Actor[], led = true): void {
     const b = this.boons;
     const mon = player.pokemon;
-    if (!b || !mon) return;
+    if (!mon) return;
+    // (Compté même sans don : les Restes de la tour l'attendent aussi, tickTower.)
     const g = this.guard(player);
     g.sinceHurt = 0;
+    if (!b) return;
     if (led) {
       b.roomHurts++;
       b.ultGauge = Math.min(ULT_MAX, b.ultGauge + damage * 4);
@@ -491,6 +542,7 @@ export class BoonHooks {
 
   /** Un pas : l'Orage (commun, depuis le Pokémon mené), puis ce que chaque membre porte. */
   tick(dt: number, team: readonly Actor[], enemies: readonly Actor[]): void {
+    if (this.towerRegen || this.towerSitrus) for (const a of team) this.tickTower(dt, a);
     const b = this.boons;
     if (!b) return;
     const lead = team[0];
@@ -511,6 +563,31 @@ export class BoonHooks {
       }
     }
     this.updateZones(dt, enemies);
+  }
+
+  /**
+   * Restes et Baie Sitrus (objets de la tour) : le temps sans coup encaissé se compte dans
+   * tickMember (sinceHurt), qui ne tourne qu'avec des dons ; on le lit ici sans le compter deux fois.
+   */
+  private tickTower(dt: number, player: Actor): void {
+    const mon = player.pokemon;
+    if (!mon || player.deathT >= 0 || mon.fainted || mon.hp >= mon.maxHp) return;
+    const g = this.guard(player);
+    if (!this.boons) g.sinceHurt += dt;
+    if (this.towerSitrus && !g.sitrus && mon.hp / mon.maxHp < TOWER_SITRUS_AT) {
+      g.sitrus = true;
+      this.heal(player, mon.maxHp * TOWER_SITRUS_HEAL);
+      this.host.fx.attackAnim('fx_heal', player.x, player.y);
+      this.host.fx.number('buff', player.x, player.y - 0.5, 0, 'Baie Sitrus');
+    }
+    if (this.towerRegen && g.sinceHurt >= TOWER_REGEN_CALM) {
+      g.towerAcc += mon.maxHp * TOWER_REGEN * dt;
+      if (g.towerAcc >= 1) {
+        const n = Math.floor(g.towerAcc);
+        g.towerAcc -= n;
+        mon.hp = Math.min(mon.maxHp, mon.hp + n);
+      }
+    }
   }
 
   /** Sève, Armure de Givre, Inébranlable, Racines, charges de dash et historique (Rembobinage) d'un membre. */
@@ -627,6 +704,16 @@ export class BoonHooks {
     this.zones.push({ x, y, r, t: 0, dur, pulse: 0, kind, value, color, id });
   }
 
+  /** Un sillage de dash : trois nappes le long du segment balayé (TRAIL_AT). */
+  private trail(player: Actor, dx: number, dy: number, id: string, kind: Zone['kind'], value: number, type: string, status?: Status): void {
+    const b = this.boons;
+    if (!b?.has(id)) return;
+    for (const a of TRAIL_AT) {
+      this.zone(player.x + dx * a, player.y + dy * a, TRAIL_R, b.v(id), kind, value, typeColor(type), id);
+      if (status) this.zones[this.zones.length - 1].status = status;
+    }
+  }
+
   private updateZones(dt: number, enemies: readonly Actor[]): void {
     for (const z of this.zones) {
       z.t += dt;
@@ -634,8 +721,10 @@ export class BoonHooks {
       if (z.pulse > 0) continue;
       z.pulse = ZONE_PULSE;
       for (const e of this.around(enemies, z.x, z.y, z.r)) {
-        if (z.kind === 'damage') this.hitBy(z.id, e, z.value, z.color, z.x, z.y);
-        else e.pokemon!.applyBuff('spd', Math.max(0.15, 1 - z.value), 0.6);
+        if (z.kind === 'damage') {
+          if (z.value > 0) this.hitBy(z.id, e, z.value, z.color, z.x, z.y);
+        } else e.pokemon!.applyBuff('spd', Math.max(0.15, 1 - z.value), 0.6);
+        if (z.status && e.pokemon && !e.pokemon.fainted) this.inflictBy(z.id, e, z.status);
       }
     }
     this.zones = this.zones.filter((z) => z.t < z.dur);

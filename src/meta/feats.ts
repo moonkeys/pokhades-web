@@ -180,7 +180,8 @@ export const FEATS: readonly Feat[] = [
     group: 'dons',
     // « d’Électhor », « d’Artikodin » : l'élision devant une voyelle.
     name: `Faveur ${/^[AEIOUÉÈ]/.test(DONORS[g].name) ? 'd’' : 'de '}${DONORS[g].name}`,
-    desc: `Obtiens chacun de ses dons et son ultime, à n’importe quelle rareté.`,
+    // La page réclamée débloque son souvenir, à porter au départ d'une run (ui/campscreen.ts, keepsakes).
+    desc: `Obtiens chacun de ses dons et son ultime, à n’importe quelle rareté. Réclamée, elle débloque son souvenir.`,
     ...page(donorPage(g)),
     dex: DONORS[g].dex,
     reward: { baies: 60, shards: 2, item: CANDY_ITEM },

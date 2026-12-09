@@ -967,13 +967,20 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   l'essentiel des Épiques du premier acte.
 - Pages des légendaires au carnet de Xatu (même jour) : tous les dons et
   l'ultime de chaque légendaire, les duos, le Panthéon (`meta/feats.ts`,
-  `Save.boonsGot`). À voir : une récompense propre à chaque légendaire
-  (un « souvenir » qui oriente la première porte, comme les gages de Hades).
+  `Save.boonsGot`). Fait le 9 décembre 2026 (README, « Souvenirs, tour et
+  plan du Repaire ») : le souvenir de chaque légendaire, débloqué par sa page
+  réclamée, choisi au carnet de Xatu ; son légendaire ouvre la run, cartes au
+  moins Rares. À juger en jeu : est-ce assez fort (une seule porte gagnée) ;
+  le choix au carnet de Xatu plutôt qu'à l'arche.
 - Revue de tous les dons (même jour) : compteur `Boons.fire`, banc
   `src/debug/boonbench.ts`, gel corrigé, dons de stat selon la rareté, sept
-  dons branchés, soins et zones rabotés (README). Restent : Invocation et
-  Conscience Collective (à imaginer pour l'équipe) ; des dons `flag` qui
-  gagneraient une valeur selon la rareté (les sillages de dash, Dette) ; un
+  dons branchés, soins et zones rabotés (README). Fait le 9 décembre 2026 :
+  Invocation (un mercenaire gratuit, rang selon la rareté) et Conscience
+  Collective (les compagnons sur la cible du Pokémon mené, +25 %) ; les
+  sillages de dash (de vraies nappes, durée selon la rareté) et Dette (×2 à
+  ×1,4). À juger en jeu : Invocation trop forte au premier acte ; les
+  sillages lisibles ; Conscience Collective qui vide le côté du Pokémon
+  mené (les compagnons ne le protègent plus autant). Reste : un
   banc moins bruité (plus de combats, graine fixe).
 - Dons pour toute l'équipe, une nouvelle attaque par joueur en coop, Surtension
   qui rebondit, Écho (même jour, README). À juger en jeu : les compagnons
@@ -984,8 +991,9 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   l'approche, sommeil adouci, moins de notifications (même jour, README). À
   juger en jeu : la difficulté à six (le banc vise le Pokémon joué, les
   compagnons finissent souvent intacts) ; la solitude reste dure (une salle de
-  l'acte 3 perdue une fois sur deux au banc). À voir : la bande d'eau de Surf
-  dessinée par-dessus le décor (de vraies cases d'eau seraient plus jolies).
+  l'acte 3 perdue une fois sur deux au banc). Fait le 9 décembre 2026 : la
+  bande d'eau de Surf est une mare en vraies tuiles (pas chez un invité en
+  ligne, qui garde la bande).
 - Formes de base seules, icônes plus petites, Pokédex resserré, sols raccordés
   (même jour, README).
 - Repaire agrandi (Verger, Hameau du lac), hall du temple, tableau de bord
@@ -1033,9 +1041,10 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   n'a plus que deux onglets. À juger en jeu : l'équilibre des objets (chacun
   ≈ un demi-don Commun, trois par palier) ; la Potion Max trop forte ou
   trop faible selon l'état de l'équipe. À tester à deux onglets : un invité
-  qui prend un objet, qui monte l'escalier. À voir : des objets plus rares
-  plus haut (Restes, Grelot Coque, Baie Sitrus, qui demandent un crochet en
-  combat), une Corde Sortie pour quitter la tour avec ses gains.
+  qui prend un objet, qui monte l'escalier. Fait le 9 décembre 2026 : Restes,
+  Grelot Coque et Baie Sitrus dès le deuxième palier, une fois chacun. À
+  juger en jeu : leur force (Restes à 1 %/s, Grelot à 12 %). Plus besoin de
+  Corde Sortie : un essai perdu garde déjà ses vagues vaincues.
 - La tour en solo, avec recrues (7 décembre 2026, README, « Seul au départ,
   des recrues en montant, des étages tirés au sort ») : on entre avec son
   meneur, un membre de l'équipe du Repaire rejoint à chaque palier (au choix
@@ -1043,8 +1052,9 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   À juger en jeu : le premier étage seul est-il trop dur (ou trop facile,
   les vagues étant réduites) ; un Pokémon recruté au niveau de départ
   alors que le meneur a pris des niveaux ; le gardien d'un terrain qui
-  tombe au quatrième étage (même force qu'un autre). À voir : avec une
-  équipe du Repaire de deux, on n'a plus personne dès le deuxième palier.
+  tombe au quatrième étage (même force qu'un autre). Fait le 9 décembre
+  2026 : l'équipe du Repaire épuisée, des volontaires de la rébellion
+  complètent l'offre.
   Fait le 8 décembre 2026 : la recrue arrive au niveau du meneur.
 - Un combat plus nerveux (8 décembre 2026, README, « Un combat plus
   nerveux ») : gel à l'impact selon la part des PV emportée, statuts par
@@ -1105,8 +1115,9 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   dernier étage ?) ; GÉANT sur un légendaire déjà grand (il couvre une
   bonne part de l'écran) ; les contreparties assez chères pour hésiter ;
   le nombre de potions (une par étage, est-ce trop) et l'attente de 5 s.
-  Pas fait : la potion à la manette, en ligne ; un Bandeau Choix pris deux
-  fois cumule. Fin du plan « plus nerveux » : ses quatre étapes sont faites.
+  Fait le 9 décembre 2026 : la potion à la manette (gâchette gauche) ; un
+  objet à double tranchant ne se prend plus qu'une fois. Pas fait : la potion
+  en ligne. Fin du plan « plus nerveux » : ses quatre étapes sont faites.
 - Les boss de la tour, plus variés (8 décembre 2026, README, « Les boss de
   la tour, plus variés ») : mur de l'arène à l'élément du gardien (champ
   électrique, lave, glace, Courant-Delta, eaux en furie) qui blesse et
@@ -1156,8 +1167,8 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   habitats voisins ; le plan du vallon chez Charpenti ; le raccourci, un
   Lokhlass passeur. À juger en jeu : les tombes (deux cases de large, un peu
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
-  les sentiers inutiles. Pas fait : un vrai pont sur le lac ; un plan du
-  camp entier (il n'y a que celui du vallon).
+  les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
+  panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
 
 ## 3. Déjà notés, toujours en attente
 

@@ -657,7 +657,7 @@ export class Combat {
     // Les dégâts sont calculés pendant attack (au contact, et au tir où ils sont figés) : le
     // facteur ne vaut que pour ce coup-ci.
     // Empathie (don de Mew) relève les coups des compagnons.
-    this.hitScale = COMPANION_DAMAGE * this.hooks.companionMult();
+    this.hitScale = COMPANION_DAMAGE * this.hooks.companionMult(target);
     try {
       this.attack(a, { mx: (target.x - a.x) / len, my: (target.y - a.y) / len, dash: false, move: slot, interact: false, ult: false, swap: false }, enemies, slot);
     } finally {

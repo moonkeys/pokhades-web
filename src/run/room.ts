@@ -5,8 +5,8 @@ import type { Actor } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { CombatFx, Projector } from '../render/combatfx';
 import { withAlpha } from '../render/combatfx';
-import { landReachable, type Exit, type WorldMap } from '../world/generate';
-import { TILE } from '../world/tiles';
+import { blobTile, landReachable, useGrid, type Exit, type WorldMap } from '../world/generate';
+import { BLOB, TILE } from '../world/tiles';
 import { REWARD_COLOR, SHOP_COLOR, SPECIALS, type ExitOffer, type Reward, type Run, type SpecialId } from './run';
 import { FAUNA, SWIMMERS, type BiomeId } from '../data/species';
 import { evolutionsOf } from '../data/evolutions';
@@ -223,6 +223,8 @@ interface Door {
   exit: Exit;
   offer: ExitOffer;
   label: HTMLElement;
+  /** Porte gardée par Surf : sa mare est posée en vraies tuiles, cuites avec le sol (surfPools). */
+  pool?: boolean;
 }
 
 export interface RoomHost {
@@ -1259,6 +1261,46 @@ export class RoomDirector {
   }
 
   /**
+   * Les portes gardées par Surf : une mare en vraies tuiles du tileset (BLOB.pond, berge de terre),
+   * trois cases de profondeur sur toute l'ouverture, posée dans les décors de sol (world.decals).
+   * 9 décembre 2026, A-FAIRE : « la bande d'eau de Surf dessinée par-dessus le décor (de vraies cases
+   * d'eau seraient plus jolies) ». Les décors de sol se cuisent avec le sol : rend vrai s'il faut
+   * recuire (main.ts, après start). Pas de case d'eau ni de blocage pour autant (world.water) : la
+   * porte doit rester atteignable à pied, pour qu'elle dise quelle CS il faut.
+   */
+  surfPools(world: WorldMap): boolean {
+    let any = false;
+    for (const d of this.doors) {
+      if (d.offer.locked !== 'surf') continue;
+      const e = d.exit;
+      const horiz = e.side === 'N' || e.side === 'S';
+      const half = e.width / 2;
+      // Les cases de l'ouverture (generate.ts, findExits : x au milieu, y au milieu + 0,5 sur les côtés).
+      const a0 = Math.round(horiz ? e.x - half : e.y - 0.5 - half);
+      const a1 = a0 + Math.round(e.width) - 1;
+      const depth = [0, 1, 2].map((k) => (e.side === 'N' ? k : e.side === 'S' ? world.h - 1 - k : e.side === 'W' ? k : world.w - 1 - k));
+      const mask = new Uint8Array(world.w * world.h);
+      depth.forEach((b, k) => {
+        // La rangée du fond, côté salle, a les coins coupés : la mare s'arrondit au lieu d'un rectangle.
+        const cut = k === 2 && a1 - a0 >= 3 ? 1 : 0;
+        for (let a = a0 + cut; a <= a1 - cut; a++) {
+          const [x, y] = horiz ? [a, b] : [b, a];
+          if (x >= 0 && y >= 0 && x < world.w && y < world.h) mask[y * world.w + x] = 1;
+        }
+      });
+      useGrid(world.w, world.h);
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        const x = i % world.w;
+        const y = (i / world.w) | 0;
+        world.decals.push({ tile: blobTile(mask, x, y, BLOB.pond), x, y });
+      }
+      d.pool = any = true;
+    }
+    return any;
+  }
+
+  /**
    * Une porte gardée par une CS : une rangée de l'obstacle que la CS lève, une case par case de
    * l'ouverture et une de chaque côté (pas de jour où se faufiler), sur la ligne de la porte ;
    * pour Surf, une bande d'eau qui ondule, deux cases de profondeur.
@@ -1313,7 +1355,8 @@ export class RoomDirector {
       const horiz = e.side === 'N' || e.side === 'S';
       const half = e.width / 2;
       if (d.offer.locked) {
-        this.drawCsBlock(b, e, d.offer.locked, sx, sy, k, time);
+        // (La mare de Surf est déjà au sol, en tuiles : surfPools. Chez un invité, la bande dessinée.)
+        if (!(d.pool && d.offer.locked === 'surf')) this.drawCsBlock(b, e, d.offer.locked, sx, sy, k, time);
       } else if (this.phase !== 'open' && this.phase !== 'fadeOut') {
         // Barrière de bois en travers de l'ouverture : deux poteaux, deux lisses.
         const pts = horiz

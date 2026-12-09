@@ -2008,6 +2008,54 @@ foutue ».
   dormeurs sur leur paillasse, un flâneur), le Marais. 56 habitants, 2118 objets, le camp bâti en 152 ms, aucune erreur dans la
   console.
 
+## Souvenirs, tour et plan du Repaire (9 décembre 2026)
+
+Un lot pris dans les « À voir » et « Pas fait » de `A-FAIRE.md`.
+
+- **Les souvenirs des légendaires** (`Save.keepsake`, `Boons.keepsake`), comme les gages de Hades :
+  une page de légendaire réclamée chez Xatu débloque son souvenir ; on le choisit au carnet de Xatu
+  (et sur l'écran de départ de l'hôte en ligne : `CampScreen.keepsakes`). Tant que son légendaire
+  n'a pas donné, ses portes passent avant les autres (`pickDonor`) et ses cartes sont au moins Rares
+  (`offer`) ; son premier don pris, la run reprend son cours (`keepsakeDone`). Pas dans la tour, ni
+  chez un invité.
+- **Invocation** (`psy_summon`, `SUMMON_RANKS`, `main.ts`, `summonAlly`) : un mercenaire de la
+  boutique, gratuit et sans solde, dont le rang suit la rareté (Éclaireur, Vétéran, Champion
+  Sauvage, +2 niveaux au Prismatique). Une fois par run, pas en ligne, ni l'équipe pleine
+  (`Boons.summonOk`).
+- **Conscience Collective** (`psy_hivemind`), repensée pour l'équipe : le dernier ennemi touché par
+  le Pokémon mené (`BoonHooks.focus`) attire ses compagnons (`CompanionBrain.pickTarget`, −8 au
+  score) qui le frappent plus fort (`companionMult(target)`, 25 % au Commun). Don d'équipe
+  (`TEAM_BOONS`). Plus aucun don `solo: false`.
+- **Des dons `flag` qui gagnent une valeur** : Nerf à Vif, Traînée et Verglas posent trois petites
+  nappes le long du dash (`TRAIL_AT`), qui durent la valeur du don (2 s, 2 s, 1,5 s au Commun) :
+  paralysie, brûlure et petits dégâts, ralentissement (le statut d'une nappe : `Zone.status`). Dette
+  vaut ×2 au Commun, ×1,7, ×1,55, ×1,4 (`debtMult`). Les cartes disent « sillage de 2,8 s »,
+  « coups encaissés ×1,7 ». La carte de l'Orage disait « 8 s × l'échelle » alors qu'il frappe toutes
+  les 8 s ÷ l'échelle : corrigé, avec des décimales à la française.
+- **La tour** (`meta/temple.ts`) :
+  - Restes, Grelot Coque et Baie Sitrus à partir du deuxième palier (`minFloor`), une fois chacun
+    (`unique`) ; effets dans `BoonHooks` (`towerRegen` : 1 % des PV max par seconde après 2 s sans
+    coup ; `towerLeech` : 12 % des dégâts portés ; `towerSitrus` : 35 % sous un tiers des PV, une
+    fois par étage), valables même sans aucun don.
+  - Un objet à double tranchant pris ne revient plus (`towerItemUnique`, `drawTowerItems(…, had,
+    floor)`) : un Bandeau Choix ne se cumule plus.
+  - L'équipe du Repaire épuisée, des volontaires de la rébellion (hors équipe) complètent l'offre
+    de recrues.
+  - À la manette : potion à la gâchette gauche, évolution ou Méga au clic du stick gauche
+    (`input.ts`, `PAD_POTION`, `PAD_MEGA`).
+- **Le plan du Repaire** (`ui/journal.ts`, `CampPlan` ; `Renderer.plan` ; `Camp.planMarks`) : le
+  panneau du plan a un second onglet (Tab), la carte du camp en réduction (son sol cuit et ses
+  décors, les vraies tuiles), recadrée sur ce qu'on parcourt à pied ; les gardiens à leur poste, le
+  feu, les passeurs, les habitats bâtis à la couleur de leur type, et « Toi ».
+- **La mare de Surf** (`RoomDirector.surfPools`) : une porte gardée par Surf est barrée d'une mare
+  en tuiles (`BLOB.pond`) posée dans les décors de sol, recuits après `start`. Chez un invité en
+  ligne, la bande dessinée reste.
+- Essayé sous `?debug` : les tirages de la tour (pas d'objet rare au premier palier, un Bandeau pris
+  ne revient pas), les recrues volontaires, la Baie Sitrus et les Restes, le Grelot Coque ; le
+  souvenir de Mew (portes et cartes Rares) ; Conscience Collective (×1,6 au Prismatique sur la
+  cible) ; un combat de champion avec les sillages ; la mare de Surf ; le plan du Repaire, petit et
+  tout bâti. `tsc` et `vite build` passent.
+
 ## Le passeur du vallon (9 décembre 2026)
 
 Suite du vallon : ce qui restait « pas fait » le 8 décembre.

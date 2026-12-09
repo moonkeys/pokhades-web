@@ -26,6 +26,13 @@ const PAD_INTERACT = 0;
 const PAD_ULT = 7;
 /** Changer de Pokémon à la manette : clic du stick droit. */
 const PAD_SWAP = 11;
+/**
+ * Potion de la tour et Méga (ou évolution de la tour) à la manette (9 décembre 2026, A-FAIRE : « pas
+ * fait : la potion à la manette ») : gâchette gauche et clic du stick gauche, les deux encore libres.
+ * Au clavier, X et F passent par main.ts (leurs propres écouteurs).
+ */
+const PAD_POTION = 6;
+const PAD_MEGA = 10;
 
 export interface InputSample {
   mx: number;
@@ -43,6 +50,9 @@ export interface InputSample {
    */
   ax?: number;
   ay?: number;
+  /** Manette seule (PAD_POTION, PAD_MEGA) : boire une potion de la tour, méga-évoluer. */
+  potion?: boolean;
+  mega?: boolean;
 }
 
 function isFormField(target: EventTarget | null): boolean {
@@ -61,6 +71,8 @@ export class Input {
   private swapQueued = false;
   private padSwapWasDown = false;
   private padMovesWereDown = [false, false, false, false];
+  private padPotionWasDown = false;
+  private padMegaWasDown = false;
   /** Stick virtuel des commandes tactiles (src/input/touch.ts), déjà normé. */
   private stickX = 0;
   private stickY = 0;
@@ -110,6 +122,8 @@ export class Input {
 
     let aimX = 0;
     let aimY = 0;
+    let potion = false;
+    let mega = false;
     const pad = navigator.getGamepads?.().find((p) => p && p.connected);
     if (pad) {
       // Stick droit : la visée, indépendante de la marche (comme un jeu à deux sticks).
@@ -138,6 +152,12 @@ export class Input {
       const swapDown = pad.buttons[PAD_SWAP]?.pressed ?? false;
       if (swapDown && !this.padSwapWasDown) swap = true;
       this.padSwapWasDown = swapDown;
+      const potionDown = pad.buttons[PAD_POTION]?.pressed ?? false;
+      if (potionDown && !this.padPotionWasDown) potion = true;
+      this.padPotionWasDown = potionDown;
+      const megaDown = pad.buttons[PAD_MEGA]?.pressed ?? false;
+      if (megaDown && !this.padMegaWasDown) mega = true;
+      this.padMegaWasDown = megaDown;
       PAD_MOVES.forEach((button, slot) => {
         const down = pad.buttons[button]?.pressed ?? false;
         if (down && !this.padMovesWereDown[slot] && move < 0) move = slot;
@@ -150,7 +170,7 @@ export class Input {
       mx /= len;
       my /= len;
     }
-    return { mx, my, dash, move, interact, ult, swap, ax: aimX, ay: aimY };
+    return { mx, my, dash, move, interact, ult, swap, ax: aimX, ay: aimY, potion, mega };
   }
 
   /** Position du stick tactile, de -1 à 1 sur chaque axe. */

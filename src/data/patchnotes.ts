@@ -40,6 +40,41 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-09-souvenirs-tour',
+    date: '9 décembre 2026',
+    title: 'Souvenirs, tour et plan du Repaire',
+    sections: [
+      {
+        title: 'Les souvenirs des légendaires',
+        items: [
+          'Une page de légendaire réclamée chez Xatu débloque son souvenir. Choisis-en un au carnet : son légendaire ouvre ta prochaine run, et ses premières cartes sont au moins Rares.',
+          'Invocation (Mew) arrive enfin : un allié sort de sa Poké Ball et se bat avec toi toute la run. Un Éclaireur au Commun, un Champion Sauvage à l’Épique.',
+          'Conscience Collective (Mew) aussi, repensée pour l’équipe : tes compagnons s’en prennent à l’ennemi que tu viens de toucher, et le frappent plus fort.',
+          'Nerf à Vif, Traînée et Verglas laissent maintenant un vrai sillage derrière ton dash (paralysie, flammes, verglas), plus long à chaque rareté. Dette aussi monte avec la rareté : ×2 au Commun, ×1,4 au Prismatique.',
+          'La carte de l’Orage disait un délai plus long à chaque rareté : c’était l’inverse. Elle dit maintenant « toutes les 8 s », « toutes les 5,7 s »…',
+        ],
+        images: artIcons([['Mew', 151]]),
+      },
+      {
+        title: 'La tour',
+        items: [
+          'À partir du deuxième palier, Roigada sort des objets rares : Restes, Grelot Coque, Baie Sitrus.',
+          'Un objet à double tranchant (Bandeau Choix, Orbe Vie…) ou rare ne se prend plus qu’une fois par essai : il ne revient plus aux paliers suivants.',
+          'Plus personne de ton équipe à recruter ? D’autres Pokémon de la rébellion se portent volontaires.',
+          'À la manette : gâchette gauche pour la potion, clic du stick gauche pour évoluer ou méga-évoluer.',
+        ],
+        images: artIcons([['Roigada', 199]]),
+      },
+      {
+        title: 'Le Repaire et les routes',
+        items: [
+          'Le panneau du plan, près de l’arche, a un second onglet (Tab) : le plan du Repaire, avec ses gardiens, le passeur, les habitats bâtis du vallon et toi.',
+          'Une route gardée par Surf est barrée d’une vraie mare, en tuiles du jeu, au lieu d’une bande d’eau dessinée.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-09-vallon-passeur',
     date: '9 décembre 2026',
     title: 'Le passeur du vallon',

@@ -23,6 +23,7 @@ import { oddsText } from '../meta/shiny';
 import { natureText, applyTraits } from '../meta/mons';
 import { MAX_ACTIVE, QUESTS, abandonQuest, acceptQuest, claimContract, claimQuest, contractText, itemName, questFor, questState, refillContracts } from '../meta/quests';
 import { memberWeight, moveWeight, pokemonWeight, weightCap, type MemberWeight } from '../meta/weight';
+import { DONORS, DONOR_IDS } from '../combat/boons';
 import { FEAT_GROUPS, FEATS, claimFeat, featShown, featState, rewardText as featReward, type FeatGroup } from '../meta/feats';
 import { LEAGUE_GATE } from '../run/run';
 import { typeColor } from '../render/combatfx';
@@ -2321,6 +2322,9 @@ export class CampScreen {
       el('b', '', cell, v);
       el('small', '', cell, label);
     }
+    // Les souvenirs des légendaires (pages réclamées) : on part en passant l'arche, sans écran de
+    // départ, alors on les choisit ici, au carnet où les pages se remplissent.
+    if (DONOR_IDS.some((g) => save.feats.includes(`dons:${g}`))) this.keepsakes(main, ctx);
     const claimed = (text: string) => {
       sfx('claim');
       ctx.persist();
@@ -2375,6 +2379,42 @@ export class CampScreen {
     }
   }
 
+  /**
+   * Les souvenirs (Save.keepsake, combat/boons.ts) : un par légendaire dont la page est réclamée chez
+   * Xatu. On en porte un, ou aucun : son légendaire ouvre la run, ses premières cartes au moins Rares.
+   * Rien tant qu'aucune page n'est réclamée (on le dit alors, pour donner envie d'y aller).
+   */
+  private keepsakes(main: HTMLElement, ctx: CampCtx): void {
+    const save = ctx.save;
+    const open = DONOR_IDS.filter((g) => save.feats.includes(`dons:${g}`));
+    const box = el('div', 'cs-keepsakes', main);
+    const head = el('div', 'cs-keepsakes-head', box);
+    el('b', '', head, 'Souvenir');
+    if (!open.length) {
+      el('small', '', head, 'Remplis la page d’un légendaire au carnet de Xatu : tu pourras porter son souvenir.');
+      return;
+    }
+    const cur = save.keepsake;
+    el('small', '', head, cur ? `${DONORS[cur as keyof typeof DONORS]?.name ?? ''} ouvre la run · ses premiers dons au moins Rares` : 'Aucun porté · choisis un légendaire pour ouvrir la run');
+    const row = el('div', 'cs-keepsakes-row', box);
+    const pick = (g: string | null) => {
+      save.keepsake = g;
+      sfx('click');
+      ctx.persist();
+      void this.render();
+    };
+    const none = el('button', `cs-keepsake none${cur ? '' : ' on'}`, row, 'Aucun');
+    none.title = 'Ne porter aucun souvenir';
+    none.addEventListener('click', () => pick(null));
+    for (const g of open) {
+      const b = el('button', `cs-keepsake${cur === g ? ' on' : ''}`, row);
+      donorIcon(DONORS[g].dex, b);
+      el('span', '', b, DONORS[g].name);
+      b.title = `Souvenir ${/^[AEIOUÉÈ]/.test(DONORS[g].name) ? 'd’' : 'de '}${DONORS[g].name}`;
+      b.addEventListener('click', () => pick(cur === g ? null : g));
+    }
+  }
+
   private async renderStart(main: HTMLElement, ctx: CampCtx): Promise<void> {
     const save = ctx.save;
     // Les débloqués n'ont pas leur nom dans PLAYER_SPECIES : on lit les fiches d'espèce.
@@ -2405,6 +2445,7 @@ export class CampScreen {
     for (const t of [purse && `${purse * 100} ₽ en poche`, xp && `XP +${xp * 20} %`, vigor && `PV max +${vigor * 8} %`, revives && `${revives} Rappel${revives > 1 ? 's' : ''} pour l’équipe`, dash && `${dash + 1} dash`].filter(Boolean)) {
       el('span', 'da-tape', perks, String(t));
     }
+    this.keepsakes(main, ctx);
     const w = await teamWeight(save);
     const over = w.total > w.cap;
     iconText('p', `cs-load${over ? ' over' : ''}`, main, 'weight', over ? ` Poids ${w.total} / ${w.cap} — trop lourd : allège l’équipe à la hutte de Porygon, ou monte le plafond chez Alakazam.` : ` Poids ${w.total} / ${w.cap}`);

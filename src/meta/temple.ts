@@ -68,7 +68,8 @@ export const TEMPLE_REST_HEAL = 0.5;
 /**
  * Les objets du palier (retour du 7 décembre 2026, ci-dessus) : les objets de combat des jeux,
  * avec leur nom et leur icône d'Essentials. Chacun vaut pour toute l'équipe et jusqu'à la sortie de
- * la tour ; le même objet repris à un autre palier se cumule. Chaque gain vaut environ la moitié
+ * la tour ; un objet simple repris à un autre palier se cumule (pas un objet à double tranchant ni
+ * un objet rare : `unique`, drawTowerItems). Chaque gain vaut environ la moitié
  * d'un don de statistique Commun (combat/boons.ts, STAT_BOONS) : trois objets par palier pèsent un
  * peu plus que l'ancien don, sans l'écraser.
  */
@@ -90,7 +91,10 @@ export type TowerItemId =
   | 'life-orb'
   | 'quick-claw'
   | 'lucky-egg'
-  | 'potion';
+  | 'potion'
+  | 'leftovers'
+  | 'shell-bell'
+  | 'sitrus-berry';
 
 /** Ce que touche un objet : une statistique de l'équipe (en points de chance pour critique et esquive). */
 export type TowerStat = 'atk' | 'spAtk' | 'def' | 'spDef' | 'speed' | 'crit' | 'dodge' | 'hp' | 'cooldown';
@@ -111,6 +115,13 @@ export interface TowerItem {
   /** La contrepartie d'un objet à double tranchant : des pertes (gains négatifs), et leur mot, en rouge sur la carte. */
   cost?: { apply: TowerStat; gain: number }[];
   drawback?: string;
+  /**
+   * Un seul par essai (9 décembre 2026, A-FAIRE : « un Bandeau Choix pris deux fois cumule ») : plus
+   * proposé une fois pris. Vrai d'office pour un objet à double tranchant (`cost`).
+   */
+  unique?: boolean;
+  /** Pas proposé avant ce palier (0 : celui du premier étage vaincu) : les objets rares, plus haut. */
+  minFloor?: number;
 }
 
 export const TOWER_ITEMS: readonly TowerItem[] = [
@@ -138,7 +149,22 @@ export const TOWER_ITEMS: readonly TowerItem[] = [
   { id: 'lucky-egg', name: 'Œuf Chance', icon: 'LUCKYEGG', desc: 'Toute l’équipe gagne bien plus d’expérience…', value: '+50 %', label: 'Expérience', cost: [{ apply: 'atk', gain: -0.1 }, { apply: 'spAtk', gain: -0.1 }], drawback: 'Attaques −10 %' },
   // Les potions de combat (même étape : « des potions utilisables en combat ») : de quoi en remplir.
   { id: 'potion', name: 'Potions', icon: 'SUPERPOTION', desc: 'Deux potions de combat de plus (touche X), trois au plus : chacune rend 40 % des PV du Pokémon joué.', value: '+2', label: 'Potions' },
+  // Les objets rares, plus haut (9 décembre 2026, A-FAIRE : « des objets plus rares plus haut
+  // (Restes, Grelot Coque, Baie Sitrus), qui demandent un crochet en combat ») : à partir du
+  // deuxième palier, un seul de chaque par essai. Effets : combat/boonhooks.ts (towerRegen,
+  // towerLeech, towerSitrus), posés par main.ts (takeTowerItem).
+  { id: 'leftovers', name: 'Restes', icon: 'LEFTOVERS', desc: 'Toute l’équipe regagne des PV peu à peu, après deux secondes sans être touchée.', value: '1 %/s', label: 'PV max', unique: true, minFloor: 1 },
+  { id: 'shell-bell', name: 'Grelot Coque', icon: 'SHELLBELL', desc: 'Chaque coup porté rend au Pokémon qui frappe une part des dégâts infligés.', value: '12 %', label: 'Des dégâts', unique: true, minFloor: 1 },
+  { id: 'sitrus-berry', name: 'Baie Sitrus', icon: 'SITRUSBERRY', desc: 'Sous un tiers de ses PV, un Pokémon de l’équipe en reprend d’un coup 35 %, une fois par étage.', value: '35 %', label: 'PV', unique: true, minFloor: 1 },
 ];
+/** Restes : part des PV max rendue par seconde, après TOWER_REGEN_CALM s sans coup encaissé. */
+export const TOWER_REGEN = 0.01;
+export const TOWER_REGEN_CALM = 2;
+/** Grelot Coque : part des dégâts portés rendue en PV. */
+export const TOWER_LEECH = 0.12;
+/** Baie Sitrus : seuil (part des PV max) et soin, une fois par étage et par Pokémon. */
+export const TOWER_SITRUS_AT = 1 / 3;
+export const TOWER_SITRUS_HEAL = 0.35;
 /** Le palier : objets proposés, objets à prendre. */
 export const TOWER_ITEM_OFFER = 6;
 export const TOWER_ITEM_PICKS = 3;
@@ -147,9 +173,16 @@ export const TOWER_COIN_BONUS = 0.25;
 
 export const towerItem = (id: TowerItemId): TowerItem => TOWER_ITEMS.find((i) => i.id === id)!;
 
-/** Les six objets d'un palier, tous différents (`int(n)` : un entier de 0 à n − 1). */
-export function drawTowerItems(int: (n: number) => number): TowerItem[] {
-  const pool = [...TOWER_ITEMS];
+/** Un objet qu'on ne prend qu'une fois par essai : rare, ou à double tranchant. */
+export const towerItemUnique = (it: TowerItem): boolean => !!it.unique || !!it.cost;
+
+/**
+ * Les six objets d'un palier, tous différents (`int(n)` : un entier de 0 à n − 1). `had` : les objets
+ * déjà pris (un objet `unique` pris ne revient plus) ; `floor` : l'étage qu'on vient de vaincre (0 au
+ * premier palier), pour les objets rares (`minFloor`).
+ */
+export function drawTowerItems(int: (n: number) => number, had: readonly TowerItemId[] = [], floor = 0): TowerItem[] {
+  const pool = TOWER_ITEMS.filter((it) => (it.minFloor ?? 0) <= floor && !(towerItemUnique(it) && had.includes(it.id)));
   const out: TowerItem[] = [];
   while (out.length < TOWER_ITEM_OFFER && pool.length) out.push(pool.splice(int(pool.length), 1)[0]);
   return out;

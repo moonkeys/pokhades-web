@@ -287,6 +287,16 @@ interface Cell {
  * flânent (centre et demi-axes) ; ses paillasses (coin haut-gauche de leur carré de paille), sa mare
  * et ses mannequins.
  */
+/** Un repère du plan du Repaire (Camp.planMarks, ui/journal.ts) : en cases. */
+export interface PlanMark {
+  x: number;
+  y: number;
+  label: string;
+  kind: 'post' | 'place' | 'habitat';
+  /** Un habitat : son type (sa couleur sur le plan). */
+  type?: PokeType;
+}
+
 interface ValleyHome {
   habitat: Habitat;
   cell: Cell;
@@ -605,6 +615,8 @@ export class Camp {
    * l'on se tient pour l'appeler (`stand`) ; E y fait traverser. Vide tant que le vallon est fermé.
    */
   private ferries: { stand: Spot; dir: number }[] = [];
+  /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
+  private valleySpots: { x: number; y: number; name: string; type: PokeType }[] = [];
   /** La rive dont on s'approche (indice dans `ferries`), -1 sinon. */
   private atFerry = -1;
   /** La traversée en cours : le temps écoulé, la rive d'arrivée, et si l'on y a déjà été posé. */
@@ -649,6 +661,7 @@ export class Camp {
     this.board = null;
     this.atBoard = false;
     this.ferries = [];
+    this.valleySpots = [];
     this.atFerry = -1;
     this.crossing = null;
     this.fade = 0;
@@ -892,6 +905,7 @@ export class Camp {
     // Ses sentiers et sa promenade sont un chemin de terre ; chaque habitat bâti y a sa parcelle et le
     // décor de son type, pris au tileset et à Essentials. Les libérés du type s'y installent (plus bas).
     const valleyHomes = this.buildValley(world, craft.habitats ?? [], { put, ground, place, at });
+    this.valleySpots = valleyHomes.map((h) => ({ x: h.floor.x, y: h.floor.y, name: h.habitat.name, type: h.habitat.type }));
 
     // Le feu, au cœur de la place, dans son cercle de pierres ; quatre rondins tout près, pour s'asseoir.
     // (Posée sur une bûche couchée, la flamme faisait bizarre : le tileset n'a pas de foyer, on
@@ -2622,6 +2636,23 @@ export class Camp {
       // Un pixel de la bulle = un pixel du décor (proj.perTile : une case de 16 px).
       p.news.style.setProperty('--px', `${proj.perTile / TILE}px`);
     }
+  }
+
+  /**
+   * Les repères du plan du Repaire (9 décembre 2026, A-FAIRE : « un plan du camp entier ») : les
+   * gardiens à leur poste (le nom de leur écran), le feu, le passeur, les habitats bâtis du vallon.
+   * En cases ; ui/journal.ts les écrit par-dessus le plan peint (Renderer.plan).
+   */
+  planMarks(): PlanMark[] {
+    const out: PlanMark[] = [];
+    for (const p of this.posts) {
+      if (p.station === 'recruit' || p.station === 'visitor') continue;
+      out.push({ x: p.actor.x, y: p.actor.y, label: STATIONS[p.station].title, kind: 'post' });
+    }
+    if (this.fire.x) out.push({ x: this.fire.x, y: this.fire.y, label: 'Feu de camp', kind: 'place' });
+    if (this.ferries.length) for (const f of this.ferries) out.push({ x: f.stand.x, y: f.stand.y, label: 'Lokhlass', kind: 'place' });
+    for (const v of this.valleySpots) out.push({ x: v.x, y: v.y, label: v.name, kind: 'habitat', type: v.type });
+    return out;
   }
 }
 

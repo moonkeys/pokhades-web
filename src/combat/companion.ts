@@ -82,7 +82,7 @@ export class CompanionBrain {
     }
 
     const hurt = mon.hp < mon.maxHp * LOW_HP;
-    const target = this.pickTarget(enemies, leader);
+    const target = this.pickTarget(enemies, leader, combat.hooks.hivemindFocus());
     if (target) {
       const slot = this.pickMove(enemies, combat, target);
       const ranged = mon.moves[slot]?.damageClass === 'special';
@@ -114,7 +114,7 @@ export class CompanionBrain {
    * Pokémon joué. Le plus proche de lui-même, mais ceux qui serrent le Pokémon
    * joué passent devant, et un ennemi affaibli attire (on l'achève).
    */
-  private pickTarget(enemies: readonly Actor[], leader: Actor): Actor | null {
+  private pickTarget(enemies: readonly Actor[], leader: Actor, focus: Actor | null = null): Actor | null {
     const a = this.actor;
     let best: Actor | null = null;
     let bestScore = Infinity;
@@ -124,7 +124,8 @@ export class CompanionBrain {
       const dl = Math.hypot(e.x - leader.x, e.y - leader.y);
       if (d > AI_SEEK_RADIUS || dl > LEASH + 4) continue;
       const hp = e.pokemon.hp / Math.max(1, e.pokemon.maxHp);
-      const score = d + 0.5 * dl - (dl < GUARD ? 4 : 0) - (1 - hp) * 3;
+      // Conscience Collective (don de Mew) : la cible du Pokémon mené passe devant presque tout.
+      const score = d + 0.5 * dl - (dl < GUARD ? 4 : 0) - (1 - hp) * 3 - (e === focus ? 8 : 0);
       if (score < bestScore) {
         best = e;
         bestScore = score;

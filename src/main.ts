@@ -37,14 +37,14 @@ import { Dialogue, type Speaker } from './ui/dialogue';
 import { Combat, DEATH_TIME, SLOWMO_SCALE } from './combat/combat';
 import { CompanionBrain } from './combat/companion';
 import { EnemyBrain } from './combat/enemy';
-import { BOONS, DONORS, RARITY_COLOR, RARITY_NAME, STAT_BOONS, ULT_MAX, type BoonOffer } from './combat/boons';
+import { BOONS, DONORS, RARITY_COLOR, RARITY_NAME, STAT_BOONS, SUMMON_RANKS, ULT_MAX, type BoonOffer, type DonorId } from './combat/boons';
 import { loadMove, tune, type Move } from './combat/moves';
 import { BASE_TEAM_LEVEL, Pokemon, xpForLevel } from './combat/pokemon';
 import { typeMates } from './data/trainers';
 import { escortPreviousOf } from './data/evolutions';
 import { STEP, startLoop } from './core/loop';
 import { Rng } from './core/rng';
-import { CAMP_NPCS, ISLAND_NPCS, SWIMMERS, type BiomeId } from './data/species';
+import { CAMP_NPCS, ISLAND_NPCS, MERC_POOLS, SWIMMERS, type BiomeId } from './data/species';
 import { evolutionChoices, evolutionOf, regionalEvolution, evolutionsOf, evolvedStart } from './data/evolutions';
 import { Actor, dirFromVector } from './entities/actor';
 import { Input } from './input/input';
@@ -104,7 +104,7 @@ import { COMBATS_PER_ACT, CURSES, LEAGUE_MASTER, ROOMS_PER_ACT, Run } from './ru
 import { Hud } from './ui/hud';
 import { loadOptions, saveOptions, type Options } from './ui/options';
 import { Panel } from './ui/panel';
-import { Journal } from './ui/journal';
+import { Journal, type CampPlan } from './ui/journal';
 import { readInvite } from './net/invite';
 import { lockPage } from './ui/lockdown';
 import { EvolutionScreen } from './ui/evolutionscreen';
@@ -562,6 +562,11 @@ async function boot(): Promise<void> {
       const lead = Math.max(0, ...team.filter((a) => !a.remote).map((a) => a.pokemon?.level ?? 0));
       const out: Actor[] = [];
       while (out.length < TOWER_RECRUIT_OFFER && left.length) out.push(teamMember(left.splice(towerRoll(left.length), 1)[0], world.hub.x, world.hub.y, lead));
+      // L'équipe du Repaire épuisée (A-FAIRE, 9 décembre 2026 : « avec une équipe du Repaire de
+      // deux, on n'a plus personne dès le deuxième palier ») : des volontaires de la rébellion,
+      // hors de l'équipe, complètent l'offre. Ceux de l'équipe passent toujours d'abord.
+      const volunteers = roster(save).filter((id) => !here.has(id) && !save.team.includes(id));
+      while (out.length < TOWER_RECRUIT_OFFER && volunteers.length) out.push(teamMember(volunteers.splice(towerRoll(volunteers.length), 1)[0], world.hub.x, world.hub.y, lead));
       return out;
     },
     // Il rejoint, avec les objets déjà pris (ils valent pour toute l'équipe) ; les vagues de l'étage
@@ -1448,7 +1453,31 @@ async function boot(): Promise<void> {
   /** Le plan du monde (panneau de l'arche) : au Repaire seulement. Le carnet de Xatu est un écran de poste (campscreen.ts). */
   const openJournal = () => {
     if (paused() || dialogue.open) return;
-    journal.show(save, () => input.flush());
+    // Au Repaire, un second onglet : le plan du camp lui-même (Renderer.plan, Camp.planMarks).
+    // Recadré sur ce qu'on peut parcourir à pied (et ses repères), avec une marge de forêt : sans
+    // le vallon, la carte n'était qu'un grand bois autour d'une clairière.
+    const campPlan = (): CampPlan | null => {
+      if (mode !== 'camp' || !camp.active) return null;
+      const marks = camp.planMarks();
+      let [x0, y0, x1, y1] = [world.w, world.h, 0, 0];
+      const grow = (x: number, y: number) => {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x + 1);
+        y1 = Math.max(y1, y + 1);
+      };
+      for (let i = 0; i < world.reachable.length; i++) if (world.reachable[i] || world.water[i]) grow(i % world.w, (i / world.w) | 0);
+      for (const m of marks) grow(Math.floor(m.x), Math.floor(m.y));
+      const M = 4;
+      const crop = { x: Math.max(0, x0 - M), y: Math.max(0, y0 - M - 2), w: 0, h: 0 };
+      crop.w = Math.min(world.w, x1 + M) - crop.x;
+      crop.h = Math.min(world.h, y1 + M) - crop.y;
+      if (crop.w <= 0 || crop.h <= 0) return null;
+      const art = renderer.plan(world, 0.5, crop);
+      const shift = (p: { x: number; y: number }) => ({ x: p.x - crop.x, y: p.y - crop.y });
+      return art ? { art, w: crop.w, h: crop.h, marks: marks.map((m) => ({ ...m, ...shift(m) })), me: shift(player) } : null;
+    };
+    journal.show(save, () => input.flush(), mode === 'camp' ? campPlan : null);
   };
 
   /** `shiny` : forcé (panneau de test) ; sinon tiré en run (meta/shiny.ts). */
@@ -1785,6 +1814,8 @@ async function boot(): Promise<void> {
     trainerVanishT = 0;
     dialogue.close();
     director.start(world, run, opts.wild, first);
+    // Les portes gardées par Surf ont leur mare en tuiles, posée au sol : on recuit le sol.
+    if (director.surfPools(world)) renderer.bake(world);
     // Le boss a sa musique (CombatArena.gd:1610) ; les autres salles, boutique comprise, la leur (écart voulu, sounds.ts).
     audio.playMusic(roomMusic());
     document.documentElement.style.setProperty('--biome', BIOME_COLOR[run.biome]);
@@ -1940,6 +1971,20 @@ async function boot(): Promise<void> {
     });
   };
 
+  /**
+   * Invocation (combat/boons.ts, SUMMON_RANKS) : un allié de run, comme un mercenaire de la boutique
+   * mais sans prix ni solde (il n'entre pas dans `mercs`), sort de sa Poké Ball à côté du Pokémon joué.
+   */
+  const summonAlly = (rarity: number) => {
+    const rank = SUMMON_RANKS[rarity];
+    const pool = MERC_POOLS[rank.pool];
+    const id = pool[run.rng.int(pool.length)];
+    const m = newMember(id, player.x + 0.8, player.y + 0.4, Math.max(1, 10 + run.room + rank.lvl));
+    m.runAlly = true;
+    team.push(m);
+    fx.ballSend(m.x, m.y);
+    runHud.notify({ title: 'Invocation', text: `Un ${rank.name} rejoint l’équipe pour toute la run.`, art: id, color: RARITY_COLOR[rarity] });
+  };
   /** Le don choisi : une ultime remplace la précédente ; un don de statistique s'applique tout de suite. */
   const claimBoon = (offer: BoonOffer, id: string, rarity: number) => {
     const boons = run.boons;
@@ -1950,6 +1995,7 @@ async function boot(): Promise<void> {
       runHud.notify({ title: 'Ultime obtenue', text: `${DONORS[offer.donor].ult} · touche R`, art: DONORS[offer.donor].dex, color: 'var(--yel)' });
     } else {
       const got = boons.grant(id, rarity);
+      if (id === 'psy_summon') summonAlly(got);
       // Un don de statistique vaut pour chaque membre de l'équipe, invités en ligne compris (il
       // n'allait qu'à celui qui l'avait choisi) ; repris, il n'ajoute que l'écart de rareté.
       if (STAT_BOONS[id]) for (const m of team) combat.hooks.syncStats(m);
@@ -2000,9 +2046,20 @@ async function boot(): Promise<void> {
     // Les dons de compagnons (Empathie, Lien Psychique, Résurrection, Sacrifice) ne sont proposés
     // qu'à une équipe : seul, ils ne feraient rien.
     run.boons.teamSize = save.team.length;
+    // Invocation : pas en ligne (un Pokémon par joueur), ni dans la tour, ni l'équipe déjà pleine.
+    run.boons.summonOk = () => !net.inRun && !templeRun && team.length < 6;
+    // Le souvenir porté (Save.keepsake) : son légendaire ouvre la run, ses premières cartes au moins
+    // Rares (combat/boons.ts). Pas dans la tour (pas de dons), ni chez un invité (l'hôte tire les portes).
+    run.boons.keepsake = !templeRun && net.role !== 'client' && save.keepsake && (DONORS as Record<string, unknown>)[save.keepsake] ? (save.keepsake as DonorId) : null;
+    run.boons.keepsakeDone = false;
+    if (run.boons.keepsake) {
+      const g = DONORS[run.boons.keepsake];
+      runHud.notify({ title: `Souvenir ${/^[AEIOUÉÈ]/.test(g.name) ? 'd’' : 'de '}${g.name}`, text: 'Son premier don de la run viendra vite, et au moins Rare.', art: g.dex, color: 'var(--yel)' });
+    }
     // Améliorations du Repaire : Partage d'XP et Bourse de départ.
     combat.hooks.metaXp = 1 + 0.2 * level(save, 'xp');
     combat.hooks.metaDash = level(save, 'dash');
+    combat.hooks.towerRegen = combat.hooks.towerLeech = combat.hooks.towerSitrus = false;
     run.money = 100 * level(save, 'purse');
     runNuzlocke = opts.nuzlocke && !net.inRun;
     nuzCaptured.clear();
@@ -2898,7 +2955,8 @@ async function boot(): Promise<void> {
     // Le palier (run/landing.ts) : Roigada surgit devant l'escalier avec six objets qui flottent ;
     // les trois pris, il lève l'éboulis et l'escalier s'ouvre (landing → done). Tirés chez l'hôte ;
     // en ligne, chacun peut prendre, et ce qui est pris vaut pour toute l'équipe.
-    const offer = drawTowerItems(towerRoll);
+    // Un objet unique déjà pris ne revient plus ; les objets rares viennent plus haut (meta/temple.ts).
+    const offer = drawTowerItems(towerRoll, towerItems, f);
     window.setTimeout(() => landing.arrive(offer), 900);
   };
   /**
@@ -2909,6 +2967,10 @@ async function boot(): Promise<void> {
     towerItems.push(it.id);
     if (it.id === 'potion') towerPotions = Math.min(TOWER_POTIONS_MAX, towerPotions + 2);
     if (it.id === 'lucky-egg') combat.hooks.metaXp *= 1 + TOWER_EGG_XP;
+    // Les objets rares (combat/boonhooks.ts, tickTower et onHit).
+    if (it.id === 'leftovers') combat.hooks.towerRegen = true;
+    if (it.id === 'shell-bell') combat.hooks.towerLeech = true;
+    if (it.id === 'sitrus-berry') combat.hooks.towerSitrus = true;
     if (it.id === 'max-potion') {
       for (const m of team) {
         const mon = m.pokemon;
@@ -4433,6 +4495,9 @@ async function boot(): Promise<void> {
     if (playScene(dt)) return;
     if (mode === 'run' && endT < 0 && !dialogue.open) stats.time += dt;
     const sample = input.sample();
+    // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
+    if (sample.potion && !dialogue.open) drinkPotion();
+    if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
     if (sample.swap && player.deathT < 0 && !player.trapped) {
       const i = nextAlive();
       if (i >= 0) switchTo(i);

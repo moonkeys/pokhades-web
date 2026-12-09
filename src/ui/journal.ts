@@ -10,6 +10,22 @@ import { MW, MH, ZONES, paintPlan, type Region } from './worldplan';
 import { ShoreWaves } from '../render/shorewaves';
 import type { WorldMap } from '../world/generate';
 import { hint } from './hints';
+import type { PlanMark } from '../run/camp';
+import { typeColor } from '../render/combatfx';
+
+/**
+ * Le plan du Repaire (9 décembre 2026, A-FAIRE : « un plan du camp entier ») : la carte du camp
+ * peinte en réduction (Renderer.plan : son sol cuit et ses décors, les vraies tuiles), ses repères
+ * (Camp.planMarks) et où l'on se tient, en cases. Fourni par main.ts, au Repaire seulement.
+ */
+export interface CampPlan {
+  art: HTMLCanvasElement;
+  /** Taille de la carte, en cases. */
+  w: number;
+  h: number;
+  marks: readonly PlanMark[];
+  me: { x: number; y: number };
+}
 
 // Le plan du monde et le carnet des exploits (ajout), au Repaire.
 // Retour de test : « je ne vais pas ajouter encore une touche » ; « un panneau
@@ -36,7 +52,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 export class Journal {
   private readonly root: HTMLElement;
   private onClose: (() => void) | null = null;
-  private ctx: { save: Save } | null = null;
+  private ctx: { save: Save; camp: (() => CampPlan | null) | null } | null = null;
+  /** L'onglet du panneau : le plan du monde, ou celui du Repaire. */
+  private tab: 'world' | 'camp' = 'world';
 
   constructor(
     parent: HTMLElement,
@@ -52,6 +70,7 @@ export class Journal {
         e.stopImmediatePropagation();
         e.preventDefault();
         if (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') this.close();
+        else if (e.code === 'Tab' && this.ctx?.camp) this.switchTo(this.tab === 'world' ? 'camp' : 'world');
       },
       { capture: true },
     );
@@ -145,22 +164,75 @@ export class Journal {
     done?.();
   }
 
-  show(save: Save, onClose: () => void): void {
+  show(save: Save, onClose: () => void, camp: (() => CampPlan | null) | null = null): void {
     sfx('menuOpen');
-    this.ctx = { save };
+    this.ctx = { save, camp };
     this.onClose = onClose;
     this.root.hidden = false;
+    this.tab = 'world';
     this.render();
   }
 
   private render(): void {
+    cancelAnimationFrame(this.frame);
     this.root.replaceChildren();
     el('div', 'poster-dim', this.root).addEventListener('click', () => this.close());
     const card = el('div', 'jr-card map', this.root);
     const head = el('div', 'jr-head', card);
-    el('span', 'da-tape', head, 'PLAN DU MONDE');
-    this.renderMap(card);
-    el('p', 'jr-keys', card, hint('Entrée, E ou Échap : fermer', 'Touche en dehors pour fermer'));
+    const plan = this.tab === 'camp' ? (this.ctx?.camp?.() ?? null) : null;
+    if (!this.ctx?.camp) el('span', 'da-tape', head, 'PLAN DU MONDE');
+    else {
+      // Deux onglets (Tab ou clic) : le monde, et le Repaire.
+      for (const [id, label] of [
+        ['world', 'PLAN DU MONDE'],
+        ['camp', 'LE REPAIRE'],
+      ] as const) {
+        const b = el('button', `da-tape jr-tab${this.tab === id ? ' on' : ''}`, head, label);
+        b.addEventListener('click', () => this.switchTo(id));
+      }
+    }
+    if (plan) this.renderCamp(card, plan);
+    else this.renderMap(card);
+    el('p', 'jr-keys', card, hint(this.ctx?.camp ? 'Tab : changer de plan · Entrée, E ou Échap : fermer' : 'Entrée, E ou Échap : fermer', 'Touche en dehors pour fermer'));
+  }
+
+  private switchTo(tab: 'world' | 'camp'): void {
+    if (this.tab === tab) return;
+    this.tab = tab;
+    sfx('click');
+    this.render();
+  }
+
+  /** Le plan du Repaire : la carte peinte, puis les noms des gardiens et des habitats, et « toi ». */
+  private renderCamp(card: HTMLElement, plan: CampPlan): void {
+    const wrap = el('div', 'jr-plan camp', card);
+    wrap.style.aspectRatio = `${plan.w} / ${plan.h}`;
+    wrap.style.width = `min(100%, calc((100vh - 150px) * ${(plan.w / plan.h).toFixed(3)}))`;
+    plan.art.className = 'jr-plan-art smooth';
+    wrap.append(plan.art);
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${plan.w * TILE} ${plan.h * TILE}`);
+    svg.setAttribute('class', 'jr-plan-over');
+    const add = (tag: string, attrs: Record<string, string | number>, parent: Element = svg) => {
+      const n = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+      parent.append(n);
+      return n;
+    };
+    // Les habitats d'abord (sous les gardiens), puis les postes, puis soi.
+    const order = { habitat: 0, place: 1, post: 2 } as const;
+    for (const m of [...plan.marks].sort((a, b) => order[a.kind] - order[b.kind])) {
+      const x = m.x * TILE;
+      const y = m.y * TILE;
+      const g = add('g', { class: `jr-mark ${m.kind}` });
+      add('circle', { cx: x, cy: y, r: m.kind === 'habitat' ? 9 : 7, fill: m.type ? typeColor(m.type) : '' }, g);
+      add('text', { x, y: y - 16 }, g).textContent = m.label;
+    }
+    const me = add('g', { class: 'jr-mark me' });
+    add('circle', { cx: plan.me.x * TILE, cy: plan.me.y * TILE, r: 11 }, me);
+    add('text', { x: plan.me.x * TILE, y: plan.me.y * TILE - 20 }, me).textContent = 'Toi';
+    wrap.append(svg);
   }
 
   /** Le plan : peint aux tuiles du jeu (ui/worldplan.ts), puis noms, flèches et traversées par-dessus. */

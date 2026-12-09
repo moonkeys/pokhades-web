@@ -199,6 +199,12 @@ export interface Save {
    * essai (7 décembre 2026), l'écran de Roigada ne dévoile que ceux-là.
    */
   temple: { best: number; tries: number; beaten: number[]; seen: number[]; met: number[] };
+  /**
+   * Le souvenir porté (9 décembre 2026, A-FAIRE : « une récompense propre à chaque légendaire, un
+   * souvenir qui oriente la première porte, comme les gages de Hades ») : l'id d'un légendaire dont
+   * la page est réclamée chez Xatu (combat/boons.ts, DonorId), ou null. Choisi au départ de la run.
+   */
+  keepsake: string | null;
 }
 
 /** Longueur d'un surnom dans les jeux principaux (12 depuis la 6ᵉ génération). */
@@ -259,6 +265,7 @@ const DEFAULTS: Save = {
   evolved: [],
   boonsGot: [],
   temple: { best: 0, tries: 0, beaten: [], seen: [], met: [] },
+  keepsake: null,
 };
 
 /** La clé du localStorage : net/cloud.ts lit et réécrit la même, pour la sauvegarde en ligne. */
@@ -365,6 +372,8 @@ export function migrate(save: Save): Save {
   save.wins = Math.max(0, Math.floor(Number(save.wins) || 0));
   save.bestRoom = Math.max(0, Math.floor(Number(save.bestRoom) || 0));
   save.boonsGot = names(save.boonsGot);
+  // Le souvenir ne vaut qu'avec sa page réclamée (combat/boons.ts, keepsakeOk le revérifie au départ).
+  save.keepsake = typeof save.keepsake === 'string' && save.feats.includes(`dons:${save.keepsake}`) ? save.keepsake : null;
   {
     const t = (save.temple ?? {}) as Partial<Save['temple']>;
     const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));

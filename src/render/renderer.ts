@@ -158,6 +158,37 @@ export class Renderer {
     this.bctx.imageSmoothingEnabled = false;
   }
 
+  /**
+   * Le plan d'une carte entière, réduit de `k` (le Repaire, ui/journal.ts ; 9 décembre 2026) : le sol
+   * cuit et les objets posés (arbres, maisons, décors), du nord au sud, sans les Pokémon ni les
+   * touffes d'herbe (du bruit à cette taille). Les vraies tuiles, pas un dessin. Null avant la cuisson.
+   */
+  plan(world: WorldMap, k: number, crop = { x: 0, y: 0, w: world.w, h: world.h }): HTMLCanvasElement | null {
+    const ground = this.ground;
+    if (!ground || ground.width !== world.w * TILE) return null;
+    const c = document.createElement('canvas');
+    c.width = Math.round(crop.w * TILE * k);
+    c.height = Math.round(crop.h * TILE * k);
+    const g = c.getContext('2d')!;
+    // (Lissé : à moins d'un pixel par pixel, l'arrondi au plus proche fait des moirés.)
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    // `crop` : la partie de la carte à montrer, en cases.
+    const ox = crop.x * TILE;
+    const oy = crop.y * TILE;
+    g.drawImage(ground, ox, oy, crop.w * TILE, crop.h * TILE, 0, 0, c.width, c.height);
+    const objs = world.objects.filter((o) => !o.sprite.grass).sort((a, b) => a.y - b.y);
+    for (const o of objs) {
+      const [sx, sy, sw, sh] = o.sprite.rect;
+      const dx = (o.x - sw / 2 - ox) * k;
+      const dy = (o.y - o.sprite.foot - oy) * k;
+      if (dx > c.width || dy > c.height || dx + sw * k < 0 || dy + sh * k < 0) continue;
+      g.drawImage(this.tileset, sx, sy, sw, sh, dx, dy, sw * k, sh * k);
+      if (o.sprite.cap) g.drawImage(this.tileset, o.sprite.cap[0], o.sprite.cap[1], sw, sh, dx, dy, sw * k, sh * k);
+    }
+    return c;
+  }
+
   /** Cuit le sol de la carte (une fois) et, au Volcan, la carte des halos de lave. */
   bake(world: WorldMap): void {
     // Les bordures en blob lisent la grille de cette carte (le Repaire est plus grand qu'une salle).
