@@ -2015,8 +2015,8 @@ foutue ».
   des jeux (`data/evolutions.ts` : 17, 36 ; 35), placées dans la faune après les espèces déjà
   là (on les croise à partir de la troisième salle d'un acte). Vipélierre a déjà Engrais
   (`PINCH`, les starters) ; Tylton et Altaria prennent Médic Nature. Leurs chromatiques
-  (`shiny.json`, illustrations) et la Méga-Altaria (10067) viennent avec. Pas encore de cri :
-  le jeu joue son cri de remplacement (voir `A-FAIRE.md`, « import-assets »).
+  (`shiny.json`, illustrations) et la Méga-Altaria (10067) viennent avec, et leurs cris
+  d'Essentials (`audio/cries/`).
 - **Les éboulis de l'éboulement** (`combat/fury.ts`, `ROCK_RUBBLE`) : chaque rocher qui tombe
   laisse au sol, 6 s, les pierres des pics brisés, à la roche de l'étage (mousse en Prairie,
   glace en Montagne glacée…). Du décor : on y marche.

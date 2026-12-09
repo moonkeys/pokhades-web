@@ -89,8 +89,9 @@ Repaire). Le jeu Godot de référence est dans `../pokhades`.
   `.cache/remote/`). Toute nouvelle espèce ou planche passe par là.
   Attention (9 décembre 2026) : le script vide d'abord `public/game/assets`,
   `audio` et `data`, puis recopie depuis le dépôt Godot. Si ce dépôt est
-  incomplet (sur le PC Windows, `../pokhades` n'a pas les cris d'Essentials
-  ni une partie de ses planches), des fichiers suivis disparaissent : après
+  incomplet (le dossier Essentials n'est pas versionné dans `pokhades` : le
+  déposer depuis l'archive `Pokemon Essentials v21.1 2023-07-30.zip`, sans
+  écraser les fichiers suivis), des fichiers suivis disparaissent ou changent : après
   coup, `git restore -- public/game` remet tout, et seules les nouvelles
   espèces restent (non suivies). Sans `sips` (hors macOS), les illustrations
   restent en 475 px : les réduire à 256 px à la main.
@@ -1209,9 +1210,7 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   chez SpriteCollab : Vipelierre (495), Charmilly (333), et les pseudo-légendaires
   gardés pour les grottes (Minidraco, Terhal, Griknot, Draby, Solochi, Mucuscule,
   Coupenotte). Fait le 9 décembre 2026 : Vipélierre (Automne) et Tylton (Montagne
-  glacée ; le 333 est Tylton, pas Charmilly). Pas de cri pour eux (le dépôt Godot
-  de ce PC n'a pas les cris d'Essentials) : le jeu joue son cri de remplacement
-  jusqu'au prochain `import-assets` depuis un dépôt complet.
+  glacée ; le 333 est Tylton, pas Charmilly), avec leurs cris.
 - Le graphe de biomes est un premier jet (`BIOME_LINKS`) : à rééquilibrer
   au fil des tests. (Un champion par biome depuis le 17 novembre 2026 : voir
   2.10.) Fait le 23 novembre 2026 : Coupe garde Forêt → Automne, Éclate-Roc
