@@ -100,6 +100,12 @@ const SPIKE_HP = 2;
 /** Plantés : à cette distance d'un membre (cases), pas sous ses pieds ; leur premier préavis tombe vite. */
 const SPIKE_NEAR = 2.2;
 const RUBBLE_TIME = 1.6;
+/**
+ * Les éboulis d'un rocher tombé (9 décembre 2026, A-FAIRE : « pas fait : des débris qui restent au
+ * sol ») : les mêmes pierres que les pics brisés, à la roche de l'étage, posées à l'impact et
+ * effacées en ROCK_RUBBLE s. Du décor seulement : on y marche.
+ */
+const ROCK_RUBBLE = 6;
 /** La roche des stalagmites, selon l'étage de la tour (le biome de sa carte) ; grise ailleurs. */
 const STONE_OF: Partial<Record<string, StoneKind>> = { glace: 'ice', prairie: 'moss', volcan: 'brown', automne: 'brown' };
 /** Leur type : la glace pique en Glace, la roche en Roche (c'étaient des pointes d'Acier). */
@@ -259,8 +265,8 @@ export class GuardianFury {
   private twisters: Twister[] = [];
   private flood: Flood | null = null;
   private spikes: Spike[] = [];
-  /** Les éboulis des pics brisés, qui s'effacent en RUBBLE_TIME s. */
-  private rubble: { x: number; y: number; stone: StoneKind; t: number }[] = [];
+  /** Les éboulis des pics brisés et des rochers tombés, qui s'effacent en `life` s. */
+  private rubble: { x: number; y: number; stone: StoneKind; t: number; life: number }[] = [];
   /** Ceux qui tombent dans un trou (Actor.fall), à remonter même si l'arène s'efface entre-temps. */
   private fallers: Actor[] = [];
   /** Ce qui part plus tard (les éclairs à la suite, le sol qui prend feu à l'impact). */
@@ -432,6 +438,9 @@ export class GuardianFury {
       const delay = ROCK_DELAY + i * ROCK_STAGGER;
       this.host.area(boss, { kind: 'circle', r: ROCK_R }, p.x, p.y, ROCK_POWER, delay, 'rock', 'physical');
       this.host.fx.fall('rock', p.x, p.y, delay, ROCK_R);
+      // À l'impact, ses éboulis restent au sol (ROCK_RUBBLE).
+      const stone = STONE_OF[world.biome.id] ?? 'grey';
+      this.pending.push({ at: this.clock + delay, run: () => this.rubble.push({ x: p.x, y: p.y, stone, t: 0, life: ROCK_RUBBLE }) });
     });
     sfx('quake', -4);
   }
@@ -591,7 +600,7 @@ export class GuardianFury {
   /** Le cycle des pics : rentrés, qui pointent, dressés (et alors ils piquent). Ceux que l'arène rattrape s'effritent. */
   private updateSpikes(dt: number, arena: { x: number; y: number; r: number }, boss: Actor, team: readonly Actor[]): void {
     for (const r of this.rubble) r.t += dt;
-    this.rubble = this.rubble.filter((r) => r.t < RUBBLE_TIME);
+    this.rubble = this.rubble.filter((r) => r.t < r.life);
     for (const sp of this.spikes) {
       const was = spikePhase(sp.t);
       sp.t += dt;
@@ -626,7 +635,7 @@ export class GuardianFury {
   private crumble(sp: Spike): void {
     this.host.fx.poof(sp.x, sp.y);
     this.host.fx.impact(sp.x, sp.y, sp.stone === 'ice' ? '#d8f4ff' : '#c8b8a0');
-    this.rubble.push({ x: sp.x, y: sp.y, stone: sp.stone, t: 0 });
+    this.rubble.push({ x: sp.x, y: sp.y, stone: sp.stone, t: 0, life: RUBBLE_TIME });
     sfx('rockSmash', -4);
   }
 
@@ -837,7 +846,7 @@ export class GuardianFury {
     }
     // Les éboulis des pics brisés, qui s'effacent.
     for (const r of this.rubble) {
-      const a = Math.min(1, (RUBBLE_TIME - r.t) / 0.5);
+      const a = Math.min(1, (r.life - r.t) / 0.5);
       for (const [ox, oy] of STALAG_AT) drawStone(b, X(r.x) + ox * SPIKE_R * S, Y(r.y) + oy * SPIKE_R * S, k, STALAGMITES[r.stone].rubble, a);
     }
   }

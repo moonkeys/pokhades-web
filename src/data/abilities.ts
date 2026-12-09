@@ -157,7 +157,7 @@ export const SNIPER_CHANCE = 0.1;
  * statut s'efface quand il rentre dans sa Ball ; ici, toute l'équipe reste sur le terrain
  * (les compagnons se battent), un changement ne le retire de rien.
  */
-export const NATURAL_CURE: ReadonlySet<number> = new Set([113, 440, 120, 121]);
+export const NATURAL_CURE: ReadonlySet<number> = new Set([113, 440, 120, 121, 333, 334]);
 const WEATHER_FR: Record<WeatherAbility['weather'], string> = { rain: 'sous la pluie', sun: 'au soleil', sand: 'dans la tempête de sable', hail: 'sous la grêle' };
 
 

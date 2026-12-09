@@ -87,12 +87,21 @@ Repaire). Le jeu Godot de référence est dans `../pokhades`.
 - `npm run import-assets` recopie les assets du dépôt Godot ; ce qui manque
   est tiré de SpriteCollab et PokéAPI (`scripts/remote.ts`, cache
   `.cache/remote/`). Toute nouvelle espèce ou planche passe par là.
+  Attention (9 décembre 2026) : le script vide d'abord `public/game/assets`,
+  `audio` et `data`, puis recopie depuis le dépôt Godot. Si ce dépôt est
+  incomplet (sur le PC Windows, `../pokhades` n'a pas les cris d'Essentials
+  ni une partie de ses planches), des fichiers suivis disparaissent : après
+  coup, `git restore -- public/game` remet tout, et seules les nouvelles
+  espèces restent (non suivies). Sans `sips` (hors macOS), les illustrations
+  restent en 475 px : les réduire à 256 px à la main.
 - Pièges de test : dans un onglet en arrière-plan, la boucle de rendu est en
   pause (les dialogues ne se ferment pas, les animations CSS ne jouent pas :
   avancer la simulation avec `pokhades.step(n)`) ; la sauvegarde
   (`localStorage['pokhades-save']`) est partagée par tous les onglets du même
   port — la remettre à zéro après un test (bouton « Tout remettre à zéro » du
-  panneau, ou `localStorage.removeItem('pokhades-save')`).
+  panneau, ou `localStorage.removeItem('pokhades-save')`) ; le
+  questionnaire de départ (`.quiz`, `.name`) se masque (`hidden = true`) :
+  retiré du DOM, il compte encore pour ouvert et fige le jeu (`paused()`).
 - Une autre session développe un **bestiaire** (page `config.html`,
   `src/data/bestiary.ts/.json` : faune par biome, répliques et attaques par
   espèce) : s'appuyer dessus (`linesOf`, `sheetOf`) au lieu de le dupliquer.
@@ -1097,7 +1106,9 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   rétrécit, ne laissent plus de place à la fin ; les typhons qui chassent
   (3,2 cases/s) ; la lisibilité de la pluie de feu sur le sol du Volcan.
   Pas fait : des dangers propres aux autres types (si d'autres gardiens
-  arrivent), des débris qui restent au sol.
+  arrivent). Fait le 9 décembre 2026 : les rochers de l'éboulement laissent
+  leurs éboulis 6 s au sol (les pierres des pics brisés, à la roche de
+  l'étage).
 - La visée accrochée (8 décembre 2026, README, « La visée accrochée ») :
   le coup s'accroche à l'ennemi le plus proche à portée et le garde, même
   dans le dos ; marcher vers un autre (à moins de 46°) change de cible. À
@@ -1197,7 +1208,10 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   (voir README, « Nouvelles lignées »). Candidates suivantes, déjà vérifiées complètes
   chez SpriteCollab : Vipelierre (495), Charmilly (333), et les pseudo-légendaires
   gardés pour les grottes (Minidraco, Terhal, Griknot, Draby, Solochi, Mucuscule,
-  Coupenotte).
+  Coupenotte). Fait le 9 décembre 2026 : Vipélierre (Automne) et Tylton (Montagne
+  glacée ; le 333 est Tylton, pas Charmilly). Pas de cri pour eux (le dépôt Godot
+  de ce PC n'a pas les cris d'Essentials) : le jeu joue son cri de remplacement
+  jusqu'au prochain `import-assets` depuis un dépôt complet.
 - Le graphe de biomes est un premier jet (`BIOME_LINKS`) : à rééquilibrer
   au fil des tests. (Un champion par biome depuis le 17 novembre 2026 : voir
   2.10.) Fait le 23 novembre 2026 : Coupe garde Forêt → Automne, Éclate-Roc

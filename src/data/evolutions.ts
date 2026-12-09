@@ -212,6 +212,10 @@ const EVOLUTIONS: Record<number, readonly [level: number, next: number]> = {
   387: [18, 388], // Tortipouss → Boskara
   388: [32, 389], // → Torterra
   408: [30, 409], // Kranidos → Charkos
+  // Deuxième lot (9 décembre 2026, les candidates notées dans A-FAIRE, complètes chez SpriteCollab).
+  495: [17, 496], // Vipelierre → Lianaja
+  496: [36, 497], // → Majaspic
+  333: [35, 334], // Tylton → Altaria
   // ── Formes régionales (data/forms.ts) ────────────────────────────
   // Mêmes seuils que la forme ordinaire quand le jeu en a un ; sinon ceux des
   // jeux. Les évolutions de Galar et de Hisui sans équivalent ordinaire

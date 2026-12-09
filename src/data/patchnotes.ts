@@ -72,6 +72,14 @@ export const PATCH_NOTES: readonly PatchNote[] = [
           'Une route gardée par Surf est barrée d’une vraie mare, en tuiles du jeu, au lieu d’une bande d’eau dessinée.',
         ],
       },
+      {
+        title: 'Deux nouvelles lignées',
+        items: [
+          'Vipélierre, Lianaja et Majaspic poussent dans l’Automne ; Tylton et Altaria planent sur la Montagne glacée. Chromatiques compris.',
+          'Les rochers de l’Éboulement d’un gardien laissent leurs éboulis au sol quelques secondes.',
+        ],
+        images: artIcons([['Vipélierre', 495], ['Tylton', 333]]),
+      },
     ],
   },
   {
