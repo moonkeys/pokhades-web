@@ -17,7 +17,7 @@ import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, M
 import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
-import { CampScreen, movePool, teamWeight, type CampCtx } from './ui/campscreen';
+import { CampScreen, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
 import { addMon, capacity, exile, grantAlly, grantChampion, isFull, isShiny, level, loadSave, markSeen, onSaveWritten, monName, ownedSpecies, ownsSpecies, recordDefeat, resetSave, roster, shinyRecruit, speciesOf, startLevel, welcomeMon, writeSave } from './meta/save';
@@ -26,8 +26,8 @@ import { applyTraits, natureText } from './meta/mons';
 import { quest, questEvent, type QuestEvent, contractEvent, contractText } from './meta/quests';
 import { leagueOpen, noteBoon, readyFeats } from './meta/feats';
 import { busy, mission, rewardText, tick as tickMissions } from './meta/missions';
-import { MATERIALS, NECTARS, materialName, tickCraft } from './meta/crafting';
-import { isHabitat } from './meta/habitats';
+import { MATERIALS, NECTARS, NECTAR_ROOMS, materialName, nectarFor, tickCraft } from './meta/crafting';
+import { HABITATS, isHabitat } from './meta/habitats';
 import { campNews, fresh as freshNews, markSeen as markNewsSeen } from './meta/news';
 import { BossPreview } from './ui/bosspreview';
 import { RunSummary } from './ui/runsummary';
@@ -427,6 +427,34 @@ async function boot(): Promise<void> {
     sfx('doorEnter');
     input.flush();
     newRun(true);
+  };
+  /**
+   * L'urne d'un habitat du vallon (12 décembre 2026, retour du joueur : « une espèce d'encens spécial
+   * qui peut permettre de faire venir des Pokémon dans ces zones ») : E y pose le nectar de Queulorior
+   * qui attire le type de l'habitat (meta/crafting.ts, nectarFor). Son visiteur, un Pokémon de ce
+   * type pas encore libéré, se choisit tout de suite et arrive en NECTAR_ROOMS salles franchies en
+   * run ; il attend à côté de l'urne qu'on vienne lui parler (meetVisitor).
+   */
+  camp.onLure = (type) => {
+    if (mode !== 'camp' || paused() || dialogue.open || hostCamp) return;
+    const id = nectarFor(type);
+    const home = HABITATS.find((h) => h.type === type);
+    if (!id || !home || save.habitatLures[type] || (save.materials[id] ?? 0) <= 0) return sfx('buzzer');
+    void lureVisitor(save, id, type).then((visitor) => {
+      if (save.habitatLures[type] || (save.materials[id] ?? 0) <= 0) return;
+      if (visitor === null) {
+        sfx('buzzer');
+        runHud.notify({ title: home.name, text: `Plus personne à attirer ici : tous les Pokémon de ce type vivent déjà au Repaire.`, art: CAMP_NPCS.craft, color: 'var(--yel)' });
+        return;
+      }
+      save.materials[id]--;
+      save.habitatLures[type] = { id, left: NECTAR_ROOMS, visitor };
+      writeSave(save);
+      sfx('buy');
+      runHud.notify({ title: 'Nectar posé', text: `Son parfum se répand sur « ${home.name} » : un Pokémon viendra dans ${NECTAR_ROOMS} salles franchies en run.`, art: CAMP_NPCS.craft, color: 'var(--yel)' });
+      // (Le camp se recompose : le flacon apparaît au pied de l'urne, l'invite change.)
+      enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+    });
   };
   /**
    * Le départ en run : sous l'arche, le temps ralentit, le halo de l'arche (toujours là, camp.ts) s'embrase,
@@ -2472,8 +2500,10 @@ async function boot(): Promise<void> {
    * débloquée quoi qu'on choisisse ; « dans l'équipe » l'y met pour la
    * prochaine run s'il reste une place. Échap : il attend encore.
    */
-  const meetVisitor = async () => {
-    const n = save.nectar;
+  const meetVisitor = async (arg?: number) => {
+    // `arg` : 1 + l'habitat (HABITATS) dont l'urne l'a attiré (Save.habitatLures) ; sinon, l'atelier.
+    const home = arg ? HABITATS[arg - 1] : undefined;
+    const n = home ? save.habitatLures[home.type] : save.nectar;
     if (!n || n.left > 0 || recruitScreen.open) return;
     const id = n.visitor;
     const mon = await Pokemon.load(id, BASE_TEAM_LEVEL);
@@ -2484,7 +2514,9 @@ async function boot(): Promise<void> {
         teamFull: full,
         text: {
           tape: 'Visiteur du Repaire',
-          quote: `« Quelle odeur… Je l’ai suivie de très loin. C’est donc ici, le camp des rebelles ? On y est libre, paraît-il. »`,
+          quote: home
+            ? `« Ce parfum venait de “${home.name}”. Un coin taillé pour les miens, au milieu du camp des rebelles… Je peux rester ? »`
+            : `« Quelle odeur… Je l’ai suivie de très loin. C’est donc ici, le camp des rebelles ? On y est libre, paraît-il. »`,
           ask: 'Reste-t-il avec vous ?',
           yes: 'Oui, dans l’équipe',
           no: 'Il reste au Repaire',
@@ -2499,7 +2531,8 @@ async function boot(): Promise<void> {
         // Repaire plein : il rejoint la file d'attente, près du feu.
         const m = welcomeMon(save, id, 'nectar', named);
         if (m && choice === 'team' && !full) save.team.push(m.uid);
-        save.nectar = null;
+        if (home) delete save.habitatLures[home.type];
+        else save.nectar = null;
         writeSave(save);
         if (fresh) welcome(id);
         if (choice === 'team') campCtx.teamChanged();
@@ -2546,7 +2579,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (station === 'feats' && hostCamp) return;
-    if (station === 'visitor') return meetVisitor();
+    if (station === 'visitor') return meetVisitor(arg);
     if (station === 'recruit') return void meetCandidate(arg);
     if (save.intros.includes(station)) return openScreen();
     save.intros.push(station);
@@ -2650,6 +2683,11 @@ async function boot(): Promise<void> {
       if (grown.visitor && save.nectar) {
         const id = save.nectar.visitor;
         void loadInfo(id).then((info) => runHud.notify({ title: 'Nectar', text: `${info.name}, attiré par le nectar, t’attend devant l’atelier.`, art: id, color: 'var(--yel)' }));
+      }
+      for (const type of grown.lured) {
+        const id = save.habitatLures[type as keyof typeof save.habitatLures]?.visitor;
+        const where = HABITATS.find((h) => h.type === type)?.name ?? 'au vallon';
+        if (id) void loadInfo(id).then((info) => runHud.notify({ title: 'Nectar', text: `${info.name}, attiré par le nectar, t’attend à « ${where} ».`, art: id, color: 'var(--yel)' }));
       }
       for (const i of back) {
         const slot = save.missions[i]!;

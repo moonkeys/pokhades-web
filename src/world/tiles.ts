@@ -261,12 +261,14 @@ export const ESSENTIALS_SHEETS = {
   caves: '/game/assets/essentials/tilesets/Caves.png',
   /** Les tapis de l'intérieur général : les couches des habitats du vallon (DEN_RUGS). */
   interior: '/game/assets/essentials/tilesets/Interior general.png',
+  /** Les machines de l'usine : la Centrale du vallon (POWER_PLANT). */
+  factory: '/game/assets/essentials/tilesets/Factory interior.png',
   /** Autotile animé du jet de la fontaine : 5 images de 96 px de large côte à côte. */
   fountain: '/game/assets/essentials/autotiles/Fountain1.png',
 } as const;
 
 /** Blocs recopiés : coin haut-gauche dans la planche (cases de 32 px), taille en cases, destination dans l'atlas. */
-export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'interior'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
+export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'interior' | 'factory'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
   // Bassin rond de la fontaine (Outside.png, colonnes 5-7, rangées 140-142).
   { sheet: 'outside', from: t(5, 140), size: [3, 3], to: t(112, 0) },
   // Jeu d'arène « terrain jaune » (Gyms interior.png, colonnes 0-7, rangées 74-85) : murs de
@@ -310,7 +312,28 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   { sheet: 'interior', from: t(0, 101), size: [3, 3], to: t(130, 11) },
   { sheet: 'interior', from: t(3, 101), size: [3, 3], to: t(133, 11) },
   { sheet: 'gym', from: t(5, 45), size: [3, 3], to: t(136, 11) },
+  // La Centrale du vallon (12 décembre 2026, retour du joueur : « on dirait pas vraiment une centrale
+  // électrique ») : les machines de Factory interior.png (colonnes 0-7, rangées 18-24 : le générateur,
+  // le réacteur au bouton rouge, la turbine, les bonbonnes), et la barrière électrique de l'arène
+  // d'Électhor (Gyms interior.png, rangée 33, colonnes 0-4 : deux poteaux jaunes et le rayon entre
+  // eux). POWER_PLANT. (Les cases barrées de la planche d'usine viennent avec, sans servir.)
+  { sheet: 'factory', from: t(0, 18), size: [8, 7], to: t(124, 16) },
+  { sheet: 'gym', from: t(0, 33), size: [5, 1], to: t(132, 16) },
 ];
+
+/** Les machines et la barrière de la Centrale du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS. */
+export const POWER_PLANT = {
+  /** Le générateur à bobines (2 × 3 cases). */
+  generator: gridSprite(124, 17, 2, 3, 2),
+  /** Le réacteur au dôme et au bouton rouge (2 × 3 cases). */
+  reactor: gridSprite(127, 17, 2, 3, 2),
+  /** La grande turbine sous son capot (3 × 4 cases). */
+  turbine: gridSprite(129, 16, 3, 4, 3),
+  /** Deux bonbonnes de gaz l'une sur l'autre (1 × 3 cases). */
+  tanks: gridSprite(127, 20, 1, 3, 1),
+  /** La barrière électrique : deux poteaux et le rayon qui les relie (5 × 1 cases), infranchissable. */
+  fence: gridSprite(132, 16, 5, 1, 5),
+} as const;
 
 /** Les couches des habitats du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS : coin haut-gauche, 3 × 3 cases. */
 export const DEN_RUGS = {

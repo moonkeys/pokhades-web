@@ -40,6 +40,23 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-13-urnes',
+    date: '13 décembre 2026',
+    title: 'Les urnes du vallon',
+    sections: [
+      {
+        title: 'Le vallon des habitats',
+        items: [
+          'Seuls tes Pokémon libérés vivent dans les habitats, chacun dans celui de son type.',
+          'Chaque habitat a son urne : poses-y le nectar de Queulorior qui attire son type, et un Pokémon de ce type t’y attendra cinq salles plus tard.',
+          'Les zones sont rangées plus logiquement : du froid à l’ouest à la lave à l’est, des eaux près du lac à la roche au sud.',
+          'La Centrale a ses machines, sa barrière électrique et ses pylônes. Le grand tatami se traverse.',
+        ],
+        images: artIcons([['Queulorior', 235]]),
+      },
+    ],
+  },
+  {
     id: '2026-12-12-combats-vallon',
     date: '12 décembre 2026',
     title: 'Des combats plus durs, un vallon d’un seul tenant',

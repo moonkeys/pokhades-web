@@ -1183,6 +1183,15 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- Les urnes du vallon (13 décembre 2026, README, « Les urnes du vallon ») :
+  que des libérés dans les habitats ; une urne par habitat où poser le nectar
+  de son type, qui attire un Pokémon de ce type ; le vallon rangé du froid au
+  feu, des eaux à la roche ; une vraie Centrale (machines d'Essentials,
+  barrière électrique) ; le Tatami praticable. À juger en jeu : des habitats
+  vides au début (assez de nectars ?) ; si un habitat doit attirer plus d'un
+  visiteur à la fois. Pas fait : rendre crédibles les autres zones (murs de
+  la Forge, enclos du Pâturage…) ; les mannequins du Tatami sans élève (de la
+  terre battue seule) ; la traversée de Lokhlass plus fluide.
 - Des combats plus longs (12 décembre 2026, README, « Des combats plus
   longs ») : PV des sauvages ×1,6 à ×2 selon l'acte, 30 % de sauvages en
   moins, un chef par salle dès l'acte 2, les sauvages renforcés dès le

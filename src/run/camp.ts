@@ -6,13 +6,13 @@ import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS } from '../data/species';
 import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { BuildingId } from '../meta/catalog';
-import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS } from '../meta/crafting';
+import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS, nectarFor } from '../meta/crafting';
 import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
-import { HABITATS, typesOf, type Habitat, type PokeType } from '../meta/habitats';
+import { HABITATS, typesOf, VALLEY_ORDER, type Habitat, type PokeType } from '../meta/habitats';
 import type { ParticleKind } from '../world/biomes';
 import { blobTile, CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_W, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
-import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DEN_RUGS, DOJO_HALL, DOJO_MAT, EXTRA, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DEN_RUGS, DOJO_HALL, DOJO_MAT, EXTRA, POWER_PLANT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
@@ -233,6 +233,8 @@ const LINES = {
 /** Portée d'un poste (on parle à son gardien ou on s'approche de l'arche) et d'un Pokémon à qui parler. */
 const POST_REACH = 2.4;
 const TALK_REACH = 2;
+/** Portée de l'urne d'un habitat (depuis le devant de l'urne). */
+const URN_REACH = 1.3;
 /** Portée du passeur, depuis l'endroit où l'on se tient sur sa rive. */
 const FERRY_REACH = 1.6;
 /** La traversée : le voile tombe (s), reste noir le temps de passer (s), se relève (s). */
@@ -315,6 +317,8 @@ interface ValleyHome {
   beds: Spot[];
   pond: Spot | null;
   dummies: Spot[];
+  /** Son urne à nectar (pied de l'urne, en cases), au bout du coin où l'on flâne. */
+  urn: Spot | null;
 }
 /** Ce que build prête au vallon : poser un décor, un sol en tache, réserver une case, l'indice d'une case. */
 interface ValleyTools {
@@ -454,11 +458,17 @@ const ZONE_LOOK: Record<PokeType, { tint?: string; alpha?: number; particles?: P
   dragon: { tint: '#a080e0', alpha: 0.16, particles: 'embers' },
 };
 
-/** Le cadre de la zone du `i`-ième habitat (l'ordre de HABITATS), en cases. */
+/** La place au vallon (VALLEY_ORDER : rangée × 6 + colonne) du `i`-ième habitat (l'ordre de HABITATS). */
+const slotOf = (i: number): number => VALLEY_ORDER.indexOf(HABITATS[i].type);
+/** L'habitat (indice dans HABITATS) à la place `slot` du vallon. */
+const habitatAt = (slot: number): number => HABITATS.findIndex((h) => h.type === VALLEY_ORDER[slot]);
+
+/** Le cadre de la zone du `i`-ième habitat (l'ordre de HABITATS), à sa place (VALLEY_ORDER), en cases. */
 export function habitatCell(i: number, hub: { x: number; y: number } = { x: CAMP_W / 2, y: 19 }): Cell {
-  const row = Math.floor(i / VALLEY_COLS);
+  const slot = slotOf(i);
+  const row = Math.floor(slot / VALLEY_COLS);
   const [top, bottom] = VALLEY.rows[row];
-  return { x0: hub.x + VALLEY.x0 + (i % VALLEY_COLS) * VALLEY.colW, y0: hub.y + top, w: VALLEY.colW, h: bottom - top, row };
+  return { x0: hub.x + VALLEY.x0 + (slot % VALLEY_COLS) * VALLEY.colW, y0: hub.y + top, w: VALLEY.colW, h: bottom - top, row };
 }
 
 /**
@@ -489,14 +499,17 @@ function seam(id: number, t: number): number {
  */
 function zoneArea(i: number, hub: { x: number; y: number }, built: ReadonlySet<number>): { test: (x: number, y: number) => boolean; ext: { left: boolean; right: boolean; up: boolean; down: boolean } } {
   const c = habitatCell(i, hub);
-  const col = i % VALLEY_COLS;
+  const slot = slotOf(i);
+  const col = slot % VALLEY_COLS;
   const rows = VALLEY.rows;
   const last = rows.length - 1;
+  // (`built` compte en indices de HABITATS ; les voisines se trouvent par leur place au vallon.)
+  const has = (s: number) => built.has(habitatAt(s));
   const ext = {
-    left: col > 0 && built.has(i - 1),
-    right: col < VALLEY_COLS - 1 && built.has(i + 1),
-    up: c.row > 0 && built.has(i - VALLEY_COLS),
-    down: c.row < last && built.has(i + VALLEY_COLS),
+    left: col > 0 && has(slot - 1),
+    right: col < VALLEY_COLS - 1 && has(slot + 1),
+    up: c.row > 0 && has(slot - VALLEY_COLS),
+    down: c.row < last && has(slot + VALLEY_COLS),
   };
   // Le milieu de l'entre-deux rangées (là où passe la promenade).
   const midUp = c.row > 0 ? hub.y + (rows[c.row - 1][1] + rows[c.row][0]) / 2 : 0;
@@ -520,7 +533,7 @@ function zoneArea(i: number, hub: { x: number; y: number }, built: ReadonlySet<n
  * décor au pied duquel on dort (un tipi, un tronc couché, un massif, un champignon géant, un arbre
  * creux, un rocher, un arbre sombre).
  */
-type Den = { tiles: Tile; w: number; h: number } | { sprite: readonly SpriteDef[] };
+type Den = { tiles: Tile; w: number; h: number } | { sprite: readonly SpriteDef[] } | { spot: true };
 const HAY_DEN: Den = { tiles: [CAMP_PROPS.hay.col, CAMP_PROPS.hay.row], w: 3, h: 3 };
 const rugDen = (tile: Tile): Den => ({ tiles: tile, w: 3, h: 3 });
 const DENS: Record<PokeType, Den> = {
@@ -535,8 +548,9 @@ const DENS: Record<PokeType, Den> = {
   // Au pied d'un massif du Jardin (un lit de fleurs s'y perdait : il y en a partout).
   grass: { sprite: TOWN_DECOR.bushes },
   steel: rugDen(DEN_RUGS.steel),
-  // Les nattes du tatami.
-  fighting: { tiles: DOJO_MAT.tile, w: DOJO_MAT.w, h: DOJO_MAT.h },
+  // À même le grand tatami, devant la salle (12 décembre 2026 : une natte à part, qui bloquait le
+  // passage, « on peut même pas aller dessus, je sais pas ce que c'est »).
+  fighting: { spot: true },
   // Devant son tipi, sur la Banquise.
   ice: { sprite: [CAMP_PROPS.tepee] },
   // Au pied d'un champignon géant du Marais.
@@ -632,17 +646,6 @@ const DWELLERS = 16;
 const DWELLERS_PER: Partial<Record<BuildingId, number>> = { houses: 10, hamlet: 12, gardens: 2, lamps: 2 };
 /** Libérés logés par chaque habitat du vallon, en plus des autres (les derniers venus de son type). */
 const HABITAT_DWELLERS = 3;
-/** Visiteurs qui font la navette entre deux habitats voisins, au plus. */
-const VALLEY_ROAMERS = 6;
-/**
- * Ce que dit un sauvage de passage dans un habitat (après la réplique de l'habitat), faute de
- * répliques à lui au bestiaire.
- */
-const VISITOR_LINES = [
-  'Je ne suis que de passage. Mais un coin taillé pour les Pokémon comme moi, ça ne se rate pas.',
-  'Les tiens dorment bien, ici. Je resterais bien un peu.',
-  'On m’a dit qu’au sud du lac, il y avait de la place pour nous. C’était vrai.',
-];
 /**
  * Lampadaire éteint : le Repaire n'a pas de cycle jour et nuit, et un
  * lampadaire allumé sous un ciel clair se voyait (retour de test). Les torches
@@ -702,6 +705,16 @@ export class Camp {
   private temple = { x: 0, y: 0, top: 0 };
   /** La coupelle devant l'atelier (pied du socle), et le nectar qui y est posé (icône, teinte ; vides sinon). */
   private lure: { x: number; y: number; icon: string; color: string } | null = null;
+  /**
+   * Les urnes des habitats du vallon (Save.habitatLures) : le pied de l'urne, le flacon et la teinte du
+   * nectar posé (vides sinon), et ce que dit l'invite quand on s'en approche (`hint` ; `can` : E y
+   * pose le nectar de son type).
+   */
+  private urns: { x: number; y: number; type: PokeType; icon: string; color: string; hint: string; can: boolean }[] = [];
+  /** L'urne dont on s'approche (indice dans `urns`), -1 sinon. */
+  private atUrn = -1;
+  /** E devant l'urne d'un habitat, avec son nectar en réserve : main.ts le pose. */
+  onLure: ((type: PokeType) => void) | null = null;
   /** Les parcelles mûres du potager : la plante à récolter, qui flotte au-dessus. */
   private beds: Bed[] = [];
   private near: Post | Talker | null = null;
@@ -793,6 +806,8 @@ export class Camp {
     this.stalls = [];
     this.jetty = null;
     this.lure = null;
+    this.urns = [];
+    this.atUrn = -1;
     this.beds = [];
     this.npcs.length = 0;
     this.layer.replaceChildren();
@@ -815,7 +830,7 @@ export class Camp {
     world: WorldMap,
     built: readonly BuildingId[],
     unlocked: readonly number[] = [],
-    craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten' | 'habitats'>> = { garden: [], nectar: null, candidates: [] },
+    craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten' | 'habitats' | 'habitatLures' | 'materials'>> = { garden: [], nectar: null, candidates: [] },
     shiny: readonly number[] = [],
   ): void {
     this.clear();
@@ -1030,6 +1045,22 @@ export class Camp {
     // décor de son type, pris au tileset et à Essentials. Les libérés du type s'y installent (plus bas).
     const valleyHomes = this.buildValley(world, craft.habitats ?? [], { put, ground, place, at });
     this.valleySpots = valleyHomes.map((h) => ({ x: h.floor.x, y: h.floor.y, name: h.habitat.name, type: h.habitat.type }));
+    for (const h of valleyHomes) {
+      if (!h.urn) continue;
+      const type = h.habitat.type;
+      const nid = nectarFor(type);
+      const l = craft.habitatLures?.[type];
+      const name = nid ? NECTARS[nid].name : 'nectar';
+      const stock = nid ? (craft.materials?.[nid] ?? 0) : 0;
+      const hint = l
+        ? l.left > 0
+          ? `${name} — un visiteur dans ${l.left} salle${l.left > 1 ? 's' : ''}`
+          : `${name} — ton visiteur est arrivé`
+        : stock > 0
+          ? `[E] Poser un ${name} (${stock} en réserve)`
+          : `Urne vide — il faut un ${name} (atelier de Queulorior)`;
+      this.urns.push({ x: h.urn.x, y: h.urn.y, type, icon: l ? (NECTARS[l.id]?.icon ?? '') : '', color: l ? (NECTAR_TINT[l.id] ?? '#ff9ac8') : '', hint, can: !l && stock > 0 });
+    }
 
     // Le feu, au cœur de la place, dans son cercle de pierres ; quatre rondins tout près, pour s'asseoir.
     // (Posée sur une bûche couchée, la flamme faisait bizarre : le tileset n'a pas de foyer, on
@@ -1546,12 +1577,19 @@ export class Camp {
 
     // Roigada, au pied du temple, à côté de l'escalier (qu'il ne bouche pas) : le gardien de la tour.
     posts.push(['temple', place.freeSpot(Math.floor(island.x) + 3, Math.floor(island.y) + 1, 3), 0]);
+    // Les visiteurs arrivés aux urnes du vallon (Save.habitatLures) : à côté de leur urne, ils
+    // attendent qu'on vienne leur parler, comme celui de l'atelier (`arg` : 1 + l'habitat, HABITATS).
+    for (const h of valleyHomes) {
+      const l = craft.habitatLures?.[h.habitat.type];
+      if (!h.urn || !l || l.left > 0) continue;
+      posts.push(['visitor', place.freeSpot(Math.floor(h.urn.x - 1.5), Math.floor(h.urn.y) + 1, 3), 0, 1 + HABITATS.indexOf(h.habitat)]);
+    }
     for (const [station, spot, rest, arg] of posts) {
       const news = document.createElement('div');
       news.className = 'room-label camp-news';
       news.hidden = true;
       this.layer.append(news);
-      const id = stationId(station, built, craft.nectar?.visitor, craft.candidates[arg ?? 0]?.species);
+      const id = station === 'visitor' && arg ? (craft.habitatLures?.[HABITATS[arg - 1].type]?.visitor ?? 0) : stationId(station, built, craft.nectar?.visitor, craft.candidates[arg ?? 0]?.species);
       const wander = station === 'recruit' ? { home: spot, radius: 2.2, goal: spot, wait: Math.random() * 2 } : undefined;
       this.posts.push({ station, actor: this.spawn(id, spot, rest, ['Idle']), rest, news, arg, wander });
     }
@@ -1710,20 +1748,15 @@ export class Camp {
       t.actor.swimBlend = 1;
       t.wander = { home: { ...s }, radius: 5, goal: { ...s }, wait: rng.range(0.5, 2), water: true };
     });
-    // Les habitants du vallon (deuxième passe du 8 décembre 2026, « qu'on puisse y retrouver un
-    // Pokémon ou deux qui traînent, voire trois ») : deux ou trois par habitat, ses libérés d'abord,
-    // puis des sauvages de passage du type (Habitat.visitors) pour qu'aucun ne reste vide. Le premier
-    // dort sur sa couche (DENS), le troisième aussi ; les nageurs barbotent dans la mare, au Tatami on
-    // frappe un mannequin, les autres flânent dans leur zone. Ils parlent de leur habitat d'abord.
+    // Les habitants du vallon : ses libérés du type, et eux seuls (12 décembre 2026, retour du joueur :
+    // « que des Pokémon débloqués qui aillent dans ces zones » ; il y avait d'abord des sauvages de
+    // passage, puis des navettes entre voisins). Un habitat sans libéré de son type reste vide :
+    // le nectar de son urne en attire un (Save.habitatLures). Le premier dort sur sa couche (DENS),
+    // le troisième aussi ; les nageurs barbotent dans la mare, au Tatami on frappe un mannequin, les
+    // autres flânent dans leur zone. Ils parlent de leur habitat d'abord.
     valleyHomes.forEach((home, h) => {
-      const want = 2 + (hash2(h, 3, 941) < 0.55 ? 1 : 0);
       const dwellers: { who: { id: number; shiny: boolean }; lines: string[] }[] = [];
       for (const [k, hm] of housed) if (hm === home) dwellers.push({ who: { id: unlocked[k], shiny: shiny.includes(k) }, lines: [home.habitat.line, ...persona(unlocked[k])] });
-      const pool = home.habitat.visitors.filter((id) => home.pond || !AQUATIC.has(id)).sort((a, b) => hash2(a, h, 947) - hash2(b, h, 947));
-      for (const id of pool) {
-        if (dwellers.length >= want) break;
-        dwellers.push({ who: { id, shiny: false }, lines: [home.habitat.line, ...(linesOf(id) ?? [VISITOR_LINES[(id + h) % VISITOR_LINES.length]])] });
-      }
       let beds = 0;
       let dummies = 0;
       dwellers.forEach(({ who, lines }, j) => {
@@ -1756,24 +1789,6 @@ export class Camp {
         this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines).wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
       });
     });
-    // Les visiteurs qui passent d'un habitat à l'autre (9 décembre 2026) : entre deux habitats bâtis
-    // voisins d'une même rangée, un sauvage du premier sur deux fait la navette par la promenade,
-    // comme le porteur d'eau (il s'attarde chez l'un, puis chez l'autre). Six au plus.
-    const pairs = valleyHomes.flatMap((a, h) => {
-      const b = valleyHomes.find((o) => o.cell.row === a.cell.row && Math.abs(o.cell.x0 - (a.cell.x0 + a.cell.w)) < 0.5);
-      return b && hash2(h, a.cell.row, 953) < 0.6 ? [{ a, b, h }] : [];
-    });
-    for (const { a, b, h } of pairs.slice(0, VALLEY_ROAMERS)) {
-      // Le dernier de la file des visiteurs : les premiers logent déjà chez lui (plus haut).
-      const pool = a.habitat.visitors.filter((id) => !AQUATIC.has(id)).sort((x, y) => hash2(x, h, 947) - hash2(y, h, 947));
-      const id = pool[pool.length - 1];
-      if (id === undefined) continue;
-      const stop = (home: ValleyHome, k: number) => place.freeSpot(Math.floor(home.floor.x + (k ? 2.5 : -2.5)), Math.floor(home.floor.y), 4);
-      const stops = [stop(a, 1), stop(b, 0)];
-      const lines = [`Un coup ici, un coup chez les voisins : de « ${a.habitat.name} » en « ${b.habitat.name} », je ne tiens pas en place.`, ...(linesOf(id) ?? [VISITOR_LINES[(id + h) % VISITOR_LINES.length]])];
-      const t = this.talk({ id, shiny: false }, stops[0], 2, ['Idle'], lines);
-      t.errand = { stops, i: 1, wait: 1 + hash2(h, 5, 957) * 4, carry: false, path: null, stuckT: 0 };
-    }
   }
 
   /**
@@ -1849,8 +1864,15 @@ export class Camp {
       const at = { x: cell.x0 + cell.w / 2, y: cell.y0 + cell.h / 2 };
       // Où l'on flâne, par défaut : du côté de la promenade (au sud de la rangée du nord, au nord de celle du sud).
       const floorY = at.y + (cell.row === 0 ? 2.4 : cell.row === 2 ? -2.4 : 0);
-      const home: ValleyHome = { habitat: h, cell, at, floor: { x: at.x, y: floorY, rx: 5.5, ry: 1.4 }, beds: [], pond: null, dummies: [] };
+      const home: ValleyHome = { habitat: h, cell, at, floor: { x: at.x, y: floorY, rx: 5.5, ry: 1.4 }, beds: [], pond: null, dummies: [], urn: null };
       this.decorateHabitat(world, home, { ...t, grounds }, 9100 + i * 7, zoneArea(i, hub, builtIdx));
+      // L'urne à nectar (Save.habitatLures) : une urne de pierre au bout du coin où l'on flâne, du
+      // côté du milieu du vallon ; on y pose le nectar qui attire le type de l'habitat.
+      const f = home.floor;
+      const side = cell.x0 + cell.w / 2 < hub.x ? 1 : -1;
+      const u = t.place.freeSpot(Math.floor(f.x + side * (f.rx + 0.5)), Math.floor(f.y), 4);
+      t.put(ALTAR_PROPS.urns[0], u.x, u.y);
+      home.urn = { x: u.x, y: u.y };
       world.zones!.push({ x: cell.x0, y: cell.y0, w: cell.w, h: cell.h + (cell.row === 2 ? 1.5 : 0), ...ZONE_LOOK[h.type] });
       return home;
     });
@@ -2043,6 +2065,13 @@ export class Camp {
      */
     const den = DENS[home.habitat.type];
     const bed = (dx: number, dy: number) => {
+      if ('spot' in den) {
+        // Une place où l'on s'allonge sur ce qui est déjà là (le tatami) : rien à poser, rien qui bloque.
+        const sleep = { x: c.x + dx, y: c.y + dy };
+        t.place.take(sleep);
+        home.beds.push(sleep);
+        return;
+      }
       if ('sprite' in den) {
         const sp = den.sprite[home.beds.length % den.sprite.length];
         const span = Math.max(1, sp.trunk);
@@ -2225,8 +2254,8 @@ export class Camp {
           { x: c.x + 0.5, y: c.y + 3.5 },
           { x: c.x + 6.5, y: c.y + 3.5 },
         ];
-        bed(-4.6, -2.6);
-        bed(6, -2.6);
+        bed(-2.6, 1.3);
+        bed(2.6, 1.3);
         put(CAMP_PROPS.torch, 4.2, -1.2);
         scatter([PROPS.boulder[1], TOWN_DECOR.crates], 2, { gap: 2.4 });
         break;
@@ -2303,18 +2332,31 @@ export class Camp {
         break;
       }
       case 'electric': {
-        // Centrale : des champs de lampadaires allumés (« des champs électriques ») sur une herbe
-        // sèche ; au milieu, une dalle, la borne et le soigneur ; des éclats jaunes qui luisent, et des
-        // étincelles qui crépitent (ZONE_LOOK).
+        // Centrale (12 décembre 2026, retour du joueur : « on dirait pas vraiment une centrale
+        // électrique […] avoir des murs et tout ») : une enceinte de dalles grises, ses machines au
+        // fond (la turbine, le générateur, le réacteur, des bonbonnes : POWER_PLANT, pris à la planche
+        // d'usine d'Essentials) et le poste de contrôle devant ; une barrière électrique de part et
+        // d'autre de l'entrée ; des pylônes (les lampadaires allumés) aux quatre coins, sur l'herbe
+        // sèche. Ses habitants dorment dehors, sur des tapis de circuits (DENS) ; on flâne dans la
+        // cour, entre les machines et la barrière. Des éclats jaunes, des étincelles (ZONE_LOOK).
+        home.floor = { x: c.x, y: c.y - 0.1, rx: 3.6, ry: 0.5 };
         lane(zone, [GROUND.dry]);
-        lane(shape(0, -0.4, 3.4, 1.8, 4, 0.2), LANE.squares);
-        put(CAMP_PROPS.pc, -0.7, -0.4);
-        put(CAMP_PROPS.healer, 1.1, -0.4);
-        for (const dx of [-6, -3, 3, 6]) for (const dy of [-3.2, 2.9]) put(LAMP, dx, dy);
-        bed(-4.6, 0.2);
-        bed(4.6, 0.2);
-        scatter([glowShard(0, '255,226,90'), glowShard(1, '255,226,90')], 7, { blocks: false, gap: 1.4 });
-        scatter(PROPS.boulder, 2, { gap: 2.4 });
+        const slab = lane(shape(0, -1.4, 6.6, 2.9, 6, 0.08), LANE.squares);
+        // (Les éclats et les rochers restent sur l'herbe, hors de l'enceinte.)
+        const outside = zone.map((v, i) => (v && !slab[i] ? 1 : 0));
+        put(POWER_PLANT.turbine, -4.2, -1.7);
+        put(POWER_PLANT.generator, -1.3, -1.8);
+        put(POWER_PLANT.reactor, 1.3, -1.8);
+        put(POWER_PLANT.tanks, 3.5, -1.8);
+        put(POWER_PLANT.tanks, 4.6, -1.8);
+        put(CAMP_PROPS.pc, -5.4, 0.5);
+        put(POWER_PLANT.fence, -4.5, 1.5);
+        put(POWER_PLANT.fence, 4.5, 1.5);
+        for (const [dx, dy] of [[-7.2, -3.6], [7.2, -3.6], [-7.2, 3.6], [7.2, 3.6]] as const) put(LAMP, dx, dy);
+        bed(-4.6, 3.3);
+        bed(4.6, 3.3);
+        scatter([glowShard(0, '255,226,90'), glowShard(1, '255,226,90')], 5, { blocks: false, gap: 1.4, area: outside });
+        scatter(PROPS.rockSmall, 2, { gap: 2.4, area: outside });
         break;
       }
       case 'fire': {
@@ -2562,7 +2604,9 @@ export class Camp {
     if (this.atBoard) near = null;
     // Le passeur : se tenir sur sa rive l'emporte sur tout voisin (lui compris, qui sinon bavarde).
     this.atFerry = this.ferries.findIndex((f) => Math.hypot(player.x - f.stand.x, player.y - f.stand.y) < FERRY_REACH);
-    if (this.atFerry >= 0 || this.atGate || this.atTemple) {
+    // L'urne d'un habitat : juste devant elle, elle l'emporte sur un habitant qui passe.
+    this.atUrn = this.urns.findIndex((u) => Math.hypot(player.x - u.x, player.y - (u.y + 0.7)) < URN_REACH);
+    if (this.atFerry >= 0 || this.atGate || this.atTemple || this.atUrn >= 0) {
       near = null;
       this.atBoard = false;
     }
@@ -2608,6 +2652,11 @@ export class Camp {
     this.mark.classList.toggle('open', Boolean(near && 'station' in near));
     this.renderPrompt();
     if (input.interact && this.atBoard) return void this.open('map');
+    if (input.interact && this.atUrn >= 0) {
+      const u = this.urns[this.atUrn];
+      if (u.can && this.onLure) this.onLure(u.type);
+      return;
+    }
     if (input.interact && this.atFerry >= 0) {
       const path = this.waterPath(world, this.ferries[this.atFerry].boat, this.ferries[1 - this.atFerry].boat);
       let len = 0;
@@ -2838,7 +2887,7 @@ export class Camp {
 
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;
@@ -2865,6 +2914,12 @@ export class Camp {
     if (jetty) out.push({ y: -Infinity, draw: (b, camX, camY, k) => this.drawSprite(b, camX, camY, k, CAMP_PROPS.jetty, jetty.x, jetty.y) });
     const lure = this.lure;
     if (lure) out.push({ y: lure.y * TILE + 1, draw: (b, camX, camY, k) => this.drawLure(b, camX, camY, k, lure, time) });
+    // Le flacon posé au pied de l'urne d'un habitat, un peu devant elle, et son parfum.
+    for (const u of this.urns) {
+      if (!u.color) continue;
+      const at = { ...u, x: u.x + 0.6, y: u.y + 0.35 };
+      out.push({ y: at.y * TILE + 1, draw: (b, camX, camY, k) => this.drawLure(b, camX, camY, k, at, time) });
+    }
     for (const bed of this.beds) out.push({ y: bed.y * TILE, draw: (b, camX, camY, k) => this.drawBed(b, camX, camY, k, bed, time) });
     // Les tables juste devant l'auvent (son pied), sinon il les recouvre.
     for (const st of this.stalls) out.push({ y: st.y * TILE + 1, draw: (b, camX, camY, k) => this.drawStall(b, camX, camY, k, st, time) });
@@ -2997,7 +3052,8 @@ export class Camp {
 
   /** Allume le repère « ! » des postes qui ont du neuf, éteint les autres. */
   setNews(news: ReadonlySet<string>): void {
-    for (const p of this.posts) p.news.hidden = !news.has(p.station);
+    // (Le visiteur d'une urne du vallon n'est là qu'une fois arrivé : il a toujours sa pastille.)
+    for (const p of this.posts) p.news.hidden = !news.has(p.station) && !(p.station === 'visitor' && p.arg);
   }
 
   placeLabels(proj: Projector): void {

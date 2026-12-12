@@ -2111,6 +2111,44 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Les urnes du vallon (13 décembre 2026)
+
+Retour de partie du 12 décembre 2026 : « je veux que ce soit que des Pokémon débloqués qui aillent
+dans ces zones. Et […] dans chacune de ces zones, une espèce d'encens spécial qui peut permettre de
+faire venir des Pokémon […] les encens qu'on crée avec le [Queulorior] » ; « une suite un peu plus
+logique entre les enchaînements » ; « la centrale électrique, on dirait pas vraiment une centrale » ;
+« un espèce de tatami, on peut même pas aller dessus ».
+
+- **Que des libérés** (`run/camp.ts`, `build`) : un habitat ne loge que les libérés de son type (trois
+  au plus, les derniers venus). Plus de sauvages de passage ni de navettes entre voisins
+  (`Habitat.visitors` et `VALLEY_ROAMERS` retirés) : un habitat sans libéré de son type reste vide.
+- **Les urnes** (`Camp.urns`, `Save.habitatLures`, `meta/crafting.ts`, `nectarFor`) : chaque habitat a
+  une urne de pierre au bout de son coin de flâne. Les quatre nectars de Queulorior se partagent les
+  dix-huit types, un chacun : devant l'urne, l'invite dit lequel il faut et combien on en a ; E le
+  pose (`camp.onLure`, main.ts). Le visiteur se choisit tout de suite (`lureVisitor`, ui/campscreen.ts :
+  une forme de base de la faune, pas encore libérée, pas légendaire, du type de l'habitat, ni déjà
+  attendue par un autre nectar), arrive en `NECTAR_ROOMS` salles franchies en run (`tickCraft` rend les
+  types arrivés, une notification le dit), et attend à côté de l'urne, pastille allumée
+  (`posts`, station `visitor` avec `arg` = 1 + l'habitat). Lui parler ouvre l'écran du visiteur de
+  l'atelier, avec sa réplique ; accueilli, il est libéré et s'installe dans l'habitat.
+- **Un vallon dans l'ordre** (`meta/habitats.ts`, `VALLEY_ORDER` ; `habitatCell` et `zoneArea` passent
+  par la place de chaque habitat, le plan de Charpenti aussi) : chaque zone touche celles qui lui
+  ressemblent. Au bord du lac, la Banquise, la Mare, le Marais, le Sous-bois, le Jardin, le Pâturage ;
+  au milieu, le Perchoir, la Fontaine, le Sanctuaire, le Tatami, la Forge, la Centrale ; au sud, le
+  Cimetière, la Falaise, l'Éboulis, le Nid du dragon, la Dune, la Coulée de lave. HABITATS garde
+  l'ordre du bâtisseur (ses prix).
+- **La Centrale** (`world/tiles.ts`, `POWER_PLANT`) : une enceinte de dalles, la turbine, le
+  générateur, le réacteur au bouton rouge et des bonbonnes au fond (Factory interior.png
+  d'Essentials, recopiée dans l'atlas), le poste de contrôle, la barrière électrique de l'arène
+  d'Électhor de part et d'autre de l'entrée, des pylônes aux quatre coins ; les éclats et les rochers
+  restent sur l'herbe, dehors.
+- **Le Tatami** : plus de natte à part qui bloquait le passage ; on dort à même le grand tatami, qui
+  se traverse (`DENS`, `{ spot: true }`).
+- Essayé sous `?debug` : les dix-huit urnes ; un Nectar Ardent posé à la Coulée de lave (visiteur
+  Funécire, Spectre/Feu), cinq salles, Funécire à côté de l'urne, accueilli, installé dans la zone ;
+  le tatami sans case bloquée ; la Centrale. `tsc` et `vite build` passent. Pas fait : la traversée de
+  Lokhlass plus fluide (« pas très grave »).
+
 ## Des combats plus longs (12 décembre 2026)
 
 Retour de partie du 12 décembre 2026 : « le jeu est trop simple. Il faudrait que les Pokémon
@@ -2167,8 +2205,9 @@ derrière un arbre » à la Banquise.
   Ailleurs, des tapis d'Essentials (Interior general.png, 3 × 3 cases, recopiés dans l'atlas,
   `DEN_RUGS`) : une serviette de plage à la Mare, une natte orange à la Dune, un tapis de circuits à
   la Centrale, le tapis de méditation au Sanctuaire, le rose à la Fontaine, le bleu-gris à la Forge,
-  le coussin orange de l'arène du feu (Gyms interior.png) à la Coulée de lave ; les nattes du
-  tatami au Tatami. Ou bien on dort au pied d'un décor : devant un tipi à la Banquise (elle en a
+  le coussin orange de l'arène du feu (Gyms interior.png) à la Coulée de lave ; à même le
+  grand tatami au Tatami (13 décembre : une natte à part bloquait le passage).
+  Ou bien on dort au pied d'un décor : devant un tipi à la Banquise (elle en a
   deux), contre un tronc couché au Sous-bois, au pied d'un massif au Jardin, d'un champignon géant
   au Marais, d'un arbre creux au Cimetière, d'un gros rocher à l'Éboulis, d'un arbre sombre à la
   Falaise.

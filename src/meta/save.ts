@@ -51,6 +51,13 @@ export interface Save {
    */
   nectar: { id: string; left: number; visitor: number } | null;
   /**
+   * Nectars posés dans l'urne d'un habitat du vallon (12 décembre 2026, retour du joueur : « dans
+   * chacune de ces zones, une espèce d'encens spécial qui peut permettre de faire venir des Pokémon »),
+   * par type d'habitat : comme celui de l'atelier, son visiteur (une forme de base pas encore
+   * débloquée, du type de l'habitat) arrive quand `left` tombe à 0 et attend dans la zone.
+   */
+  habitatLures: Partial<Record<PokeType, { id: string; left: number; visitor: number }>>;
+  /**
    * Missions de Démolosse (ExpeditionManager._active), une case par
    * emplacement : null s'il est libre ; `left` : salles qui restent à
    * franchir en run, 0 quand le Pokémon est rentré (reste à récolter).
@@ -223,6 +230,7 @@ const DEFAULTS: Save = {
   materials: {},
   garden: [],
   nectar: null,
+  habitatLures: {},
   missions: [],
   quests: { active: [], progress: {}, done: [] },
   contracts: { list: [], seed: 0 },
@@ -348,6 +356,13 @@ export function migrate(save: Save): Save {
   save.builtAt = save.builtAt && typeof save.builtAt === 'object' ? save.builtAt : {};
   save.bunks = Math.max(0, Math.floor(Number(save.bunks) || 0));
   save.habitats = Array.isArray(save.habitats) ? [...new Set(save.habitats.filter(isHabitat))] : [];
+  // Un nectar d'habitat inconnu, ou posé dans un habitat qui n'est pas (ou plus) bâti, s'oublie.
+  const lures = save.habitatLures && typeof save.habitatLures === 'object' ? save.habitatLures : {};
+  save.habitatLures = {};
+  for (const [type, l] of Object.entries(lures)) {
+    if (!isHabitat(type) || !save.habitats.includes(type) || !l || !(l.id in NECTARS) || !Number.isInteger(l.visitor)) continue;
+    save.habitatLures[type] = { id: l.id, left: Math.max(0, Math.floor(Number(l.left) || 0)), visitor: l.visitor };
+  }
   const rec = (save.records ?? {}) as Partial<Save['records']>;
   save.records = { rooms: Math.max(0, Number(rec.rooms) || 0), kos: Math.max(0, Number(rec.kos) || 0), fastestWin: Number(rec.fastestWin) > 0 ? Number(rec.fastestWin) : null };
   save.newsSeen = save.newsSeen && typeof save.newsSeen === 'object' ? save.newsSeen : {};

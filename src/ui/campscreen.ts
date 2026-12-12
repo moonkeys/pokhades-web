@@ -17,7 +17,7 @@ import { BIOME_MATERIAL, CRAFTED_TMS, GARDEN, MATERIALS, NECTARS, NECTAR_ROOMS, 
 import { BIOME_GRUNTS, GRUNT_THEMES } from '../data/grunts';
 import { BIOMES } from '../world/biomes';
 import { MISSIONS, available, busy, collect, mission, missionSlots, open as missionOpen, recall, rewardText, send, type Mission, type MissionId } from '../meta/missions';
-import { HABITATS, HABITAT_LEVELS, habitatCost, habitatsFor, typesOf } from '../meta/habitats';
+import { HABITATS, VALLEY_ORDER, HABITAT_LEVELS, habitatCost, habitatsFor, typesOf } from '../meta/habitats';
 import { NICK_MAX, capacity, isBaseForm, isShiny, type Candidate, ownsShiny, recruitThreshold, welcomeMon, level, monName, ownedSpecies, ownsSpecies, roster as rosterIds, speciesOf, startLevel, type Save } from '../meta/save';
 import { oddsText } from '../meta/shiny';
 import { natureText, applyTraits } from '../meta/mons';
@@ -93,6 +93,18 @@ export interface SpeciesData {
   types: string[];
   levelUp: { level: number; name: string }[];
   learnable: Set<string>;
+}
+
+/**
+ * Le visiteur d'un nectar (meta/crafting.ts, pickVisitor) : une forme de base de la faune, pas encore
+ * débloquée, pas légendaire, ni déjà attendue par un autre nectar (l'atelier, les urnes du vallon) ;
+ * `type` : seulement de ce type (l'urne d'un habitat). null : plus personne à attirer.
+ */
+export async function lureVisitor(save: Save, nectar: string, type?: string): Promise<number | null> {
+  const waited = new Set([save.nectar?.visitor, ...Object.values(save.habitatLures ?? {}).map((l) => l?.visitor)]);
+  const ids = [...new Set(Object.values(FAUNA).flat())].filter((s) => isBaseForm(s) && !ownsSpecies(save, s) && !LEGENDARY_SPECIES.includes(s) && !waited.has(s));
+  const data = await Promise.all(ids.map((s) => species(s)));
+  return pickVisitor(save, nectar, data.filter((d) => !type || d.types.includes(type)).map((d) => ({ id: d.id, types: d.types })));
 }
 
 const speciesCache = new Map<number, Promise<SpeciesData>>();
@@ -919,9 +931,7 @@ export class CampScreen {
   private async placeNectar(id: string, ctx: CampCtx): Promise<void> {
     const save = ctx.save;
     if (save.nectar || (save.materials[id] ?? 0) <= 0) return sfx('buzzer');
-    const ids = [...new Set(Object.values(FAUNA).flat())].filter((s) => isBaseForm(s) && !ownsSpecies(save, s) && !LEGENDARY_SPECIES.includes(s));
-    const data = await Promise.all(ids.map((s) => species(s)));
-    const visitor = pickVisitor(save, id, data.map((d) => ({ id: d.id, types: d.types })));
+    const visitor = await lureVisitor(save, id);
     if (visitor === null) {
       sfx('buzzer');
       ctx.notify('Atelier', `Plus personne ne viendra pour le ${NECTARS[id].name} : tous ceux qu’il attire vivent déjà au Repaire.`, CAMP_NPCS.craft);
@@ -1650,7 +1660,8 @@ export class CampScreen {
     el('span', '', head, `${owned.length} / ${HABITATS.length} bâtis`);
     el('div', 'cs-valley-lake', plan, owned.length ? 'Le lac · Lokhlass y fait traverser jusqu’au vallon' : 'Le lac');
     const grid = el('div', 'cs-valley-grid', plan);
-    for (const h of HABITATS) {
+    // (Dans l'ordre de leurs places au vallon, VALLEY_ORDER, pas dans celui du bâtisseur.)
+    for (const h of VALLEY_ORDER.map((type) => HABITATS.find((x) => x.type === type)!)) {
       const done = owned.includes(h.type);
       const cell = el('div', `cs-valley-cell${done ? ' built' : ''}`, grid, h.name);
       cell.style.setProperty('--c', typeColor(h.type));

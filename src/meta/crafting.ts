@@ -83,7 +83,11 @@ export const MATERIALS: Record<string, Material> = {
 
 export const materialName = (id: string): string => MATERIALS[id]?.name ?? id;
 
-/** Les nectars de l'atelier : les types qu'ils attirent (au moins un en commun suffit). */
+/**
+ * Les nectars de l'atelier : les types qu'ils attirent (au moins un en commun suffit). Les quatre se
+ * partagent les dix-huit types, un type chacun : l'urne d'un habitat du vallon ne prend que le
+ * nectar de son type (nectarFor).
+ */
 export const NECTARS: Record<string, { name: string; icon: string; types: readonly string[]; desc: string }> = {
   'nectar-flower': { name: 'Nectar Fleuri', icon: 'ROSEINCENSE', types: ['grass', 'bug', 'fairy', 'flying', 'normal'], desc: 'Attire les Pokémon Plante, Insecte, Fée, Vol et Normal.' },
   'nectar-sea': { name: 'Nectar Marin', icon: 'SEAINCENSE', types: ['water', 'ice', 'dragon'], desc: 'Attire les Pokémon Eau, Glace et Dragon.' },
@@ -202,7 +206,7 @@ export function harvest(save: Save, plot: number): { plant: string; n: number } 
  * Une salle franchie en run : le potager pousse (s'il est bâti), le nectar
  * posé attend son visiteur. Rend ce qui vient d'arriver, pour l'annoncer.
  */
-export function tickCraft(save: Save): { ripe: number; visitor: boolean } {
+export function tickCraft(save: Save): { ripe: number; visitor: boolean; lured: string[] } {
   let ripe = 0;
   if (save.built.includes('field')) {
     for (const p of save.garden) {
@@ -212,7 +216,10 @@ export function tickCraft(save: Save): { ripe: number; visitor: boolean } {
   }
   const n = save.nectar;
   const visitor = Boolean(n && n.left > 0 && --n.left === 0);
-  return { ripe, visitor };
+  // Les nectars des urnes du vallon (Save.habitatLures) : les types dont le visiteur vient d'arriver.
+  const lured: string[] = [];
+  for (const [type, l] of Object.entries(save.habitatLures ?? {})) if (l && l.left > 0 && --l.left === 0) lured.push(type);
+  return { ripe, visitor, lured };
 }
 
 /**
@@ -245,3 +252,6 @@ export function pickVisitor(save: Save, nectar: string, candidates: readonly { i
   if (!from.length) return null;
   return from[Math.floor(hash2(save.runs, from.length, 4241) * from.length)].id;
 }
+
+/** Le nectar qui attire un type : celui que prend l'urne de son habitat (Save.habitatLures). */
+export const nectarFor = (type: string): string | null => Object.keys(NECTARS).find((id) => NECTARS[id].types.includes(type)) ?? null;
