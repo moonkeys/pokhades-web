@@ -100,8 +100,8 @@ export const habitatLevels = (habitats: readonly string[], species: number): num
 export const isHabitat = (t: unknown): t is PokeType => HABITATS.some((h) => h.type === t);
 
 /**
- * La place de chaque habitat au vallon (run/camp.ts, habitatCell) : trois rangées de six, d'ouest en
- * est, la rangée du nord au bord du lac. Retour du joueur (8 décembre 2026) : « la glace tout à
+ * L'ordre des habitats au vallon (run/camp.ts, VALLEY_SEEDS, qui en place les germes ; le plan de
+ * Charpenti, une grille de six sur trois) : d'ouest en est, en trois bandes, celle du nord au bord du lac. Retour du joueur (8 décembre 2026) : « la glace tout à
  * gauche, la lave tout à droite ». Puis (12 décembre 2026) : « une suite un peu plus logique entre
  * les enchaînements » : chaque zone touche celles qui lui ressemblent. Du froid à l'ouest au feu à
  * l'est, des eaux au nord (près du lac) à la roche au sud :

@@ -2111,6 +2111,35 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Un vallon aux zones libres (13 décembre 2026)
+
+Suite du même retour : « la façon dont tu répartis les biomes, de gauche à droite sur plein de
+rectangles qui s'enchaînent comme ça, c'est un peu bizarre […] la glace sort un peu de nulle part » ;
+« l'espace magma, on peut améliorer » ; « tout de dragon, il est très chelou ».
+
+- **Plus de grille** (`run/camp.ts`, `VALLEY_SEEDS`, `valleyOwner`) : chaque habitat a son germe, posé
+  librement (en trois bandes décalées, du froid à l'ouest au feu à l'est, des eaux au nord à la roche
+  au sud, comme VALLEY_ORDER), et sa taille. Une case du vallon revient au germe le plus proche, la
+  distance divisée par sa taille et mesurée sur un plan tordu par deux bruits lisses : des zones de 11
+  à 23 cases de large, de formes toutes différentes, qui s'emboîtent comme des alvéoles, aux lisières
+  sinueuses. Le bord du vallon ondule lui aussi. Mis en cache par position du feu.
+- **Ce qui en découle** : le cadre d'une zone (`habitatCell`) est le rectangle de ses cases ; son décor
+  se pose autour de son germe (`seedAt`) ; sa poche dans la forêt suit sa forme (`regionPockets`, de
+  petits ronds semés sur ses cases) ; son terrain (`zoneArea`) va jusqu'à la lisière d'une voisine
+  bâtie et s'arrête `ZONE_INSET` plus tôt face à la forêt ; le chemin de terre s'efface là où tout
+  autour est bâti (`between`, en sondant les cases voisines) ; les promenades serpentent davantage ;
+  le piquet d'une zone à bâtir se plante au bord de la promenade, à hauteur de son germe.
+- **La Coulée de lave, un volcan** : un cône de roche brune sur la cendre, son cratère plein de lave au
+  sommet, l'escalier taillé dans son flanc entre deux braseros, l'urne en haut ; deux grandes coulées
+  à son pied, de part et d'autre (grandes et peu bruitées : l'autotuile de la lave a des angles
+  droits, une petite nappe bruitée finissait en croix).
+- **Le Nid du dragon, un piton** : sur une steppe d'herbe sèche, un piton de roche brune ; au sommet,
+  le grand nid de paille où dorment ses habitants et le cristal qui luit ; l'escalier, l'urne en
+  haut ; plus de lave (le volcan est à côté).
+- Essayé sous `?debug`, les dix-huit habitats bâtis : la Banquise contre la Fontaine et la Mare, le
+  Perchoir et son escalier, le volcan, le piton. `tsc` et `vite build` passent. Le plan de Charpenti
+  reste une grille (un schéma).
+
 ## Le duel du visiteur, les falaises du vallon (13 décembre 2026)
 
 Retour de partie du 13 décembre 2026 (capture d'une falaise à l'appui) : le passager de Lokhlass

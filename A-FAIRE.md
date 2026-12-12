@@ -1183,6 +1183,13 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- Un vallon aux zones libres (13 décembre 2026, README) : plus de grille ;
+  des zones de formes et de tailles variées autour de leurs germes ; un volcan
+  à la Coulée de lave, un piton et son nid au Nid du dragon. À juger en jeu :
+  la place de chaque germe (une zone trop étroite, une voisine mal choisie) ;
+  le temps de construction du camp (le partage des cases est en cache). Pas
+  fait : le plan de Charpenti, encore une grille ; les autres zones à rendre
+  crédibles (Forge, Pâturage…).
 - Le duel du visiteur, les falaises du vallon (13 décembre 2026, README) :
   le visiteur d'une urne se bat en duel dans une arène avant de rejoindre la
   rébellion ; Lokhlass porte son passager sur le dos ; plus de rayons à la

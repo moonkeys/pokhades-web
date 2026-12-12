@@ -9,7 +9,7 @@ import type { BuildingId } from '../meta/catalog';
 import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS, nectarFor } from '../meta/crafting';
 import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
-import { HABITATS, typesOf, VALLEY_ORDER, type Habitat, type PokeType } from '../meta/habitats';
+import { HABITATS, typesOf, type Habitat, type PokeType } from '../meta/habitats';
 import type { ParticleKind } from '../world/biomes';
 import { blobTile, CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_W, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
 import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DEN_RUGS, DOJO_HALL, DOJO_MAT, EXTRA, POWER_PLANT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
@@ -397,24 +397,21 @@ const POSTS = {
  * Deuxième passe, le même jour (« la zone au sud plus large, chaque zone plus grande […] la glace
  * tout à gauche, la lave tout à droite, tu traverses un désert, des champs électriques ») : trois
  * rangées de six zones de 16 × 10 cases (quatre fois les parcelles d'avant), une par habitat dans
- * l'ordre de HABITATS, chacune couverte de son terrain. Une zone pas encore bâtie reste de la forêt,
+ * l'ordre de HABITATS, chacune couverte de son terrain (le 13 décembre 2026, la grille cède la place
+ * à des zones libres : VALLEY_SEEDS). Une zone pas encore bâtie reste de la forêt,
  * un piquet au bord de la promenade : bâtir défriche le vallon, comme le reste du camp.
  * Tout est en cases, depuis le feu (`hub`), comme POSTS.
  */
 const VALLEY = {
-  /** Les six colonnes : bord ouest de la première, largeur de chacune. */
-  x0: -48,
-  colW: 16,
-  /** Les trois rangées : haut et bas de chacune. */
-  rows: [
-    [45.6, 56.3],
-    [58.8, 69.3],
-    [71.8, 82.4],
-  ],
-  /** Les deux promenades, entre les rangées, d'ouest en est (une légère ondulation). */
+  /**
+   * Le cadre du vallon (13 décembre 2026 : il n'est plus découpé en grille, cf. VALLEY_SEEDS) ; son
+   * bord ondule vers l'intérieur (valleyOwner).
+   */
+  box: { x0: -48, x1: 48, y0: 45.6, y1: 84.4 },
+  /** Les deux promenades, d'ouest en est, qui serpentent entre les zones. */
   walks: [
-    [[-46.5, 57.6], [-24, 57.3], [0, 57.8], [24, 57.3], [46.5, 57.6]],
-    [[-46.5, 70.6], [-24, 70.9], [0, 70.4], [24, 70.9], [46.5, 70.6]],
+    [[-46.5, 58.2], [-36, 56.6], [-24, 58.6], [-12, 57], [0, 58.8], [12, 57.2], [24, 59], [36, 56.8], [46.5, 58.4]],
+    [[-46.5, 71.4], [-36, 72.6], [-24, 70.4], [-12, 72], [0, 70.6], [12, 72.4], [24, 70.6], [36, 72.2], [46.5, 70.8]],
   ],
   /** Les sentiers, de la berge à la première promenade (points d'une courbe lissée), entre deux colonnes. */
   west: [[-20, 21], [-29, 24], [-36, 30], [-37.5, 37], [-35.5, 43], [-32.6, 49], [-32, 57.5]],
@@ -430,8 +427,39 @@ const VALLEY = {
 /** Demi-largeur (cases) du chemin de terre des sentiers et des promenades, et de leur trouée dans la forêt. */
 const TRAIL_R = 1.15;
 const TRAIL_POCKET = 2.3;
-/** Colonnes du vallon (les rangées en ont chacune autant). */
-const VALLEY_COLS = 6;
+/**
+ * Les zones du vallon, libres (13 décembre 2026, retour du joueur : « la façon dont tu répartis les
+ * biomes, de gauche à droite sur plein de rectangles qui s'enchaînent, c'est un peu bizarre […] la
+ * glace sort un peu de nulle part ») : plus de grille de rectangles égaux. Chaque habitat a son germe
+ * (en cases, depuis le feu) et sa taille `r` ; une case du vallon va au germe le plus proche, la
+ * distance divisée par sa taille, et mesurée sur un plan tordu par un bruit lisse (valleyOwner) : des
+ * zones de formes et de tailles variées, aux lisières sinueuses, qui s'emboîtent comme des alvéoles
+ * (les germes sont décalés d'une bande à l'autre). L'ordre reste celui de VALLEY_ORDER (meta/habitats.ts),
+ * du froid à l'ouest au feu à l'est, des eaux au nord à la roche au sud ; `row`, la bande (0 au bord du
+ * lac), dit de quel côté est la promenade (le coin où l'on flâne s'y tourne).
+ */
+const VALLEY_SEEDS: Record<PokeType, { x: number; y: number; r: number; row: number }> = {
+  ice: { x: -40, y: 51, r: 1.15, row: 0 },
+  water: { x: -23, y: 50, r: 1.05, row: 0 },
+  poison: { x: -7, y: 52, r: 1, row: 0 },
+  bug: { x: 9, y: 50.5, r: 0.95, row: 0 },
+  grass: { x: 25, y: 52, r: 1, row: 0 },
+  normal: { x: 41, y: 50.5, r: 1.1, row: 0 },
+  flying: { x: -41, y: 65.5, r: 1.1, row: 1 },
+  fairy: { x: -28, y: 63, r: 0.95, row: 1 },
+  psychic: { x: -13, y: 65.5, r: 0.9, row: 1 },
+  fighting: { x: 2, y: 63.5, r: 1, row: 1 },
+  steel: { x: 17, y: 65.5, r: 0.95, row: 1 },
+  electric: { x: 33, y: 63.5, r: 1.05, row: 1 },
+  ghost: { x: -37, y: 78.5, r: 1, row: 2 },
+  dark: { x: -21, y: 77, r: 1.05, row: 2 },
+  rock: { x: -6, y: 78.5, r: 0.95, row: 2 },
+  dragon: { x: 9, y: 77, r: 1, row: 2 },
+  ground: { x: 22, y: 78.5, r: 0.95, row: 2 },
+  fire: { x: 38, y: 77, r: 1.3, row: 2 },
+};
+/** Retrait (cases) d'une zone bâtie face à la forêt (une voisine à bâtir, le bord du vallon). */
+const ZONE_INSET = 0.9;
 /**
  * L'ambiance de chaque zone du vallon (WorldMap.zones, renderer.ts) : une teinte posée en douceur sur
  * son cadre, et ses particules. Retour du joueur : « avec les effets, tu vois » : il neige sur la
@@ -464,36 +492,6 @@ const ZONE_LOOK: Record<PokeType, { tint?: string; alpha?: number; particles?: P
   dragon: { tint: '#a080e0', alpha: 0.12 },
 };
 
-/** La place au vallon (VALLEY_ORDER : rangée × 6 + colonne) du `i`-ième habitat (l'ordre de HABITATS). */
-const slotOf = (i: number): number => VALLEY_ORDER.indexOf(HABITATS[i].type);
-/** L'habitat (indice dans HABITATS) à la place `slot` du vallon. */
-const habitatAt = (slot: number): number => HABITATS.findIndex((h) => h.type === VALLEY_ORDER[slot]);
-
-/** Le cadre de la zone du `i`-ième habitat (l'ordre de HABITATS), à sa place (VALLEY_ORDER), en cases. */
-export function habitatCell(i: number, hub: { x: number; y: number } = { x: CAMP_W / 2, y: 19 }): Cell {
-  const slot = slotOf(i);
-  const row = Math.floor(slot / VALLEY_COLS);
-  const [top, bottom] = VALLEY.rows[row];
-  return { x0: hub.x + VALLEY.x0 + (slot % VALLEY_COLS) * VALLEY.colW, y0: hub.y + top, w: VALLEY.colW, h: bottom - top, row };
-}
-
-/**
- * Le bruit lisse d'une lisière entre deux zones voisines du vallon, en cases (environ ±1,45) : la
- * frontière `id`, au point `t` de son tracé. Deux ondes de bruit de valeur (une large, une fine),
- * pour une lisière qui serpente sans dents de scie.
- */
-function seam(id: number, t: number): number {
-  const wave = (scale: number, salt: number) => {
-    const k = t / scale;
-    const i = Math.floor(k);
-    const f = k - i;
-    const a = hash2(i, id, salt) * 2 - 1;
-    const b = hash2(i + 1, id, salt) * 2 - 1;
-    return a + (b - a) * f * f * (3 - 2 * f);
-  };
-  return wave(4, 4271) * 1.1 + wave(1.6, 4273) * 0.35;
-}
-
 /** Bruit de valeur lisse (0 à 1) : le réseau de hash2, interpolé en douceur. */
 function smoothNoise(x: number, y: number, salt: number): number {
   const ix = Math.floor(x);
@@ -508,45 +506,96 @@ function smoothNoise(x: number, y: number, salt: number): number {
 /** Au-dessus de ce bruit, le sol d'une zone laisse percer l'herbe (decorateHabitat). */
 const ZONE_HOLES = 0.8;
 
+/** À qui revient une case du vallon : l'habitat (indice dans HABITATS), le suivant, l'écart entre eux, la distance au bord. */
+interface Owner {
+  i: number;
+  j: number;
+  margin: number;
+  edge: number;
+}
+const owners = new Map<string, Map<number, Owner>>();
 /**
- * Le terrain d'une zone bâtie du vallon (12 décembre 2026, retour du joueur : « que la transition
- * entre chaque zone paraisse naturelle […] pas forcément qu'on passe sur les petits chemins de
- * terre ») : son cadre, mais du côté d'une voisine bâtie, il s'avance jusqu'à mi-chemin d'elle par
- * une lisière qui ondule (seam), la même des deux côtés : les deux terrains se touchent, la neige
- * mord sur la prairie, le sable sur la boue. Du côté de la forêt, ou d'une zone qui attend son
- * habitat, il s'arrête à son cadre, contre le chemin de terre qui y passe encore.
- * `test` : une case (coordonnées entières) en est ; `ext` : les côtés qui s'avancent.
+ * L'habitat à qui revient la case (x, y) du vallon (VALLEY_SEEDS) ; `i` -1 hors du vallon. Le plan
+ * est tordu par deux bruits lisses (jusqu'à ±3,5 cases) avant de mesurer la distance aux germes
+ * (divisée par leur taille, l'axe nord-sud un peu allongé) : les lisières serpentent. `margin` :
+ * de combien (en cases, à peu près) la case est plus près de son germe que du suivant, `j` ; `edge` :
+ * sa distance au bord du vallon, qui ondule lui aussi. Mis en cache par position du feu.
  */
-function zoneArea(i: number, hub: { x: number; y: number }, built: ReadonlySet<number>): { test: (x: number, y: number) => boolean; ext: { left: boolean; right: boolean; up: boolean; down: boolean } } {
-  const c = habitatCell(i, hub);
-  const slot = slotOf(i);
-  const col = slot % VALLEY_COLS;
-  const rows = VALLEY.rows;
-  const last = rows.length - 1;
-  // (`built` compte en indices de HABITATS ; les voisines se trouvent par leur place au vallon.)
-  const has = (s: number) => built.has(habitatAt(s));
-  const ext = {
-    left: col > 0 && has(slot - 1),
-    right: col < VALLEY_COLS - 1 && has(slot + 1),
-    up: c.row > 0 && has(slot - VALLEY_COLS),
-    down: c.row < last && has(slot + VALLEY_COLS),
+function valleyOwner(x: number, y: number, hub: { x: number; y: number }): Owner {
+  const key = `${hub.x},${hub.y}`;
+  let cache = owners.get(key);
+  if (!cache) owners.set(key, (cache = new Map()));
+  const k = y * 4096 + x;
+  const hit = cache.get(k);
+  if (hit) return hit;
+  const px = x + 0.5 - hub.x;
+  const py = y + 0.5 - hub.y;
+  const { x0, x1, y0, y1 } = VALLEY.box;
+  const edge = Math.min(px - x0, x1 - px, py - y0, y1 - py) - smoothNoise(px / 5, py / 5, 41) * 2.4;
+  let out: Owner = { i: -1, j: -1, margin: 0, edge };
+  if (edge > 0) {
+    const wx = px + (smoothNoise(px / 8, py / 8, 11) - 0.5) * 7;
+    const wy = py + (smoothNoise(px / 8, py / 8, 29) - 0.5) * 6;
+    let d1 = Infinity;
+    let d2 = Infinity;
+    let i1 = -1;
+    let i2 = -1;
+    HABITATS.forEach((h, i) => {
+      const sd = VALLEY_SEEDS[h.type];
+      const d = Math.hypot(wx - sd.x, (wy - sd.y) * 1.2) / sd.r;
+      if (d < d1) {
+        [d2, i2] = [d1, i1];
+        [d1, i1] = [d, i];
+      } else if (d < d2) [d2, i2] = [d, i];
+    });
+    out = { i: i1, j: i2, margin: (d2 - d1) * 0.5, edge };
+  }
+  cache.set(k, out);
+  return out;
+}
+/** Les cases du vallon (dans le cadre), en coordonnées de la carte. */
+function valleyTiles(hub: { x: number; y: number }): [number, number][] {
+  const out: [number, number][] = [];
+  const { x0, x1, y0, y1 } = VALLEY.box;
+  for (let y = Math.floor(hub.y + y0); y <= Math.ceil(hub.y + y1); y++) for (let x = Math.floor(hub.x + x0); x <= Math.ceil(hub.x + x1); x++) out.push([x, y]);
+  return out;
+}
+
+/**
+ * Le cadre de la zone du `i`-ième habitat (l'ordre de HABITATS) : le rectangle qui contient ses cases
+ * (valleyOwner), et sa bande (VALLEY_SEEDS). En cases.
+ */
+export function habitatCell(i: number, hub: { x: number; y: number } = { x: CAMP_W / 2, y: 19 }): Cell {
+  let [ax, ay, bx, by] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of valleyTiles(hub)) {
+    if (valleyOwner(x, y, hub).i !== i) continue;
+    ax = Math.min(ax, x);
+    ay = Math.min(ay, y);
+    bx = Math.max(bx, x + 1);
+    by = Math.max(by, y + 1);
+  }
+  return { x0: ax, y0: ay, w: bx - ax, h: by - ay, row: VALLEY_SEEDS[HABITATS[i].type].row };
+}
+/** Le germe du `i`-ième habitat, sur la carte : le milieu de son décor. */
+const seedAt = (i: number, hub: { x: number; y: number }): Spot => {
+  const sd = VALLEY_SEEDS[HABITATS[i].type];
+  return { x: hub.x + sd.x, y: hub.y + sd.y };
+};
+
+/**
+ * Le terrain d'une zone bâtie du vallon : ses cases (valleyOwner). Du côté d'une voisine bâtie, il va
+ * jusqu'à la lisière, et les deux terrains se touchent (12 décembre 2026, « que la transition entre
+ * chaque zone paraisse naturelle ») ; du côté de la forêt (une zone à bâtir, le bord du vallon), il
+ * s'arrête ZONE_INSET plus tôt. Rend le test d'une case (ses coordonnées entières).
+ */
+function zoneArea(i: number, hub: { x: number; y: number }, built: ReadonlySet<number>): { test: (x: number, y: number) => boolean } {
+  return {
+    test: (x, y) => {
+      const o = valleyOwner(x, y, hub);
+      if (o.i !== i || o.edge < ZONE_INSET) return false;
+      return built.has(o.j) || o.margin > ZONE_INSET;
+    },
   };
-  // Le milieu de l'entre-deux rangées (là où passe la promenade).
-  const midUp = c.row > 0 ? hub.y + (rows[c.row - 1][1] + rows[c.row][0]) / 2 : 0;
-  const midDown = c.row < last ? hub.y + (rows[c.row][1] + rows[c.row + 1][0]) / 2 : 0;
-  const test = (x: number, y: number) => {
-    const px = x + 0.5;
-    const py = y + 0.5;
-    // Du côté de la forêt aussi, le bord ondule (13 décembre 2026, « toutes tes zones, c'est vraiment
-    // des carrés ») : en retrait de son cadre, de -0,1 à 1,3 case, jamais sur le chemin qui le longe.
-    const edge = (id: number, t: number) => 0.6 + seam(300 + slot * 4 + id, t) * 0.5;
-    const x0 = ext.left ? c.x0 + seam(100 + c.row * 10 + col, py) : c.x0 + edge(0, py);
-    const x1 = ext.right ? c.x0 + c.w + seam(100 + c.row * 10 + col + 1, py) : c.x0 + c.w - edge(1, py);
-    const y0 = ext.up ? midUp + seam(200 + c.row, px) : c.y0 + edge(2, px);
-    const y1 = ext.down ? midDown + seam(201 + c.row, px) : c.y0 + c.h + (c.row === last ? 2 : 0) - edge(3, px);
-    return px >= x0 && px < x1 && py >= y0 && py < y1;
-  };
-  return { test, ext };
 }
 
 /**
@@ -592,13 +641,13 @@ const DENS: Record<PokeType, Den> = {
 };
 
 /**
- * La poche qu'ouvre une zone bâtie : un rectangle aux coins arrondis, un peu plus grand qu'elle (la
- * lisière ne mord pas sur son décor) ; au sud de la dernière rangée, deux cases de plus, que les
- * arbres du bord ne cachent pas le bas de la zone.
+ * La poche qu'ouvre une zone bâtie dans la forêt : de petits ronds semés sur ses cases (toutes les trois
+ * cases), qui en suivent la forme sans trop déborder chez ses voisines.
  */
-function cellPocket(c: Cell): Pocket {
-  const south = c.row === VALLEY.rows.length - 1 ? 1.2 : 0;
-  return { x: c.x0 + c.w / 2, y: c.y0 + c.h / 2 + south, rx: c.w / 2 + 0.7, ry: c.h / 2 + 0.8 + south, p: 5 };
+function regionPockets(i: number, hub: { x: number; y: number }): Pocket[] {
+  return valleyTiles(hub)
+    .filter(([x, y]) => x % 3 === 0 && y % 3 === 0 && valleyOwner(x, y, hub).i === i)
+    .map(([x, y]) => ({ x: x + 0.5, y: y + 0.5, rx: 2.6, ry: 2.6 }));
 }
 
 /** Le débarcadère du passeur (le haut du sentier du raccourci), en cases. */
@@ -607,13 +656,13 @@ const landingAt = (hub: { x: number; y: number }) => ({ x: hub.x + VALLEY.landin
 /** Les tracés du vallon (deux sentiers, deux promenades, trois passages), lissés, un point par quart de case. */
 function valleyTrails(hub: { x: number; y: number }): [number, number][][] {
   const at = (p: readonly [number, number]) => [hub.x + p[0], hub.y + p[1]] as const;
-  const [a, b] = VALLEY.walks;
+  const [a, b] = VALLEY.walks.map((w) => w[Math.floor(w.length / 2)]);
   return [
     smoothLane(VALLEY.west.map(at)),
     smoothLane(VALLEY.east.map(at)),
     smoothLane(VALLEY.landing.map(at)),
     ...VALLEY.walks.map((w) => smoothLane(w.map(at))),
-    ...VALLEY.links.map((x) => smoothLane([at([x, a[2][1] - 0.2]), at([x, b[2][1] + 0.2])])),
+    ...VALLEY.links.map((x) => smoothLane([at([x, a[1] - 0.2]), at([x, b[1] + 0.2])])),
   ];
 }
 
@@ -631,7 +680,7 @@ export function campPockets(built: readonly BuildingId[], habitats: readonly str
   // le long des sentiers, des promenades et des passages.
   const valley: Pocket[] = habitats.length
     ? [
-        ...HABITATS.flatMap((h, i) => (habitats.includes(h.type) ? [cellPocket(habitatCell(i, hub))] : [])),
+        ...HABITATS.flatMap((h, i) => (habitats.includes(h.type) ? regionPockets(i, hub) : [])),
         ...valleyTrails(hub).flatMap((pts) => pts.filter((_, i) => i % 6 === 0).map(([x, y]) => ({ x, y, rx: TRAIL_POCKET, ry: TRAIL_POCKET }))),
         // Le débarcadère du passeur, sur la rive sud : une petite clairière où l'attendre.
         { ...landingAt(hub), rx: 4, ry: 2.6 },
@@ -1840,39 +1889,33 @@ export class Camp {
     const hub = { x: Math.floor(world.hub.x), y: Math.floor(world.hub.y) };
     const trails = valleyTrails(hub);
     const built = HABITATS.map((h, i) => ({ h, i, cell: habitatCell(i, hub) })).filter(({ h }) => habitats.includes(h.type));
-    // Ni arbre, ni rocher, ni fleur sur les chemins et dans les zones bâties (une zone : douze ellipses
-    // qui couvrent sa poche sans trop déborder chez ses voisines).
+    // Ni arbre, ni rocher, ni fleur sur les chemins et dans les zones bâties (regionPockets).
     clearAreas(world, [
       ...trails.flatMap((pts) => pts.filter((_, i) => i % 6 === 0).map(([x, y]) => ({ x, y, rx: TRAIL_R + 0.9, ry: TRAIL_R + 0.9 }))),
       { ...landingAt(hub), rx: 3.4, ry: 2 },
-      ...built.flatMap(({ cell }) => {
-        const p = cellPocket(cell);
-        const out: { x: number; y: number; rx: number; ry: number }[] = [];
-        for (let j = 0; j < 4; j++) for (let r = 0; r < 3; r++) out.push({ x: p.x - p.rx + ((j + 0.5) * p.rx) / 2, y: p.y - p.ry + ((r + 0.5) * 2 * p.ry) / 3, rx: (p.rx / 4) * 1.45, ry: (p.ry / 3) * 1.45 });
-        return out;
-      }),
+      ...built.flatMap(({ i }) => regionPockets(i, hub)),
     ]);
-    // Les zones qui attendent leur habitat : un piquet de bois au bord de la promenade.
-    HABITATS.forEach((h, i) => {
+    // Les zones qui attendent leur habitat : un piquet de bois au bord de la promenade, à hauteur de
+    // leur germe, du côté de la zone.
+    HABITATS.forEach((h) => {
       if (habitats.includes(h.type)) return;
-      const c = habitatCell(i, hub);
-      const walkY = hub.y + VALLEY.walks[c.row === 2 ? 1 : 0][2][1];
-      t.put(TOWN_DECOR.sign, c.x0 + c.w / 2, walkY + (c.row === 0 ? -2.1 : 2.3));
+      const sd = VALLEY_SEEDS[h.type];
+      const walk = VALLEY.walks[sd.row === 2 ? 1 : 0];
+      const near = walk.reduce((best, p) => (Math.abs(p[0] - sd.x) < Math.abs(best[0] - sd.x) ? p : best));
+      t.put(TOWN_DECOR.sign, hub.x + sd.x, hub.y + near[1] + (sd.row === 0 ? -2.1 : 2.3));
     });
     // Le chemin de terre : les cases proches du tracé, dans le camp, hors de l'eau. Sauf entre zones
     // bâties (12 décembre 2026, « que la transition paraisse naturelle ») : là où toutes les zones
     // qui bordent le tracé sont bâties, leurs terrains s'y rejoignent (zoneArea) et l'on passe de
     // l'une à l'autre sans chemin ; il reste le long de la forêt et des zones qui attendent.
     const builtIdx = new Set(built.map(({ i }) => i));
-    const cells = HABITATS.map((_, i) => habitatCell(i, hub));
+    // (Le tracé et les cases à 1,8 case autour : toutes à une zone bâtie, sinon le chemin reste.)
     const between = (px: number, py: number) => {
-      let n = 0;
-      for (const [i, c] of cells.entries()) {
-        if (px < c.x0 - 1.6 || px > c.x0 + c.w + 1.6 || py < c.y0 - 1.6 || py > c.y0 + c.h + 1.6) continue;
-        if (!builtIdx.has(i)) return false;
-        n++;
+      for (const [dx, dy] of [[0, 0], [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8], [1.3, 1.3], [-1.3, 1.3], [1.3, -1.3], [-1.3, -1.3]]) {
+        const o = valleyOwner(Math.floor(px + dx), Math.floor(py + dy), hub);
+        if (o.i < 0 || !builtIdx.has(o.i)) return false;
       }
-      return n > 0;
+      return true;
     };
     for (const pts of trails) {
       for (const [px, py] of pts) {
@@ -1896,7 +1939,7 @@ export class Camp {
     world.faces ??= [];
     const grounds = new Map<Blob, Uint8Array>();
     const homes = built.map(({ h, i, cell }) => {
-      const at = { x: cell.x0 + cell.w / 2, y: cell.y0 + cell.h / 2 };
+      const at = seedAt(i, hub);
       // Où l'on flâne, par défaut : du côté de la promenade (au sud de la rangée du nord, au nord de celle du sud).
       const floorY = at.y + (cell.row === 0 ? 2.4 : cell.row === 2 ? -2.4 : 0);
       const home: ValleyHome = { habitat: h, cell, at, floor: { x: at.x, y: floorY, rx: 5.5, ry: 1.4 }, beds: [], pond: null, dummies: [], urn: null };
@@ -1909,7 +1952,7 @@ export class Camp {
       const u = home.urn ?? t.place.freeSpot(Math.floor(f.x + side * (f.rx + 0.5)), Math.floor(f.y), 4);
       t.put(ALTAR_PROPS.urns[0], u.x, u.y);
       home.urn = { x: u.x, y: u.y };
-      world.zones!.push({ x: cell.x0, y: cell.y0, w: cell.w, h: cell.h + (cell.row === 2 ? 1.5 : 0), ...ZONE_LOOK[h.type] });
+      world.zones!.push({ x: cell.x0, y: cell.y0, w: cell.w, h: cell.h, ...ZONE_LOOK[h.type] });
       return home;
     });
     // Les sols réunis (ValleyTools.grounds) : leurs bords se calculent sur la nappe entière, et ils
@@ -1931,7 +1974,7 @@ export class Camp {
   }
 
   /**
-   * Le décor d'une zone du vallon, sur ses 16 × 10 cases. Que des sprites et des tuiles du jeu
+   * Le décor d'une zone du vallon, autour de son germe (VALLEY_SEEDS). Que des sprites et des tuiles du jeu
    * (retour de test du 16 novembre 2026 : pas de décor dessiné à la main) : chaque zone est couverte
    * de son terrain (neige, sable, boue, gravier, herbe haute, dallage…), cuit avec le sol comme les
    * allées et les lacs ; elle a son repère (une mare, des coulées de lave, une falaise, la salle du
@@ -1948,7 +1991,7 @@ export class Camp {
     const X = Math.floor(c.x);
     const Y = Math.floor(c.y);
     const ix = (x: number, y: number) => y * W + x;
-    /** Dans la zone : son terrain (zoneArea ; la dernière rangée déborde de deux cases au sud, dans sa poche). */
+    /** Dans la zone : son terrain (zoneArea). */
     const inCell = area.test;
     /** Une case où poser quelque chose : dans la zone, à pied, ni eau, ni chemin, ni obstacle. */
     const free = (x: number, y: number) => {
@@ -2076,6 +2119,8 @@ export class Camp {
         const d = Math.hypot(at.x - (best.x + 1), at.y - best.y);
         if (!top || d < Math.hypot(top.x - (best.x + 1), top.y - best.y)) top = at;
       }
+      // (Réservée : ni couche ni décor ne s'y pose avant l'urne, buildValley.)
+      if (top) t.place.take(top);
       return top;
     };
     /**
@@ -2207,25 +2252,18 @@ export class Camp {
         }
       }
     };
-    /** Le sol de toute la zone : son terrain (zoneArea) ; aux coins qui touchent la forêt, arrondi. */
-    const round = shape(0, cell.row === 2 ? 0.7 : 0, cell.w / 2 - 0.3, cell.h / 2 + (cell.row === 2 ? 0.7 : -0.2), 5, 0.25);
+    /** Le sol de toute la zone : son terrain (zoneArea), troué par endroits. */
     const zone = new Uint8Array(W * H);
-    {
-      const { ext } = area;
-      // Près d'un côté qui rejoint une voisine, pas d'arrondi : le terrain va jusqu'à sa lisière.
-      const open = (x: number, y: number) =>
-        (ext.left && x + 0.5 < cell.x0 + 2) || (ext.right && x + 0.5 > cell.x0 + cell.w - 2) || (ext.up && y + 0.5 < cell.y0 + 2) || (ext.down && y + 0.5 > cell.y0 + cell.h - 2);
-      for (let y = Math.max(1, Math.floor(cell.y0 - 3)); y < Math.min(H - 1, Math.ceil(cell.y0 + cell.h + 3)); y++) {
-        for (let x = Math.max(1, Math.floor(cell.x0 - 3)); x < Math.min(W - 1, Math.ceil(cell.x0 + cell.w + 3)); x++) {
-          const i = ix(x, y);
-          if (!inCell(x, y) || !world.inside[i] || world.water[i] || world.path[i]) continue;
-          // Des trouées où l'herbe perce (« moins homogène ») : un bruit lisse, jamais dans le coin
-          // où l'on flâne.
-          const f = home.floor;
-          const away = ((x + 0.5 - f.x) / (f.rx + 1.5)) ** 2 + ((y + 0.5 - f.y) / (f.ry + 1.5)) ** 2 > 1;
-          if (away && smoothNoise(x / 3.2, y / 3.2, salt) > ZONE_HOLES) continue;
-          if (round[i] || open(x, y)) zone[i] = 1;
-        }
+    for (let y = Math.max(1, cell.y0 - 1); y < Math.min(H - 1, cell.y0 + cell.h + 1); y++) {
+      for (let x = Math.max(1, cell.x0 - 1); x < Math.min(W - 1, cell.x0 + cell.w + 1); x++) {
+        const i = ix(x, y);
+        if (!inCell(x, y) || !world.inside[i] || world.water[i] || world.path[i]) continue;
+        // Des trouées où l'herbe perce (« moins homogène ») : un bruit lisse, jamais dans le coin où
+        // l'on flâne.
+        const f = home.floor;
+        const away = ((x + 0.5 - f.x) / (f.rx + 1.5)) ** 2 + ((y + 0.5 - f.y) / (f.ry + 1.5)) ** 2 > 1;
+        if (away && smoothNoise(x / 3.2, y / 3.2, salt) > ZONE_HOLES) continue;
+        zone[i] = 1;
       }
     }
     const glowShard = (k: number, glow: string): SpriteDef => ({ ...CAVE.shards[k], glow });
@@ -2448,33 +2486,35 @@ export class Camp {
         break;
       }
       case 'fire': {
-        // Coulée de lave : un sol de cendre (9 décembre 2026 ; des cailloux sombres avant). Retour du
-        // joueur (12 décembre 2026) : « pour la lave, je veux que ce soit un peu plus grand ». Un lac
-        // de lave sur toute la moitié nord, une coulée qui en descend vers le sud-est et une mare au
-        // sud-ouest, bordés de roche (on n'y entre pas) ; on flâne et l'on dort sur la bande de cendre
-        // du sud, sur des pierres chaudes (DENS). Trois braseros, des arbres morts, des rochers ; des
-        // braises qui montent (ZONE_LOOK).
-        home.floor = { x: c.x - 0.5, y: c.y + 3.4, rx: 4.5, ry: 0.7 };
+        // Coulée de lave : un volcan (13 décembre 2026, retour du joueur : « l'espace magma, je pense
+        // qu'on peut améliorer ») sur un sol de cendre. Son cône de roche brune (une falaise, cliff),
+        // son cratère plein de lave au sommet, l'escalier taillé dans son flanc et l'urne en haut ; deux
+        // coulées de lave descendent à son pied, de part et d'autre (on n'entre pas dans la lave). On flâne et l'on dort sur la cendre du sud, sur des pierres chaudes
+        // (DENS) ; des braseros au pied de l'escalier, des arbres morts, des rochers ; des braises (ZONE_LOOK).
+        home.floor = { x: c.x, y: c.y + 3.7, rx: 4.5, ry: 0.7 };
         lane(zone, GROUND.ash);
-        // Le lac : deux nappes qui se chevauchent, et la coulée qui en sort (une seule masse de lave,
-        // aux bords qui serpentent) ; la mare à part.
-        const lake = new Uint8Array(W * H);
-        for (const [dx, dy, rx, ry] of [
-          [-3.4, -2.4, 4.4, 2],
-          [1.8, -1.6, 4.4, 2.4],
-          [4.8, 1.2, 1.9, 2],
-        ] as const) {
-          const m = shape(dx, dy, rx, ry, 2, 0.4);
-          for (let i = 0; i < m.length; i++) if (m[i]) lake[i] = 1;
+        const cone = shape(0, -2.2, 5.4, 2.6, 2.2, 0.3);
+        home.urn = cliff(cone, BLOB.cliff, -2.5);
+        const urn = home.urn;
+        const crater = shape(0.9, -2.8, 3, 1.5, 2, 0.15);
+        for (let i = 0; i < crater.length; i++) {
+          const far = !urn || Math.hypot((i % W) + 0.5 - urn.x, ((i / W) | 0) + 0.5 - urn.y) > 1.8;
+          if (!cone[i] || world.blocked[i] || !far) crater[i] = 0;
         }
-        blob(lake, BLOB.lava, true);
-        blob(shape(-6, 2, 1.6, 1.3, 2, 0.35), BLOB.lava, true);
-        put(CAMP_PROPS.torch, -7, 4);
-        put(CAMP_PROPS.torch, 1.4, 1.6);
-        put(CAMP_PROPS.torch, 7.2, 3.6);
-        bed(-3, 1.6);
-        bed(4.8, 3.8);
-        scatter(TREES.dead, 2, { gap: 3 });
+        blob(crater, BLOB.lava, true);
+        for (const [dx, dy, rx, ry] of [
+          [-6.9, 1.4, 3, 3.2],
+          [6.9, 1.6, 2.7, 3],
+        ] as const) {
+          // (Grandes et peu bruitées : l'autotuile de la lave a des angles droits, une petite nappe
+          // bruitée finissait en croix.)
+          blob(shape(dx, dy, rx, ry, 2, 0.15), BLOB.lava, true);
+        }
+        put(CAMP_PROPS.torch, -4.3, 1.9);
+        put(CAMP_PROPS.torch, -0.7, 1.9);
+        bed(-3.4, 4);
+        bed(4.2, 3.9);
+        scatter(TREES.dead, 2, { gap: 3, near: (x) => Math.abs(x + 0.5 - c.x) > 5 });
         scatter([...PROPS.boulder, ...PROPS.rockSmall, CAVE.rocks[1]], 5, { gap: 2 });
         break;
       }
@@ -2566,18 +2606,18 @@ export class Camp {
         break;
       }
       case 'dragon': {
-        home.floor = { x: c.x + 1, y: c.y + 3.6, rx: 4.5, ry: 1 };
-        // Nid du dragon : un plateau de roche brune et sa paroi, le cristal qui luit à son sommet, un nid
-        // de paille au pied, une petite coulée de lave (le volcan est à côté), des rochers.
-        home.urn = cliff(shape(0.4, -2.2, 4.6, 2, 2.6, 0.3), BLOB.cliff, -1.5);
-        put(CAVE.crystal, 0.4, -2.2, false);
-        put(CAVE.rocks[1], -2.6, -2.8, false);
-        put(PROPS.rockSmall[0], 3, -3, false);
-        blob(shape(-5.6, 3.6, 1.8, 1.1, 2, 0.35), BLOB.lava, true);
-        bed(0.4, 3.4);
-        bed(5.4, 3.6);
-        scatter([...PROPS.boulder, ...CAVE.rocks], 4, { gap: 2.2 });
-        scatter(TREES.dead, 1, { gap: 3 });
+        // Nid du dragon (13 décembre 2026 : « tout de dragon, il est très chelou ») : un piton de roche
+        // brune dressé sur une steppe d'herbe sèche ; au sommet, le grand nid de paille où dorment ses
+        // habitants (DENS) et le cristal qui luit ; l'escalier taillé dans son flanc, l'urne en haut. À
+        // son pied, des rochers et un arbre mort. (Plus de lave : le volcan est la zone d'à côté.)
+        home.floor = { x: c.x, y: c.y + 3.6, rx: 4.5, ry: 0.9 };
+        lane(zone, [GROUND.dry]);
+        home.urn = cliff(shape(0, -2.2, 5.8, 2.7, 2.4, 0.3), BLOB.cliff, 2.6);
+        bed(-2.4, -2.4);
+        bed(0.9, -2.6);
+        put(CAVE.crystal, -4.4, -2.4, false);
+        scatter([...PROPS.boulder, ...CAVE.rocks], 5, { gap: 2.2 });
+        scatter(TREES.dead, 1, { gap: 3, near: (x) => Math.abs(x + 0.5 - c.x) > 5 });
         break;
       }
     }

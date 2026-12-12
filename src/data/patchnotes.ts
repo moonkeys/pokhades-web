@@ -40,6 +40,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-13-vallon-libre',
+    date: '13 décembre 2026',
+    title: 'Un vallon aux zones libres',
+    sections: [
+      {
+        title: 'Le vallon des habitats',
+        items: [
+          'Fini la grille de rectangles : chaque habitat a sa forme et sa taille, et les zones s’emboîtent avec des lisières naturelles.',
+          'La Coulée de lave devient un volcan : son cratère au sommet, deux coulées à son pied, et l’urne en haut de son escalier.',
+          'Le Nid du dragon se dresse sur un piton : le grand nid de paille est au sommet.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-13-urnes-duel',
     date: '13 décembre 2026',
     title: 'Les urnes du vallon et leurs duels',

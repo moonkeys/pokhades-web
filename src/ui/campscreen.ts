@@ -1650,7 +1650,7 @@ export class CampScreen {
 
   /**
    * Le plan du vallon (9 décembre 2026, « les habitats sur le plan du camp ») : la grille de six sur
-   * trois telle qu'elle est au sud du lac (run/camp.ts, habitatCell), le froid à l'ouest, la lave à
+   * trois, à peu près comme au sud du lac (run/camp.ts, VALLEY_SEEDS : les zones y sont libres), le froid à l'ouest, la lave à
    * l'est ; les habitats bâtis à la couleur de leur type, les autres en pointillé.
    */
   private valleyPlan(main: HTMLElement, owned: readonly string[]): void {
