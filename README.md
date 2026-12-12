@@ -429,8 +429,9 @@ agrandie (54 × 36) pour esquiver ses Balls ; prisonniers à libérer (absents
 du jeu) ; grottes aussi hors du Rocailleux ; escorte tirée de la faune faute
 de planches `CAVE_ELITE` ; trois barres au gardien au lieu de quatre.
 
-Départ : on part en passant l'arche au nord du Repaire, sans parler à Dracolosse ni
-passer par un écran (retour de test) ; une équipe trop lourde est refusée sur place,
+Départ : on part par [E] sous l'arche au nord du Repaire (« [E] Partir en run »), sans parler à
+Dracolosse ni passer par un écran (retour de test ; le 12 décembre 2026, plus en passant
+simplement l'arche : on partait sans le vouloir) ; une équipe trop lourde est refusée sur place,
 et chez un hôte en ligne, c'est lui qui lance la run. Dracolosse le rappelle si on lui
 parle.
 
@@ -2109,6 +2110,50 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   vers le vallon), avec et sans ponton ; le Cimetière et la Coulée de lave ; six visiteurs qui
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
+
+## Un vallon d'un seul tenant (12 décembre 2026)
+
+Retours de partie du 12 décembre 2026 : « quand je suis dans le hub, ça rentre tout seul dans la
+tour » ; « quand on est sur le Lokhlass […] si on le voit se déplacer très vite, ça peut rendre ça
+plus sympa » ; « que la transition entre chaque zone d'habitat paraisse naturelle […] pas forcément
+qu'on passe sur les petits chemins de terre » ; « pour la lave, un peu plus grand » ; « pas que des
+paillasses partout […] adapter les lieux de repos de chaque Pokémon » ; « un [Pokémon] caché
+derrière un arbre » à la Banquise.
+
+- **[E] pour partir** (`run/camp.ts`, `atGate`, `atTemple`) : l'arche et la porte de la tour ne
+  partent plus quand on marche dessus. Devant elles, l'invite « [E] Partir en run » ou « [E] Entrer
+  dans la tour » ; E lance `onLeave` ou `onTemple` (mêmes refus qu'avant).
+- **À dos de Lokhlass** (`Camp.crossing`, `waterPath`, `ride`) : plus de voile. Le joueur saute sur
+  le dos du passeur (`Actor.perch`), qui file sur le lac, sillage et éclaboussures, par le plus court
+  chemin d'eau (parcours en largeur sur les cases d'eau, puis lissé en lignes droites), en deux
+  secondes et demie au plus (`RIDE_SPEED`, `RIDE_MAX`), et le dépose sur l'autre rive ; l'autre
+  Lokhlass s'efface le temps du voyage et chacun retrouve sa rive. Les touches attendent l'arrivée
+  (`Camp.riding`, main.ts). Sans chemin d'eau, l'ancien voile reste en secours.
+- **Des zones qui se touchent** (`zoneArea`, `seam`) : du côté d'une voisine bâtie, le terrain d'une
+  zone s'avance jusqu'au milieu de la promenade, par une lisière qui ondule (deux ondes de bruit
+  lisse, la même pour les deux voisines) ; le chemin de terre s'efface là où toutes les zones qui le
+  bordent sont bâties (`buildValley`, `between`) et ne reste que le long de la forêt et des zones
+  qui attendent. La neige du Perchoir et de la Banquise est posée d'un seul tenant
+  (`ValleyTools.grounds`), sans liseré d'herbe entre elles.
+- **La Coulée de lave**, deux fois plus de lave : un lac sur toute la moitié nord (deux nappes qui
+  se chevauchent et la coulée qui en sort vers le sud-est), une mare au sud-ouest ; on flâne sur la
+  bande de cendre du sud.
+- **Une couche par type** (`DENS`) : la paille reste au Perchoir, au Pâturage et au Nid du dragon.
+  Ailleurs, des tapis d'Essentials (Interior general.png, 3 × 3 cases, recopiés dans l'atlas,
+  `DEN_RUGS`) : une serviette de plage à la Mare, une natte orange à la Dune, un tapis de circuits à
+  la Centrale, le tapis de méditation au Sanctuaire, le rose à la Fontaine, le bleu-gris à la Forge,
+  le coussin orange de l'arène du feu (Gyms interior.png) à la Coulée de lave ; les nattes du
+  tatami au Tatami. Ou bien on dort au pied d'un décor : devant un tipi à la Banquise (elle en a
+  deux), contre un tronc couché au Sous-bois, au pied d'un massif au Jardin, d'un champignon géant
+  au Marais, d'un arbre creux au Cimetière, d'un gros rocher à l'Éboulis, d'un arbre sombre à la
+  Falaise.
+- **Personne derrière un arbre** (`decorateHabitat`, `hides`) : un grand décor semé (arbre, tipi,
+  cactus…) ne peut plus couvrir de son feuillage le coin où l'on flâne ni une couche.
+- Essayé sous `?debug` avec les dix-huit habitats bâtis : les lisières (Centrale et Coulée, Mare et
+  Pâturage, Marais et Cimetière, Éboulis et Falaise), la neige d'un seul tenant, les couches de
+  chaque type ; sur quarante secondes de jeu, aucun habitant sous un grand arbre (seuls des buissons
+  de deux cases cachent un instant qui passe derrière) ; la traversée à dos de Lokhlass ; l'arche et
+  la tour à [E]. Aucune erreur dans la console, `tsc` et `vite build` passent.
 
 ## Les chromatiques (4 décembre 2026)
 

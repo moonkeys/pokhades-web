@@ -73,7 +73,7 @@ export const HABITATS: readonly Habitat[] = [
   { type: 'grass', art: 182, name: 'Jardin', desc: 'Des tournesols, des massifs, des bacs et des fleurs partout.', line: 'Je pousse mieux au soleil, entre les tournesols.', visitors: [1, 43, 69, 152, 187, 252] },
   { type: 'steel', art: 208, name: 'Forge', desc: 'Des dalles, des piliers, des braseros et des étincelles.', line: 'Le métal, ça s’entretient. Un coup de chiffon chaque matin.', visitors: [304, 374, 208] },
   { type: 'fighting', art: 68, name: 'Tatami', desc: 'La salle du dojo, son grand tatami, trois mannequins.', line: 'Une série de plus. Le champion, lui, ne se repose pas.', visitors: [56, 66, 106, 236, 296] },
-  { type: 'ice', art: 131, name: 'Banquise', desc: 'De la neige, de la glace, des cristaux et un tipi.', line: 'Enfin un coin où il ne fait jamais trop chaud.', visitors: [220, 225, 238, 361, 124] },
+  { type: 'ice', art: 131, name: 'Banquise', desc: 'De la neige, de la glace, des cristaux et des tipis.', line: 'Enfin un coin où il ne fait jamais trop chaud.', visitors: [220, 225, 238, 361, 124] },
   { type: 'normal', art: 128, name: 'Pâturage', desc: 'Des hautes herbes à perte de vue, une grange, des paillasses.', line: 'Un peu de paille, un tonneau d’eau fraîche : il ne m’en faut pas plus.', visitors: [19, 52, 133, 241, 263] },
   { type: 'poison', art: 89, name: 'Marais', desc: 'De la boue, des mares croupies, des champignons géants.', line: 'Ça sent mauvais ? Pour moi, ça sent bon.', visitors: [23, 29, 41, 88, 109] },
   { type: 'ground', art: 328, name: 'Dune', desc: 'Du sable, des cactus, des palmiers et des rochers.', line: 'Du sable chaud. C’est tout ce que je demandais.', visitors: [27, 50, 231, 328] },

@@ -40,6 +40,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-12-vallon',
+    date: '12 décembre 2026',
+    title: 'Un vallon d’un seul tenant',
+    sections: [
+      {
+        title: 'Le Repaire',
+        items: [
+          'Fini les départs par accident : sous l’arche ou devant la porte de la tour, appuie sur E pour partir.',
+          'Lokhlass ne te fait plus traverser dans le noir : grimpe sur son dos, il file sur le lac jusqu’à l’autre rive.',
+        ],
+        images: artIcons([['Lokhlass', 131]]),
+      },
+      {
+        title: 'Le vallon des habitats',
+        items: [
+          'Deux habitats bâtis côte à côte se touchent maintenant : leurs sols se rejoignent par une lisière naturelle, sans chemin de terre entre eux.',
+          'La Coulée de lave a un vrai lac de lave, deux fois plus grand.',
+          'Chaque habitat a ses couches : une serviette de plage à la Mare, des tipis sur la Banquise, un tronc couché au Sous-bois, un champignon géant au Marais, un arbre creux au Cimetière, des tapis ailleurs…',
+          'Plus aucun habitant ne se cache derrière un arbre.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-09-souvenirs-tour',
     date: '9 décembre 2026',
     title: 'Souvenirs, tour et plan du Repaire',

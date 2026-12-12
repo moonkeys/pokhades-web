@@ -259,12 +259,14 @@ export const ESSENTIALS_SHEETS = {
   grave: '/game/assets/essentials/tilesets/Graveyard tower interior.png',
   /** Les stalagmites des grottes et leurs éboulis : les pics de la fureur du gardien (combat/fury.ts). */
   caves: '/game/assets/essentials/tilesets/Caves.png',
+  /** Les tapis de l'intérieur général : les couches des habitats du vallon (DEN_RUGS). */
+  interior: '/game/assets/essentials/tilesets/Interior general.png',
   /** Autotile animé du jet de la fontaine : 5 images de 96 px de large côte à côte. */
   fountain: '/game/assets/essentials/autotiles/Fountain1.png',
 } as const;
 
 /** Blocs recopiés : coin haut-gauche dans la planche (cases de 32 px), taille en cases, destination dans l'atlas. */
-export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
+export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'interior'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
   // Bassin rond de la fontaine (Outside.png, colonnes 5-7, rangées 140-142).
   { sheet: 'outside', from: t(5, 140), size: [3, 3], to: t(112, 0) },
   // Jeu d'arène « terrain jaune » (Gyms interior.png, colonnes 0-7, rangées 74-85) : murs de
@@ -297,7 +299,36 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   // terrain gris moucheté d'Outside.png (colonne 2 de la rangée 27, le milieu de sa plaque : la seule
   // case sans bord ni touffe), dans une case vide de l'atlas.
   { sheet: 'outside', from: t(2, 27), size: [1, 1], to: t(133, 4) },
+  // Les couches des habitats du vallon (12 décembre 2026, retour du joueur : « pas que des
+  // paillasses partout […] adapter les lieux de repos de chaque Pokémon ») : six tapis de
+  // Interior general.png (3 × 3 cases chacun, bord transparent : ils se posent sur le sol comme la
+  // paille), et le coussin orange cerclé de métal de l'arène du feu (Gyms interior.png). DEN_RUGS.
+  { sheet: 'interior', from: t(0, 95), size: [3, 3], to: t(126, 6) },
+  { sheet: 'interior', from: t(3, 95), size: [3, 3], to: t(129, 6) },
+  { sheet: 'interior', from: t(0, 98), size: [3, 3], to: t(132, 6) },
+  { sheet: 'interior', from: t(3, 98), size: [3, 3], to: t(135, 6) },
+  { sheet: 'interior', from: t(0, 101), size: [3, 3], to: t(130, 11) },
+  { sheet: 'interior', from: t(3, 101), size: [3, 3], to: t(133, 11) },
+  { sheet: 'gym', from: t(5, 45), size: [3, 3], to: t(136, 11) },
 ];
+
+/** Les couches des habitats du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS : coin haut-gauche, 3 × 3 cases. */
+export const DEN_RUGS = {
+  /** Le tapis orange rayé : une natte sur le sable chaud (Dune). */
+  orange: t(126, 6),
+  /** Le tapis bleu bordé d'or : le tapis de méditation (Sanctuaire). */
+  blue: t(129, 6),
+  /** Le tapis vert à pois jaunes, comme une carte de circuits (Centrale). */
+  circuit: t(132, 6),
+  /** Le tapis bleu à liserés : une serviette de plage (Mare). */
+  towel: t(135, 6),
+  /** Le tapis rose bordé d'olive (Fontaine). */
+  pink: t(130, 11),
+  /** Le tapis bleu-gris bordé de crème, comme une plaque de métal (Forge). */
+  steel: t(133, 11),
+  /** Le coussin orange cerclé de métal de l'arène du feu : une pierre chaude (Coulée de lave). */
+  ember: t(136, 11),
+} as const;
 
 /**
  * Les stalagmites des pièges à pics (combat/fury.ts), une par roche : la pointe au-dessus du corps

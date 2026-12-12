@@ -1183,6 +1183,15 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- Un vallon d'un seul tenant (12 décembre 2026, README, « Un vallon d'un seul
+  tenant ») : l'arche et la tour à [E] ; la traversée à dos de Lokhlass ; des
+  zones qui se touchent par une lisière qui ondule, sans chemin de terre entre
+  deux zones bâties ; deux fois plus de lave ; une couche par type (tapis
+  d'Essentials, tipis, troncs, champignons…) ; plus d'habitant caché derrière
+  un arbre. À juger en jeu : les lisières entre deux sols très différents
+  (neige et herbe haute, sable et boue) ; le coussin de la Coulée (un peu
+  terne ?) ; la vitesse de Lokhlass. Pas fait : des sols de transition
+  (herbe sèche entre la Dune et la Centrale, gravier au pied de la Falaise).
 
 ## 3. Déjà notés, toujours en attente
 

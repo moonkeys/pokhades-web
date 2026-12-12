@@ -12,7 +12,7 @@ import type { Projector } from '../render/combatfx';
 import { HABITATS, typesOf, type Habitat, type PokeType } from '../meta/habitats';
 import type { ParticleKind } from '../world/biomes';
 import { blobTile, CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_W, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
-import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DOJO_HALL, DOJO_MAT, EXTRA, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_FLOOR, ALTAR_PROPS, BAR, BLOB, CAMP_PROPS, CAMPFIRE, CAVE, DEN_RUGS, DOJO_HALL, DOJO_MAT, EXTRA, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, PLAZA_TILES, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
@@ -238,6 +238,16 @@ const FERRY_REACH = 1.6;
 /** La traversée : le voile tombe (s), reste noir le temps de passer (s), se relève (s). */
 const CROSS_FADE = 0.35;
 const CROSS_HOLD = 0.25;
+/**
+ * La traversée à dos de Lokhlass (12 décembre 2026, retour du joueur : « il faut qu'il nous déplace
+ * un peu ; si on le voit se déplacer très vite, ça peut rendre ça plus sympa ») : on saute sur son
+ * dos (RIDE_HOP s), il file sur l'eau (au moins RIDE_SPEED cases/s, la traversée en RIDE_MAX s au
+ * plus), on saute sur la rive. `RIDE_PERCH` : de combien le Pokémon monte au-dessus de lui (px).
+ */
+const RIDE_HOP = 0.35;
+const RIDE_SPEED = 9;
+const RIDE_MAX = 2.6;
+const RIDE_PERCH = 9;
 /** Libérés qui nagent dans le lac du Repaire : les jouables de type Eau, et ceux qui nagent d'eux-mêmes. */
 const AQUATIC = new Set([7, ...SWIMMERS]);
 /** Marge (cases) avant de lâcher celui à qui l'on parle au profit d'un voisin. */
@@ -284,8 +294,8 @@ interface Cell {
 }
 /**
  * Un habitat bâti du vallon : son cadre et son centre ; `floor` : le coin de sol où ses habitants
- * flânent (centre et demi-axes) ; ses paillasses (coin haut-gauche de leur carré de paille), sa mare
- * et ses mannequins.
+ * flânent (centre et demi-axes) ; ses couches (où s'y couche le dormeur, cf. DENS), sa mare et ses
+ * mannequins.
  */
 /** Un repère du plan du Repaire (Camp.planMarks, ui/journal.ts) : en cases. */
 export interface PlanMark {
@@ -312,6 +322,12 @@ interface ValleyTools {
   ground: (cx: number, cy: number, rx: number, ry: number, fill: readonly Tile[], salt: number) => Uint8Array;
   place: Placer;
   at: (x: number, y: number) => number;
+  /**
+   * Les sols bordés qui couvrent toute une zone (la neige du Perchoir et de la Banquise), réunis
+   * d'une zone à l'autre : buildValley les pose ensemble, à la fin, sous le reste (une seule nappe,
+   * sans liseré d'herbe entre deux zones voisines du même sol).
+   */
+  grounds?: Map<Blob, Uint8Array>;
 }
 /** Demi-largeur (en cases) d'une allée du Repaire. */
 const LANE_R = 1.7;
@@ -444,6 +460,99 @@ export function habitatCell(i: number, hub: { x: number; y: number } = { x: CAMP
   const [top, bottom] = VALLEY.rows[row];
   return { x0: hub.x + VALLEY.x0 + (i % VALLEY_COLS) * VALLEY.colW, y0: hub.y + top, w: VALLEY.colW, h: bottom - top, row };
 }
+
+/**
+ * Le bruit lisse d'une lisière entre deux zones voisines du vallon, en cases (environ ±1,45) : la
+ * frontière `id`, au point `t` de son tracé. Deux ondes de bruit de valeur (une large, une fine),
+ * pour une lisière qui serpente sans dents de scie.
+ */
+function seam(id: number, t: number): number {
+  const wave = (scale: number, salt: number) => {
+    const k = t / scale;
+    const i = Math.floor(k);
+    const f = k - i;
+    const a = hash2(i, id, salt) * 2 - 1;
+    const b = hash2(i + 1, id, salt) * 2 - 1;
+    return a + (b - a) * f * f * (3 - 2 * f);
+  };
+  return wave(4, 4271) * 1.1 + wave(1.6, 4273) * 0.35;
+}
+
+/**
+ * Le terrain d'une zone bâtie du vallon (12 décembre 2026, retour du joueur : « que la transition
+ * entre chaque zone paraisse naturelle […] pas forcément qu'on passe sur les petits chemins de
+ * terre ») : son cadre, mais du côté d'une voisine bâtie, il s'avance jusqu'à mi-chemin d'elle par
+ * une lisière qui ondule (seam), la même des deux côtés : les deux terrains se touchent, la neige
+ * mord sur la prairie, le sable sur la boue. Du côté de la forêt, ou d'une zone qui attend son
+ * habitat, il s'arrête à son cadre, contre le chemin de terre qui y passe encore.
+ * `test` : une case (coordonnées entières) en est ; `ext` : les côtés qui s'avancent.
+ */
+function zoneArea(i: number, hub: { x: number; y: number }, built: ReadonlySet<number>): { test: (x: number, y: number) => boolean; ext: { left: boolean; right: boolean; up: boolean; down: boolean } } {
+  const c = habitatCell(i, hub);
+  const col = i % VALLEY_COLS;
+  const rows = VALLEY.rows;
+  const last = rows.length - 1;
+  const ext = {
+    left: col > 0 && built.has(i - 1),
+    right: col < VALLEY_COLS - 1 && built.has(i + 1),
+    up: c.row > 0 && built.has(i - VALLEY_COLS),
+    down: c.row < last && built.has(i + VALLEY_COLS),
+  };
+  // Le milieu de l'entre-deux rangées (là où passe la promenade).
+  const midUp = c.row > 0 ? hub.y + (rows[c.row - 1][1] + rows[c.row][0]) / 2 : 0;
+  const midDown = c.row < last ? hub.y + (rows[c.row][1] + rows[c.row + 1][0]) / 2 : 0;
+  const test = (x: number, y: number) => {
+    const px = x + 0.5;
+    const py = y + 0.5;
+    const x0 = ext.left ? c.x0 + seam(100 + c.row * 10 + col, py) : c.x0;
+    const x1 = ext.right ? c.x0 + c.w + seam(100 + c.row * 10 + col + 1, py) : c.x0 + c.w;
+    const y0 = ext.up ? midUp + seam(200 + c.row, px) : c.y0;
+    const y1 = ext.down ? midDown + seam(201 + c.row, px) : c.y0 + c.h + (c.row === last ? 2 : 0);
+    return px >= x0 && px < x1 && py >= y0 && py < y1;
+  };
+  return { test, ext };
+}
+
+/**
+ * La couche des habitants de chaque habitat du vallon (12 décembre 2026, retour du joueur : « pas
+ * que des paillasses partout […] adapter les lieux de repos de chaque Pokémon en fonction des
+ * lieux ») : un carré posé au sol (la paille, un tapis d'Essentials, les nattes du tatami), ou un
+ * décor au pied duquel on dort (un tipi, un tronc couché, un massif, un champignon géant, un arbre
+ * creux, un rocher, un arbre sombre).
+ */
+type Den = { tiles: Tile; w: number; h: number } | { sprite: readonly SpriteDef[] };
+const HAY_DEN: Den = { tiles: [CAMP_PROPS.hay.col, CAMP_PROPS.hay.row], w: 3, h: 3 };
+const rugDen = (tile: Tile): Den => ({ tiles: tile, w: 3, h: 3 });
+const DENS: Record<PokeType, Den> = {
+  // Des nids de paille au pied du piton ; la grange du Pâturage ; le nid du dragon.
+  flying: HAY_DEN,
+  normal: HAY_DEN,
+  dragon: HAY_DEN,
+  // Une serviette de plage sur le sable de la Mare.
+  water: rugDen(DEN_RUGS.towel),
+  // « Sous la souche, il fait frais et humide » : contre un tronc couché.
+  bug: { sprite: PROPS.log },
+  // Au pied d'un massif du Jardin (un lit de fleurs s'y perdait : il y en a partout).
+  grass: { sprite: TOWN_DECOR.bushes },
+  steel: rugDen(DEN_RUGS.steel),
+  // Les nattes du tatami.
+  fighting: { tiles: DOJO_MAT.tile, w: DOJO_MAT.w, h: DOJO_MAT.h },
+  // Devant son tipi, sur la Banquise.
+  ice: { sprite: [CAMP_PROPS.tepee] },
+  // Au pied d'un champignon géant du Marais.
+  poison: { sprite: PROPS.tallMushroom },
+  ground: rugDen(DEN_RUGS.orange),
+  electric: rugDen(DEN_RUGS.circuit),
+  fire: rugDen(DEN_RUGS.ember),
+  psychic: rugDen(DEN_RUGS.blue),
+  fairy: rugDen(DEN_RUGS.pink),
+  // Dans le creux d'un arbre creux du Cimetière.
+  ghost: { sprite: TREES.hollow },
+  // À l'abri d'un gros rocher de l'Éboulis.
+  rock: { sprite: PROPS.boulder },
+  // À l'ombre d'un arbre sombre, au pied de la Falaise.
+  dark: { sprite: TREES.dark },
+};
 
 /**
  * La poche qu'ouvre une zone bâtie : un rectangle aux coins arrondis, un peu plus grand qu'elle (la
@@ -614,13 +723,28 @@ export class Camp {
    * Le passeur du lac (9 décembre 2026, « un raccourci vers le vallon ») : deux rives, chacune où
    * l'on se tient pour l'appeler (`stand`) ; E y fait traverser. Vide tant que le vallon est fermé.
    */
-  private ferries: { stand: Spot; dir: number }[] = [];
+  private ferries: { stand: Spot; dir: number; boat: Spot; actor: Actor }[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
   private valleySpots: { x: number; y: number; name: string; type: PokeType }[] = [];
   /** La rive dont on s'approche (indice dans `ferries`), -1 sinon. */
   private atFerry = -1;
-  /** La traversée en cours : le temps écoulé, la rive d'arrivée, et si l'on y a déjà été posé. */
-  private crossing: { t: number; to: number; moved: boolean } | null = null;
+  /**
+   * Sous l'arche, en haut des marches du temple (12 décembre 2026, retour du joueur : « quand je suis
+   * dans le hub, ça rentre tout seul […] je marche et je rentre dans la tour, super nul ») : on n'y
+   * part plus en poussant vers le nord, mais avec [E], comme partout ailleurs au Repaire.
+   */
+  private atGate = false;
+  private atTemple = false;
+  /**
+   * La traversée en cours : le temps écoulé, la rive d'arrivée, et si l'on y a déjà été posé (au
+   * voile, faute de chemin d'eau) ; `path` : le trajet de Lokhlass sur l'eau, `len` sa longueur, `from`
+   * où l'on se tenait sur la rive de départ.
+   */
+  private crossing: { t: number; to: number; moved: boolean; path: Spot[] | null; len: number; from: Spot } | null = null;
+  /** À dos de Lokhlass : main.ts ne fait plus marcher le Pokémon, c'est la traversée qui le porte. */
+  get riding(): boolean {
+    return !!this.crossing?.path;
+  }
   /** Le voile de la traversée (de 0 à 1), que main.ts ajoute au sien. */
   fade = 0;
   private lead = '';
@@ -1215,7 +1339,7 @@ export class Camp {
         const t = this.talk(131, side.boat, k ? 0 : 4, ['Idle'], lines);
         t.actor.canSwim = t.actor.nativeSwimmer = t.actor.swimming = true;
         t.actor.swimBlend = 1;
-        this.ferries.push({ stand: side.stand, dir: k ? 0 : 4 });
+        this.ferries.push({ stand: side.stand, dir: k ? 0 : 4, boat: side.boat, actor: t.actor });
       }
     }
 
@@ -1589,7 +1713,7 @@ export class Camp {
     // Les habitants du vallon (deuxième passe du 8 décembre 2026, « qu'on puisse y retrouver un
     // Pokémon ou deux qui traînent, voire trois ») : deux ou trois par habitat, ses libérés d'abord,
     // puis des sauvages de passage du type (Habitat.visitors) pour qu'aucun ne reste vide. Le premier
-    // dort sur une paillasse, le troisième aussi ; les nageurs barbotent dans la mare, au Tatami on
+    // dort sur sa couche (DENS), le troisième aussi ; les nageurs barbotent dans la mare, au Tatami on
     // frappe un mannequin, les autres flânent dans leur zone. Ils parlent de leur habitat d'abord.
     valleyHomes.forEach((home, h) => {
       const want = 2 + (hash2(h, 3, 941) < 0.55 ? 1 : 0);
@@ -1613,9 +1737,8 @@ export class Camp {
           return;
         }
         if ((j === 0 || j === 2) && beds < home.beds.length) {
-          // Sur sa paillasse, comme au dortoir.
-          const { x: bx, y: by } = home.beds[beds++];
-          this.talk(who, { x: bx + 1.5, y: by + 2.1 }, Math.floor(hash2(key, 9, 931) * 8), ['Sleep', 'Laying'], SLEEPY);
+          // Sur sa couche (DENS), comme au dortoir sur sa paillasse.
+          this.talk(who, { ...home.beds[beds++] }, Math.floor(hash2(key, 9, 931) * 8), ['Sleep', 'Laying'], SLEEPY);
           return;
         }
         const dummy = home.dummies[dummies];
@@ -1686,9 +1809,24 @@ export class Camp {
       const walkY = hub.y + VALLEY.walks[c.row === 2 ? 1 : 0][2][1];
       t.put(TOWN_DECOR.sign, c.x0 + c.w / 2, walkY + (c.row === 0 ? -2.1 : 2.3));
     });
-    // Le chemin de terre : les cases proches du tracé, dans le camp, hors de l'eau.
+    // Le chemin de terre : les cases proches du tracé, dans le camp, hors de l'eau. Sauf entre zones
+    // bâties (12 décembre 2026, « que la transition paraisse naturelle ») : là où toutes les zones
+    // qui bordent le tracé sont bâties, leurs terrains s'y rejoignent (zoneArea) et l'on passe de
+    // l'une à l'autre sans chemin ; il reste le long de la forêt et des zones qui attendent.
+    const builtIdx = new Set(built.map(({ i }) => i));
+    const cells = HABITATS.map((_, i) => habitatCell(i, hub));
+    const between = (px: number, py: number) => {
+      let n = 0;
+      for (const [i, c] of cells.entries()) {
+        if (px < c.x0 - 1.6 || px > c.x0 + c.w + 1.6 || py < c.y0 - 1.6 || py > c.y0 + c.h + 1.6) continue;
+        if (!builtIdx.has(i)) return false;
+        n++;
+      }
+      return n > 0;
+    };
     for (const pts of trails) {
       for (const [px, py] of pts) {
+        if (between(px, py)) continue;
         for (let y = Math.floor(py - TRAIL_R); y <= Math.floor(py + TRAIL_R); y++) {
           for (let x = Math.floor(px - TRAIL_R); x <= Math.floor(px + TRAIL_R); x++) {
             const i = y * W + x;
@@ -1706,15 +1844,32 @@ export class Camp {
     world.tallGrass = TALL_GRASS.green;
     world.zones = [];
     world.faces ??= [];
-    return built.map(({ h, i, cell }) => {
+    const grounds = new Map<Blob, Uint8Array>();
+    const homes = built.map(({ h, i, cell }) => {
       const at = { x: cell.x0 + cell.w / 2, y: cell.y0 + cell.h / 2 };
       // Où l'on flâne, par défaut : du côté de la promenade (au sud de la rangée du nord, au nord de celle du sud).
       const floorY = at.y + (cell.row === 0 ? 2.4 : cell.row === 2 ? -2.4 : 0);
       const home: ValleyHome = { habitat: h, cell, at, floor: { x: at.x, y: floorY, rx: 5.5, ry: 1.4 }, beds: [], pond: null, dummies: [] };
-      this.decorateHabitat(world, home, t, 9100 + i * 7);
+      this.decorateHabitat(world, home, { ...t, grounds }, 9100 + i * 7, zoneArea(i, hub, builtIdx));
       world.zones!.push({ x: cell.x0, y: cell.y0, w: cell.w, h: cell.h + (cell.row === 2 ? 1.5 : 0), ...ZONE_LOOK[h.type] });
       return home;
     });
+    // Les sols réunis (ValleyTools.grounds) : leurs bords se calculent sur la nappe entière, et ils
+    // passent en tête des décalques, sous la glace, les falaises et les couches des zones.
+    const under: { tile: Tile; x: number; y: number }[] = [];
+    for (const [b, mask] of grounds) {
+      useGrid(W, H);
+      cleanThin(mask, () => false);
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (b.fill) under.push({ tile: b.fill, x, y });
+        under.push({ tile: blobTile(mask, x, y, b), x, y });
+      }
+    }
+    world.decals.unshift(...under);
+    return homes;
   }
 
   /**
@@ -1722,10 +1877,12 @@ export class Camp {
    * (retour de test du 16 novembre 2026 : pas de décor dessiné à la main) : chaque zone est couverte
    * de son terrain (neige, sable, boue, gravier, herbe haute, dallage…), cuit avec le sol comme les
    * allées et les lacs ; elle a son repère (une mare, des coulées de lave, une falaise, la salle du
-   * dojo, une fontaine…), des décors semés autour, et deux paillasses où dorment ses habitants
-   * (retour du joueur : « avec des paillasses pour dormir, des lieux pour dormir »).
+   * dojo, une fontaine…), des décors semés autour, et deux couches où dorment ses habitants
+   * (retour du joueur : « avec des paillasses pour dormir, des lieux pour dormir », puis, le 12
+   * décembre 2026, « pas que des paillasses partout » : la couche de son type, DENS).
+   * `area` : son terrain, qui rejoint celui de ses voisines bâties (zoneArea).
    */
-  private decorateHabitat(world: WorldMap, home: ValleyHome, t: ValleyTools, salt: number): void {
+  private decorateHabitat(world: WorldMap, home: ValleyHome, t: ValleyTools, salt: number, area: ReturnType<typeof zoneArea>): void {
     const W = world.w;
     const H = world.h;
     const { cell } = home;
@@ -1733,9 +1890,8 @@ export class Camp {
     const X = Math.floor(c.x);
     const Y = Math.floor(c.y);
     const ix = (x: number, y: number) => y * W + x;
-    /** Dans la zone (la dernière rangée déborde de deux cases au sud, dans sa poche). */
-    const inCell = (x: number, y: number) =>
-      x >= Math.ceil(cell.x0) && x < Math.floor(cell.x0 + cell.w) && y >= Math.ceil(cell.y0) && y < Math.floor(cell.y0 + cell.h) + (cell.row === 2 ? 2 : 0);
+    /** Dans la zone : son terrain (zoneArea ; la dernière rangée déborde de deux cases au sud, dans sa poche). */
+    const inCell = area.test;
     /** Une case où poser quelque chose : dans la zone, à pied, ni eau, ni chemin, ni obstacle. */
     const free = (x: number, y: number) => {
       if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1 || !inCell(x, y)) return false;
@@ -1780,6 +1936,13 @@ export class Camp {
       useGrid(W, H);
       cleanThin(mask, () => false);
       scrub(mask);
+      if (t.grounds && mask === zone && !block) {
+        // Le sol de toute la zone : réuni avec celui des voisines (ValleyTools.grounds).
+        const all = t.grounds.get(b) ?? new Uint8Array(W * H);
+        for (let i = 0; i < mask.length; i++) if (mask[i]) all[i] = 1;
+        t.grounds.set(b, all);
+        return mask;
+      }
       for (let i = 0; i < mask.length; i++) {
         if (!mask[i]) continue;
         const x = i % W;
@@ -1816,6 +1979,24 @@ export class Camp {
       world.objects = world.objects.filter((o) => !(o.sprite.trunk === 0 && wall.has(t.at(o.x / TILE, (o.y - 1) / TILE))));
     };
     /**
+     * Un grand décor posé là (un arbre, un tipi…) cacherait-il un habitant ? Retour du joueur (12
+     * décembre 2026) : « un [Pokémon] caché derrière un arbre » à la Banquise. Ce qui dépasse de plus
+     * d'une case et demie au-dessus de son pied recouvre qui passe juste derrière : pas de feuillage
+     * sur le coin où l'on flâne (home.floor, un peu élargi) ni sur une couche.
+     */
+    const hides = (sp: SpriteDef, at: Spot) => {
+      if (sp.foot < TILE * 1.5) return false;
+      const x0 = at.x - sp.rect[2] / TILE / 2;
+      const x1 = at.x + sp.rect[2] / TILE / 2;
+      const y0 = at.y - sp.foot / TILE;
+      const y1 = at.y - 0.2;
+      const f = home.floor;
+      const nx = Math.min(Math.max(f.x, x0), x1) - f.x;
+      const ny = Math.min(Math.max(f.y, y0), y1) - f.y;
+      if ((nx / (f.rx + 1)) ** 2 + (ny / (f.ry + 0.8)) ** 2 <= 1) return true;
+      return home.beds.some((b) => b.x > x0 - 0.6 && b.x < x1 + 0.6 && b.y > y0 - 0.4 && b.y < y1 + 0.8);
+    };
+    /**
      * Sème `n` décors tirés de `pick`, chacun sur une case libre de la zone (de `area`, s'il est
      * donné, et là où `near` le veut), à `gap` cases au moins de tout ce qui est déjà posé.
      */
@@ -1830,7 +2011,7 @@ export class Camp {
         let ok = true;
         for (let dx = 0; dx < span && ok; dx++) ok = free(left + dx, y) && (!o.area || o.area[ix(left + dx, y)] === 1);
         const at = { x: left + span / 2, y: y + 0.9 };
-        if (!ok || t.place.occupied(at, gap) || (o.near && !o.near(x, y))) continue;
+        if (!ok || t.place.occupied(at, gap) || (o.near && !o.near(x, y)) || hides(sp, at)) continue;
         t.put(sp, at.x, at.y, o.blocks ?? true);
         k++;
       }
@@ -1855,12 +2036,44 @@ export class Camp {
       world.flat = world.flat.filter((f) => !world.tall[ix(f.x, f.y)]);
     };
     /**
-     * Une paillasse (le carré de paille du dortoir, 3 × 3 cases, cuit avec le sol) au plus près de
-     * (dx, dy), son milieu : on y dort (build y couche un habitant), on ne la traverse pas.
+     * Une couche (DENS, selon le type de l'habitat) au plus près de (dx, dy) : un carré posé au sol
+     * (paille, tapis, nattes, cuit avec le sol), qu'on ne traverse pas, ou un décor (tipi, tronc,
+     * massif, champignon, arbre creux, rocher) dont la case au pied reste libre. build y
+     * couche un habitant (home.beds : où il s'allonge).
      */
+    const den = DENS[home.habitat.type];
     const bed = (dx: number, dy: number) => {
-      const x0 = Math.round(c.x + dx - 1.5);
-      const y0 = Math.round(c.y + dy - 1.5);
+      if ('sprite' in den) {
+        const sp = den.sprite[home.beds.length % den.sprite.length];
+        const span = Math.max(1, sp.trunk);
+        const x0 = Math.round(c.x + dx - span / 2);
+        const y0 = Math.round(c.y + dy - 1);
+        for (let r = 0; r < 5; r++) {
+          for (let oy = -r; oy <= r; oy++) {
+            for (let ox = -r; ox <= r; ox++) {
+              if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+              const bx = x0 + ox;
+              const by = y0 + oy;
+              // Le pied du décor, et la case juste au sud où l'on dort.
+              let ok = true;
+              for (let xx = 0; xx < span && ok; xx++) ok = free(bx + xx, by) && free(bx + xx, by + 1);
+              const at = { x: bx + span / 2, y: by + 0.9 };
+              const sleep = { x: at.x, y: by + 1.9 };
+              if (!ok || t.place.occupied(at, 2) || t.place.occupied(sleep, 1.6)) continue;
+              t.put(sp, at.x, at.y);
+              for (let xx = 0; xx < span; xx++) world.tall[ix(bx + xx, by + 1)] = 0;
+              world.flat = world.flat.filter((f) => !(f.y === by + 1 && f.x >= bx && f.x < bx + span));
+              t.place.take(sleep);
+              home.beds.push(sleep);
+              return;
+            }
+          }
+        }
+        return;
+      }
+      const { w, h } = den;
+      const x0 = Math.round(c.x + dx - w / 2);
+      const y0 = Math.round(c.y + dy - h / 2);
       for (let r = 0; r < 4; r++) {
         for (let oy = -r; oy <= r; oy++) {
           for (let ox = -r; ox <= r; ox++) {
@@ -1868,29 +2081,45 @@ export class Camp {
             const bx = x0 + ox;
             const by = y0 + oy;
             let ok = true;
-            for (let yy = 0; yy < 3 && ok; yy++) for (let xx = 0; xx < 3 && ok; xx++) ok = free(bx + xx, by + yy);
-            if (!ok || t.place.occupied({ x: bx + 1.5, y: by + 1.5 }, 2.2)) continue;
-            const { col, row } = CAMP_PROPS.hay;
-            for (let yy = 0; yy < 3; yy++) {
-              for (let xx = 0; xx < 3; xx++) {
-                decal([col + xx, row + yy], bx + xx, by + yy);
+            for (let yy = 0; yy < h && ok; yy++) for (let xx = 0; xx < w && ok; xx++) ok = free(bx + xx, by + yy);
+            if (!ok || t.place.occupied({ x: bx + w / 2, y: by + h / 2 }, 2.2)) continue;
+            world.flat = world.flat.filter((f) => f.x < bx || f.x >= bx + w || f.y < by || f.y >= by + h);
+            for (let yy = 0; yy < h; yy++) {
+              for (let xx = 0; xx < w; xx++) {
+                decal([den.tiles[0] + xx, den.tiles[1] + yy], bx + xx, by + yy);
                 world.tall[ix(bx + xx, by + yy)] = 0;
                 t.place.block(bx + xx, by + yy);
               }
             }
-            world.flat = world.flat.filter((f) => f.x < bx || f.x > bx + 2 || f.y < by || f.y > by + 2);
-            t.place.take({ x: bx + 1.5, y: by + 2.1 });
-            home.beds.push({ x: bx, y: by });
+            // Couché au milieu du carré, un peu vers le bas (comme sur la paillasse du dortoir).
+            const sleep = { x: bx + w / 2, y: by + h - 0.9 };
+            t.place.take(sleep);
+            home.beds.push(sleep);
             return;
           }
         }
       }
     };
-    /** Le sol de toute la zone : un rectangle aux coins arrondis, à peine en retrait de son cadre. */
-    const zone = shape(0, cell.row === 2 ? 0.7 : 0, cell.w / 2 - 0.3, cell.h / 2 + (cell.row === 2 ? 0.7 : -0.2), 5, 0.25);
+    /** Le sol de toute la zone : son terrain (zoneArea) ; aux coins qui touchent la forêt, arrondi. */
+    const round = shape(0, cell.row === 2 ? 0.7 : 0, cell.w / 2 - 0.3, cell.h / 2 + (cell.row === 2 ? 0.7 : -0.2), 5, 0.25);
+    const zone = new Uint8Array(W * H);
+    {
+      const { ext } = area;
+      // Près d'un côté qui rejoint une voisine, pas d'arrondi : le terrain va jusqu'à sa lisière.
+      const open = (x: number, y: number) =>
+        (ext.left && x + 0.5 < cell.x0 + 2) || (ext.right && x + 0.5 > cell.x0 + cell.w - 2) || (ext.up && y + 0.5 < cell.y0 + 2) || (ext.down && y + 0.5 > cell.y0 + cell.h - 2);
+      for (let y = Math.max(1, Math.floor(cell.y0 - 3)); y < Math.min(H - 1, Math.ceil(cell.y0 + cell.h + 3)); y++) {
+        for (let x = Math.max(1, Math.floor(cell.x0 - 3)); x < Math.min(W - 1, Math.ceil(cell.x0 + cell.w + 3)); x++) {
+          const i = ix(x, y);
+          if (!inCell(x, y) || !world.inside[i] || world.water[i] || world.path[i]) continue;
+          if (round[i] || open(x, y)) zone[i] = 1;
+        }
+      }
+    }
     const glowShard = (k: number, glow: string): SpriteDef => ({ ...CAVE.shards[k], glow });
     switch (home.habitat.type) {
       case 'flying': {
+        home.floor = { x: c.x, y: c.y + 2.8, rx: 5.5, ry: 1.2 };
         // Perchoir : un piton enneigé (le plateau de la Montagne glacée, et sa paroi), la statue ailée
         // à son sommet entre deux sapins, d'autres sapins coiffés de neige, des souches où se poser.
         blob(zone, BLOB.snow);
@@ -1903,10 +2132,10 @@ export class Camp {
         scatter(TREES.snowy, 4, { gap: 2.6 });
         scatter([CAMP_PROPS.stump, ...PROPS.stump], 3, { gap: 2 });
         scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 4);
-        home.floor = { x: c.x, y: c.y + 2.8, rx: 5.5, ry: 1.2 };
         break;
       }
       case 'water': {
+        home.floor = { x: c.x, y: c.y + 3.2, rx: 5, ry: 0.8 };
         // Mare : une grande mare (l'eau du lac : on y nage, les nageurs y barbotent) sur une plage de
         // sable, des nénuphars, des rochers, des roseaux tout autour, deux paillasses sur le sable.
         lane(zone, LANE.sand);
@@ -1928,7 +2157,6 @@ export class Camp {
         scatter(PROPS.reeds, 10, { blocks: false, gap: 1.1, near: (x, y) => [1, -1, W, -W].some((d) => world.water[ix(x, y) + d]) });
         scatter([TREES.round[0], TREES.round[1]], 2, { gap: 3, near: (x) => Math.abs(x + 0.5 - c.x) > 5.5 });
         home.pond = pond;
-        home.floor = { x: c.x, y: c.y + 3.2, rx: 5, ry: 0.8 };
         break;
       }
       case 'bug': {
@@ -1977,6 +2205,7 @@ export class Camp {
         break;
       }
       case 'fighting': {
+        home.floor = { x: c.x, y: c.y + 2.4, rx: 4, ry: 0.8 };
         // Tatami : la salle d'entraînement au toit rouge (celle du Dojo des runs) au fond, son tatami
         // devant (trois fois les nattes d'Essentials), trois mannequins sur la terre battue, un
         // brasero ; les paillasses des élèves de part et d'autre de la salle (celle de gauche se
@@ -2000,18 +2229,17 @@ export class Camp {
         bed(6, -2.6);
         put(CAMP_PROPS.torch, 4.2, -1.2);
         scatter([PROPS.boulder[1], TOWN_DECOR.crates], 2, { gap: 2.4 });
-        home.floor = { x: c.x, y: c.y + 2.4, rx: 4, ry: 0.8 };
         break;
       }
       case 'ice': {
         // Banquise : de la neige d'un bord à l'autre, une grande plaque de glace, un rocher enneigé et
-        // sa paroi, un tipi, des cristaux qui luisent la nuit, des sapins enneigés ; il neige.
+        // sa paroi, deux tipis (on dort devant : DENS), des cristaux qui luisent la nuit, des sapins
+        // enneigés ; il neige.
         blob(zone, BLOB.snow);
         blob(shape(1.2, 0.6, 4.6, 2.2, 2, 0.35), BLOB.ice);
         cliff(shape(-5, -3, 2.2, 1.1, 2, 0.3), BLOB.cliffSnow, 1);
-        put(CAMP_PROPS.tepee, 5, -1.2);
-        bed(-6, 2.6);
-        bed(1.6, -3.4);
+        bed(5.4, -2.2);
+        bed(-6.2, 3.6);
         scatter(PROPS.iceCrystals, 6, { gap: 1.6 });
         scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 4, { gap: 2 });
         scatter(TREES.snowy, 3, { gap: 3 });
@@ -2090,22 +2318,32 @@ export class Camp {
         break;
       }
       case 'fire': {
-        // Coulée de lave : un sol de cendre (9 décembre 2026 ; des cailloux sombres avant), trois coulées
-        // de lave bordées de roche (on n'y entre pas), trois braseros, des arbres morts, des rochers ;
-        // des braises qui montent (ZONE_LOOK).
+        // Coulée de lave : un sol de cendre (9 décembre 2026 ; des cailloux sombres avant). Retour du
+        // joueur (12 décembre 2026) : « pour la lave, je veux que ce soit un peu plus grand ». Un lac
+        // de lave sur toute la moitié nord, une coulée qui en descend vers le sud-est et une mare au
+        // sud-ouest, bordés de roche (on n'y entre pas) ; on flâne et l'on dort sur la bande de cendre
+        // du sud, sur des pierres chaudes (DENS). Trois braseros, des arbres morts, des rochers ; des
+        // braises qui montent (ZONE_LOOK).
+        home.floor = { x: c.x - 0.5, y: c.y + 3.4, rx: 4.5, ry: 0.7 };
         lane(zone, GROUND.ash);
+        // Le lac : deux nappes qui se chevauchent, et la coulée qui en sort (une seule masse de lave,
+        // aux bords qui serpentent) ; la mare à part.
+        const lake = new Uint8Array(W * H);
         for (const [dx, dy, rx, ry] of [
-          [-2.2, -2, 4.8, 1.5],
-          [4.2, 1.6, 2.8, 1.6],
-          [-5, 2.8, 1.8, 1.1],
+          [-3.4, -2.4, 4.4, 2],
+          [1.8, -1.6, 4.4, 2.4],
+          [4.8, 1.2, 1.9, 2],
         ] as const) {
-          blob(shape(dx, dy, rx, ry, 2, 0.35), BLOB.lava, true);
+          const m = shape(dx, dy, rx, ry, 2, 0.4);
+          for (let i = 0; i < m.length; i++) if (m[i]) lake[i] = 1;
         }
-        put(CAMP_PROPS.torch, -6.6, -2.6);
-        put(CAMP_PROPS.torch, 0.6, 1.2);
-        put(CAMP_PROPS.torch, 6.6, -2.8);
-        bed(4.6, -3.2);
-        bed(-0.8, 3.4);
+        blob(lake, BLOB.lava, true);
+        blob(shape(-6, 2, 1.6, 1.3, 2, 0.35), BLOB.lava, true);
+        put(CAMP_PROPS.torch, -7, 4);
+        put(CAMP_PROPS.torch, 1.4, 1.6);
+        put(CAMP_PROPS.torch, 7.2, 3.6);
+        bed(-3, 1.6);
+        bed(4.8, 3.8);
         scatter(TREES.dead, 2, { gap: 3 });
         scatter([...PROPS.boulder, ...PROPS.rockSmall, CAVE.rocks[1]], 5, { gap: 2 });
         break;
@@ -2182,6 +2420,7 @@ export class Camp {
         break;
       }
       case 'dark': {
+        home.floor = { x: c.x, y: c.y + 3.6, rx: 5, ry: 1 };
         // Falaise (à la place de la grotte, où l'on croyait pouvoir entrer : retour du joueur) : un haut
         // plateau de roche et sa paroi de deux cases, des arbres sombres à son sommet ; à son pied, à
         // l'ombre, deux paillasses, des arbres morts et des champignons.
@@ -2194,10 +2433,10 @@ export class Camp {
         scatter(TREES.dead, 2, { gap: 3, near: (x) => Math.abs(x + 0.5 - c.x) > 6 });
         scatter(PROPS.mushrooms, 6, { blocks: false, gap: 1 });
         scatter([CAVE.rocks[1], ...PROPS.rockSmall], 3, { gap: 1.8 });
-        home.floor = { x: c.x, y: c.y + 3.6, rx: 5, ry: 1 };
         break;
       }
       case 'dragon': {
+        home.floor = { x: c.x + 1, y: c.y + 3.6, rx: 4.5, ry: 1 };
         // Nid du dragon : un plateau de roche brune et sa paroi, le cristal qui luit à son sommet, un nid
         // de paille au pied, une petite coulée de lave (le volcan est à côté), des rochers.
         cliff(shape(0.4, -2.2, 4.6, 2, 2.6, 0.3), BLOB.cliff, 2);
@@ -2209,7 +2448,6 @@ export class Camp {
         bed(5.4, 3.6);
         scatter([...PROPS.boulder, ...CAVE.rocks], 4, { gap: 2.2 });
         scatter(TREES.dead, 1, { gap: 3 });
-        home.floor = { x: c.x + 1, y: c.y + 3.6, rx: 4.5, ry: 1 };
         break;
       }
     }
@@ -2250,6 +2488,11 @@ export class Camp {
     this.lead = player.info?.name ?? 'toi';
     // La traversée du passeur : le voile tombe, on est posé sur l'autre rive, le voile se lève.
     const cross = this.crossing;
+    if (cross?.path) {
+      cross.t += dt;
+      this.ride(cross as typeof cross & { path: Spot[] }, player);
+      return;
+    }
     if (cross) {
       cross.t += dt;
       this.fade = cross.t < CROSS_FADE ? cross.t / CROSS_FADE : Math.min(1, Math.max(0, 1 - (cross.t - CROSS_FADE - CROSS_HOLD) / CROSS_FADE));
@@ -2266,20 +2509,23 @@ export class Camp {
       }
       return;
     }
-    // Sous l'arche, en marchant vers le nord : on part.
+    // Sous l'arche : [E] pour partir (on bute contre le seuil une case et demie sous sa ligne).
     this.leaveT = Math.max(0, this.leaveT - dt);
-    // (On bute contre le seuil une case et demie sous la ligne de l'arche : c'est là qu'on la passe.)
-    if (this.onLeave && this.leaveT <= 0 && input.my < -0.3 && Math.abs(player.x - this.gate.x) < 1.4 && player.y < this.gate.y + 1.8) {
+    this.atGate = !!this.onLeave && Math.abs(player.x - this.gate.x) < 1.4 && player.y < this.gate.y + 2.6 && player.y > this.gate.y - 1;
+    if (this.atGate && input.interact && this.leaveT <= 0) {
       this.leaveT = 1.5;
-      this.onLeave();
+      this.prompt.hidden = true;
+      this.onLeave!();
       return;
     }
-    // En haut des marches du temple, en poussant vers le nord : la porte (le palier du haut est bloqué,
-    // on bute contre lui une demi-case sous la porte).
+    // En haut des marches du temple : [E] pour entrer (le palier du haut est bloqué, on bute contre
+    // lui une demi-case sous la porte).
     const t = this.temple;
-    if (this.onTemple && t.top > 0 && this.leaveT <= 0 && input.my < -0.3 && Math.abs(player.x - t.x) < 1.1 && player.y < t.top + 0.9) {
+    this.atTemple = !!this.onTemple && t.top > 0 && Math.abs(player.x - t.x) < 1.1 && player.y < t.top + 1.6 && player.y > t.top - 1;
+    if (this.atTemple && input.interact && this.leaveT <= 0) {
       this.leaveT = 1.5;
-      this.onTemple();
+      this.prompt.hidden = true;
+      this.onTemple!();
       return;
     }
     // Le poste le plus proche (l'arche compte pour le départ), sinon un Pokémon à qui parler.
@@ -2316,7 +2562,7 @@ export class Camp {
     if (this.atBoard) near = null;
     // Le passeur : se tenir sur sa rive l'emporte sur tout voisin (lui compris, qui sinon bavarde).
     this.atFerry = this.ferries.findIndex((f) => Math.hypot(player.x - f.stand.x, player.y - f.stand.y) < FERRY_REACH);
-    if (this.atFerry >= 0) {
+    if (this.atFerry >= 0 || this.atGate || this.atTemple) {
       near = null;
       this.atBoard = false;
     }
@@ -2363,7 +2609,16 @@ export class Camp {
     this.renderPrompt();
     if (input.interact && this.atBoard) return void this.open('map');
     if (input.interact && this.atFerry >= 0) {
-      this.crossing = { t: 0, to: 1 - this.atFerry, moved: false };
+      const path = this.waterPath(world, this.ferries[this.atFerry].boat, this.ferries[1 - this.atFerry].boat);
+      let len = 0;
+      for (let i = 1; i < (path?.length ?? 0); i++) len += Math.hypot(path![i].x - path![i - 1].x, path![i].y - path![i - 1].y);
+      this.crossing = { t: 0, to: 1 - this.atFerry, moved: false, path, len, from: { x: player.x, y: player.y } };
+      // L'autre Lokhlass s'écarte le temps qu'on arrive (hors de la carte : `hidden` le montrerait
+      // dépassant des herbes) ; c'est le nôtre qui accoste à sa place.
+      if (path) {
+        const other = this.ferries[1 - this.atFerry].actor;
+        other.x = other.prevX = -50;
+      }
       this.prompt.hidden = true;
       return;
     }
@@ -2452,9 +2707,138 @@ export class Camp {
     }
   }
 
+  /**
+   * Le trajet de Lokhlass d'une rive à l'autre : le plus court par les cases d'eau (8 voisines), puis
+   * tendu (on saute les points qu'une ligne droite sur l'eau permet d'éviter). Null sans chemin d'eau :
+   * la traversée se fait alors au voile, comme avant.
+   */
+  private waterPath(world: WorldMap, a: Spot, b: Spot): Spot[] | null {
+    const W = world.w;
+    const wet = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < world.h && world.water[y * W + x] === 1;
+    const start = Math.floor(a.y) * W + Math.floor(a.x);
+    const goal = Math.floor(b.y) * W + Math.floor(b.x);
+    if (!wet(start % W, Math.floor(start / W)) || !wet(goal % W, Math.floor(goal / W))) return null;
+    const prev = new Int32Array(W * world.h).fill(-1);
+    prev[start] = start;
+    const queue = [start];
+    for (let q = 0; q < queue.length && prev[goal] < 0; q++) {
+      const c = queue[q];
+      const cx = c % W;
+      const cy = Math.floor(c / W);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          // En biais, seulement si les deux cases d'angle sont de l'eau (on ne rogne pas la berge).
+          if ((!dx && !dy) || !wet(nx, ny) || (dx && dy && (!wet(cx + dx, cy) || !wet(cx, cy + dy)))) continue;
+          const n = ny * W + nx;
+          if (prev[n] >= 0) continue;
+          prev[n] = c;
+          queue.push(n);
+        }
+    }
+    if (prev[goal] < 0) return null;
+    const cells: Spot[] = [];
+    for (let c = goal; ; c = prev[c]) {
+      cells.push({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+      if (c === start) break;
+    }
+    cells.reverse();
+    cells[0] = { x: a.x, y: a.y };
+    cells[cells.length - 1] = { x: b.x, y: b.y };
+    // Tendre le trajet : une ligne droite tant qu'elle reste sur l'eau.
+    const clear = (p: Spot, q: Spot) => {
+      const n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 3);
+      for (let i = 1; i < n; i++) if (!wet(Math.floor(p.x + ((q.x - p.x) * i) / n), Math.floor(p.y + ((q.y - p.y) * i) / n))) return false;
+      return true;
+    };
+    const out = [cells[0]];
+    for (let i = 0; i < cells.length - 1; ) {
+      let j = cells.length - 1;
+      while (j > i + 1 && !clear(cells[i], cells[j])) j--;
+      out.push(cells[j]);
+      i = j;
+    }
+    return out;
+  }
+
+  /** Un pas de la traversée à dos de Lokhlass : le saut à bord, la course sur l'eau, le saut à terre. */
+  private ride(cross: { t: number; to: number; path: Spot[]; len: number; from: Spot }, player: Actor): void {
+    const from = this.ferries[1 - cross.to];
+    const to = this.ferries[cross.to];
+    const boat = from.actor;
+    const swim = Math.min(RIDE_MAX, Math.max(0.6, cross.len / RIDE_SPEED));
+    // Où en est Lokhlass sur son trajet (0 au départ, `len` à l'arrivée), et vers où il nage.
+    const at = (d: number) => {
+      const path = cross.path;
+      for (let i = 1; i < path.length; i++) {
+        const seg = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+        if (d <= seg || i === path.length - 1) {
+          const k = seg ? Math.min(1, d / seg) : 1;
+          return { x: path[i - 1].x + (path[i].x - path[i - 1].x) * k, y: path[i - 1].y + (path[i].y - path[i - 1].y) * k, dx: path[i].x - path[i - 1].x, dy: path[i].y - path[i - 1].y };
+        }
+        d -= seg;
+      }
+      return { x: path[0].x, y: path[0].y, dx: 0, dy: 1 };
+    };
+    // Un petit saut en arc : d'un point à l'autre, `k` de 0 à 1.
+    const hop = (a: Spot, b: Spot, k: number, perchFrom: number, perchTo: number) => {
+      player.x = player.prevX = a.x + (b.x - a.x) * k;
+      player.y = player.prevY = a.y + (b.y - a.y) * k;
+      player.perch = perchFrom + (perchTo - perchFrom) * k + Math.sin(k * Math.PI) * 10;
+      player.dir = dirFromVector(b.x - a.x, b.y - a.y);
+    };
+    player.moving = false;
+    player.swimming = false;
+    player.swimBlend = 0;
+    const t = cross.t;
+    if (t < RIDE_HOP) {
+      // À bord : on saute de la rive sur son dos.
+      hop(cross.from, { x: boat.x, y: boat.y + 0.05 }, t / RIDE_HOP, 0, RIDE_PERCH);
+      return;
+    }
+    if (t < RIDE_HOP + swim) {
+      const k = (t - RIDE_HOP) / swim;
+      // Il prend son élan, file, et ralentit en approchant de la rive.
+      const p = at(cross.len * (k * k * (3 - 2 * k)));
+      boat.x = boat.prevX = p.x;
+      boat.y = boat.prevY = p.y;
+      boat.dir = dirFromVector(p.dx, p.dy);
+      boat.moving = true;
+      boat.animT += 1 / 60;
+      player.x = player.prevX = p.x;
+      player.y = player.prevY = p.y + 0.05;
+      player.dir = boat.dir;
+      player.perch = RIDE_PERCH;
+      // Le sillage : des éclaboussures sous lui (le rendu les montre aux nageurs).
+      boat.splashAge = 0;
+      boat.splashX = p.x;
+      boat.splashY = p.y;
+      return;
+    }
+    boat.moving = false;
+    if (t < RIDE_HOP * 2 + swim) {
+      // À terre : on saute de son dos sur la rive d'arrivée.
+      hop({ x: boat.x, y: boat.y + 0.05 }, to.stand, (t - RIDE_HOP - swim) / RIDE_HOP, RIDE_PERCH, 0);
+      return;
+    }
+    // Arrivé : notre Lokhlass prend la place de celui d'en face (le même, à la même place), et celui-ci
+    // retourne à sa rive, qu'on ne voit plus.
+    player.x = player.prevX = to.stand.x;
+    player.y = player.prevY = to.stand.y;
+    player.perch = 0;
+    player.dir = to.dir;
+    to.actor.x = to.actor.prevX = to.boat.x;
+    to.actor.y = to.actor.prevY = to.boat.y;
+    boat.x = boat.prevX = from.boat.x;
+    boat.y = boat.prevY = from.boat.y;
+    boat.dir = from === this.ferries[0] ? 4 : 0;
+    this.crossing = null;
+  }
+
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.atBoard ? '[E] Plan du monde' : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;

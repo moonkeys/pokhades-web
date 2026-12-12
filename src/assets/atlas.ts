@@ -21,13 +21,14 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
       console.warn(err);
       return null;
     });
-  const [extras, outside, gym, grave, fountain, caves] = await Promise.all([
+  const [extras, outside, gym, grave, fountain, caves, interior] = await Promise.all([
     load(ESSENTIALS_PAVEMENTS),
     load(ESSENTIALS_SHEETS.outside),
     load(ESSENTIALS_SHEETS.gym),
     load(ESSENTIALS_SHEETS.grave),
     load(ESSENTIALS_SHEETS.fountain),
     load(ESSENTIALS_SHEETS.caves),
+    load(ESSENTIALS_SHEETS.interior),
   ]);
   if (extras) {
     for (const extra of Object.values(EXTRA)) {
@@ -38,7 +39,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
   }
   // Blocs d'Essentials, réduits de moitié au plus proche (lissage coupé plus haut) : leurs
   // pixels étant doublés, on retombe exactement sur l'original en 16 px.
-  const sheets = { outside, gym, grave, caves };
+  const sheets = { outside, gym, grave, caves, interior };
   for (const b of ESSENTIALS_BLOCKS) {
     const src = sheets[b.sheet];
     if (!src) continue;

@@ -402,8 +402,9 @@ async function boot(): Promise<void> {
       startDeparture();
     });
   };
-  // La tour du temple : on y entre en passant sa porte, en haut de l'escalier de l'île, sans parler
-  // à Roigada (retour du 7 décembre 2026). Mêmes refus que le bouton de son écran.
+  // La tour du temple : on y entre par [E] devant sa porte, en haut de l'escalier de l'île, sans
+  // parler à Roigada (retour du 7 décembre 2026 ; le 12 décembre, plus en marchant dessus : « je
+  // marche et je rentre dans la tour. Super nul », Camp.atTemple). Mêmes refus que le bouton de son écran.
   camp.onTemple = () => {
     if (mode !== 'camp' || paused() || dialogue.open || !save.started) return;
     const why = hostCamp ? 'C’est le Repaire de l’hôte.' : templeBlocked();
@@ -4494,7 +4495,9 @@ async function boot(): Promise<void> {
     // Scène du prologue en cours : tout attend qu'elle finisse.
     if (playScene(dt)) return;
     if (mode === 'run' && endT < 0 && !dialogue.open) stats.time += dt;
-    const sample = input.sample();
+    const raw = input.sample();
+    // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
+    const sample = mode === 'camp' && camp.riding ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
