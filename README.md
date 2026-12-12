@@ -96,8 +96,8 @@ l'îlot du Lac (`landReachable`, `src/world/generate.ts`) ; une salle dont une
 porte ne s'atteint pas à pied (rare, une Plage sur vingt-cinq) laisse nager.
 
 Panneau de test (H) : dans le jeu publié (GitHub Pages, build de production), il
-ne garde que « Repaire (tests) » — retour au camp, +1000 Baies, tout remettre à
-zéro — et les réglages de test gardés dans le navigateur (biome forcé, forme des
+ne garde que « Repaire (tests) » — retour au camp, +1000 Baies, tout débloquer, tout
+remettre à zéro — et les réglages de test gardés dans le navigateur (biome forcé, forme des
 salles, météo) reviennent à ceux du jeu. Le serveur de dev garde tout.
 
 Run (portée de `RunManager.gd` et `CombatArena.gd`) : 4 actes de 9 salles
@@ -608,8 +608,15 @@ ou perdue, la run se termine sur son **bilan** (ajout, `src/ui/runsummary.ts`,
 encaissés, Baies et Éclats rapportés, champions vaincus, la part de
 chaque membre et le MVP entouré à la bombe ; Entrée rentre au Repaire. La
 progression est gardée dans le navigateur (`pokhades-save`) ; le panneau a
-deux boutons de test, « +1000 Baies » (et 100 de chaque ressource, 20 Éclats) et « Tout remettre à zéro » (qui
-rouvre le choix du starter). Une sauvegarde d'avant le déblocage garde les
+trois boutons de test, « +1000 Baies » (et 100 de chaque ressource, 20 Éclats), « Tout débloquer » et
+« Tout remettre à zéro » (qui rouvre le choix du starter). « Tout débloquer » (13 décembre 2026,
+`debug/unlock.ts`, chargé à part) garde ce qu'on a et ajoute tout le reste : 99 999 Baies, 9 999 de
+chaque ressource, 999 Éclats, 20 de chaque matériau et 5 de chaque nectar ; tous les aménagements, prêts
+tout de suite, tous les lits, les dix-huit habitats, chaque amélioration au plus haut, toutes les CS ;
+chaque forme de base de la faune et les starters, libérés au Repaire même au-delà de sa capacité
+(186 pour 48 places : les recrues suivantes iront dans la file de Dracolosse) ; tous les biomes visités, tous les champions rencontrés et vaincus ;
+les présentations des gardiens faites. Sur une sauvegarde neuve, il ferme le questionnaire du starter
+(Pikachu mène l'équipe). Le panneau passe au-dessus de tous les écrans pour qu'on l'atteigne. Une sauvegarde d'avant le déblocage garde les
 huit Pokémon jouables du prototype.
 
 **Montagne glacée** (ajout, `glace` dans `src/world/biomes.ts`) : sol de

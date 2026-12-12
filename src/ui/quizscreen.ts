@@ -124,6 +124,13 @@ export class QuizScreen {
     return !this.root.hidden;
   }
 
+  /** Fermé sans rien choisir (« Tout débloquer », au panneau de test : la partie est déjà lancée). */
+  dismiss(): void {
+    this.root.hidden = true;
+    this.root.replaceChildren();
+    this.buttons = [];
+  }
+
   /**
    * `onDone` : le starter accepté, et le nom qu'on lui donne (vide : celui de l'espèce).
    * `pickOther` : « Choisir un autre » ouvre la liste des starters, qui rappelle `back`.

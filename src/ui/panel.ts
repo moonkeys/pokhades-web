@@ -19,8 +19,11 @@ export const PUBLIC_BUILD = import.meta.env.PROD;
 
 type Key = keyof Options;
 type OnChange = (changed: Key) => void;
-/** Où aller, ou quoi faire au Repaire : 'baies' (+1000 Baies, +100 de chaque ressource, +20 Éclats) et 'reset' (progression neuve) servent aux tests. */
-export type RoomKind = 'combat' | 'shop' | 'boss' | 'challenge' | 'trap' | 'merchant' | 'spring' | 'altar' | 'dojo' | 'pension' | 'horde' | 'duel' | 'camp' | 'baies' | 'reset';
+/**
+ * Où aller, ou quoi faire au Repaire : 'baies' (+1000 Baies, +100 de chaque ressource, +20 Éclats),
+ * 'unlock' (tout débloquer, debug/unlock.ts) et 'reset' (progression neuve) servent aux tests.
+ */
+export type RoomKind = 'combat' | 'shop' | 'boss' | 'challenge' | 'trap' | 'merchant' | 'spring' | 'altar' | 'dojo' | 'pension' | 'horde' | 'duel' | 'camp' | 'baies' | 'unlock' | 'reset';
 type OnGo = (act: number, kind: RoomKind) => void;
 /** Plafond d'une équipe en run (CombatArena.MAX_RUN_TEAM). */
 const MAX_TEAM = 6;
@@ -174,7 +177,7 @@ export class Panel {
     const field = (label: string, control: Node, hint?: string) =>
       el('div', { className: 'field' }, [el('span', { className: 'label', textContent: label }), control, ...(hint ? [el('small', { textContent: hint })] : [])]);
 
-    const repaire = field('Repaire (tests)', el('div', { className: 'row' }, [go('camp', 'Retour au camp'), go('baies', '+1000 Baies, +100 ressources, +20 Éclats'), go('reset', 'Tout remettre à zéro')]), 'La progression est gardée dans le navigateur.');
+    const repaire = field('Repaire (tests)', el('div', { className: 'row' }, [go('camp', 'Retour au camp'), go('baies', '+1000 Baies, +100 ressources, +20 Éclats'), go('unlock', 'Tout débloquer'), go('reset', 'Tout remettre à zéro')]), 'La progression est gardée dans le navigateur. Tout débloquer : le Repaire entier, les habitats, les améliorations, tous les Pokémon libérables, la carte et les champions.');
     // Publié : ni contenu ni affichage ; les contrôles restent construits (le son, M, en dépend).
     if (PUBLIC_BUILD) {
       this.root.style.display = 'none';

@@ -3541,20 +3541,36 @@ async function boot(): Promise<void> {
   });
   const panel = new Panel(opts, applyOption, (act, kind) => {
     if (kind === 'camp') return enterCamp();
-    // Outils de test du Repaire : des Baies à volonté, ou une progression remise à zéro.
-    if (kind === 'baies' || kind === 'reset') {
-      if (kind === 'baies') {
-        save.baies += 1000;
-        for (const r of RESOURCE_IDS) save.resources[r] += 100;
-        save.shards += 20;
-      }
-      else Object.assign(save, resetSave());
+    // Outils de test du Repaire : des Baies à volonté, tout débloquer, ou une progression remise à zéro.
+    // Puis la sauvegarde, l'équipe du panneau et le camp recomposé (le starter à choisir, s'il le faut).
+    const saved = () => {
       writeSave(save);
       syncPanelTeam();
       if (mode === 'camp') {
         enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
         askStarter();
       }
+    };
+    if (kind === 'unlock') {
+      // Tout débloquer (debug/unlock.ts, chargé à part, comme le banc d'équilibrage) : on garde ce
+      // qu'on a, on ajoute tout le reste.
+      void import('./debug/unlock').then(({ unlockAll }) => {
+        const n = unlockAll(save);
+        // Une sauvegarde neuve : le questionnaire du starter n'a plus lieu d'être.
+        quizScreen.dismiss();
+        starterScreen.dismiss();
+        saved();
+        runHud.notify({ title: 'Tout débloqué', text: `Le Repaire entier, les habitats, les améliorations, la carte et ${n} Pokémon de plus.`, color: 'var(--yel)' });
+      });
+      return;
+    }
+    if (kind === 'baies' || kind === 'reset') {
+      if (kind === 'baies') {
+        save.baies += 1000;
+        for (const r of RESOURCE_IDS) save.resources[r] += 100;
+        save.shards += 20;
+      } else Object.assign(save, resetSave());
+      saved();
       return;
     }
     // Aller à une salle : 1ʳᵉ salle de combat, boutique ou boss de l'acte (PV et dons conservés).

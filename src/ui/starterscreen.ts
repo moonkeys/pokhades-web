@@ -93,6 +93,14 @@ export class StarterScreen {
     return !this.root.hidden;
   }
 
+  /** Fermé sans rien choisir (« Tout débloquer », au panneau de test : la partie est déjà lancée). */
+  dismiss(): void {
+    this.root.hidden = true;
+    this.root.replaceChildren();
+    this.cards = [];
+    this.onPick = null;
+  }
+
   show(onPick: (id: number, index: number) => void, o: PickOptions = STARTER): void {
     this.onPick = onPick;
     this.ids = o.ids;
