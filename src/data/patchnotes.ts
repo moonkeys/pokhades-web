@@ -40,10 +40,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
-    id: '2026-12-12-vallon',
+    id: '2026-12-12-combats-vallon',
     date: '12 décembre 2026',
-    title: 'Un vallon d’un seul tenant',
+    title: 'Des combats plus durs, un vallon d’un seul tenant',
     sections: [
+      {
+        title: 'Des combats plus durs',
+        items: [
+          'Les sauvages ont bien plus de vie : ×1,6 au premier acte, jusqu’à ×2 au troisième. Les champions un peu plus aussi.',
+          'Mais ils sont 30 % moins nombreux dans chaque salle : moins de foule, des combats plus longs.',
+          'Dès le deuxième acte, un chef mène la dernière vague : deux barres, ses attaques les plus fortes, il ne recule pas.',
+          'Dès deux Pokémon dans l’équipe, les sauvages se renforcent, et les compagnons frappent moitié moins fort : c’est celui que tu mènes qui fait le travail.',
+        ],
+      },
       {
         title: 'Le Repaire',
         items: [

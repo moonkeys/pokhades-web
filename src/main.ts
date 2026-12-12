@@ -185,14 +185,24 @@ const BOSS_ATK_PER_BIG_MEMBER = 0.15;
  * par membre (+5 % avant : ×1,55 à six au lieu de ×1,25), et les sauvages suivent aussi l'équipe
  * (WILD_BASE_TEAM).
  */
-const WILD_HP_PER_MEMBER = 0.2;
+const WILD_HP_PER_MEMBER = 0.35;
 const WILD_ATK_PER_MEMBER = 0.1;
 /**
  * À partir de quelle taille d'équipe les sauvages se renforcent : au banc (salle 21, acte 3), seul
  * on perdait une fois sur deux, à trois on finissait à 90 % de PV, à six à 100 %. Dès le
- * troisième membre, donc : à trois PV ×1,2 et attaque ×1,1, à six PV ×1,8 et attaque ×1,4.
+ * troisième membre, d'abord (PV +20 % par membre). Retour de partie du 12 décembre 2026 (« dès que
+ * tu as 2 Pokémon, le jeu est trop facile ») : dès le deuxième, et +35 % de PV par membre : à deux
+ * PV ×1,35 et attaque ×1,1, à trois ×1,7, à six ×2,75 et attaque ×1,5 (ENEMY_HP_BY_ACT en plus).
  */
-const WILD_BASE_TEAM = 2;
+const WILD_BASE_TEAM = 1;
+/**
+ * PV des ennemis de la run, selon l'acte (12 décembre 2026, « il faudrait que les Pokémon adverses
+ * aient plus de vie […] que les combats soient plus longs ») : des combats plus longs, avec moins de
+ * sauvages par salle (room.ts, ROOM_CROWD). Les Pokémon de champion et l'as n'en prennent que la
+ * moitié (×1,3 à ×1,5) : ils sont réglés à part, barre par barre (BOSS_BOOST, FIRST_ACE_HP). Pas
+ * dans la tour du temple, qui a ses propres paliers.
+ */
+const ENEMY_HP_BY_ACT = [1.6, 1.8, 2, 2] as const;
 /**
  * Puissance la plus forte des attaques de l'as (ACE_MOVES), par acte ; au-delà, son jeu entier.
  * Run d'équilibrage du 20 novembre 2026 : au premier acte, l'Écrémeuh de Blanche (niv. 21) gardait
@@ -1190,20 +1200,20 @@ async function boot(): Promise<void> {
         mon.mult.spDef *= boost.def;
         // PV de chaque barre, selon la taille de l'équipe sur le terrain (mercenaires compris).
         const extra = Math.max(0, team.length - 1);
-        mon.boostMaxHp(boost.hp * (1 + BOSS_HP_PER_MEMBER * extra) * (first ? FIRST_ACE_HP : 1));
+        const acted = mode === 'run' && !templeRun ? 1 + (ENEMY_HP_BY_ACT[Math.min(run.act, ENEMY_HP_BY_ACT.length - 1)] - 1) / 2 : 1;
+        mon.boostMaxHp(boost.hp * (1 + BOSS_HP_PER_MEMBER * extra) * (first ? FIRST_ACE_HP : 1) * acted);
         const atk = 1 + BOSS_ATK_PER_MEMBER * Math.min(extra, 2) + BOSS_ATK_PER_BIG_MEMBER * Math.max(0, extra - 2);
         mon.mult.atk *= atk;
         mon.mult.spAtk *= atk;
         mon.hp = mon.maxHp;
       } else if (mode === 'run') {
-        // Les sauvages (escortes comprises) suivent une grande équipe (WILD_HP_PER_MEMBER).
+        // Les sauvages (escortes comprises) suivent l'acte (ENEMY_HP_BY_ACT) et l'équipe (WILD_HP_PER_MEMBER).
         const extra = Math.max(0, team.length - WILD_BASE_TEAM);
-        if (extra) {
-          mon.boostMaxHp(1 + WILD_HP_PER_MEMBER * extra);
-          mon.mult.atk *= 1 + WILD_ATK_PER_MEMBER * extra;
-          mon.mult.spAtk *= 1 + WILD_ATK_PER_MEMBER * extra;
-          mon.hp = mon.maxHp;
-        }
+        const acted = templeRun ? 1 : ENEMY_HP_BY_ACT[Math.min(run.act, ENEMY_HP_BY_ACT.length - 1)];
+        mon.boostMaxHp(acted * (1 + WILD_HP_PER_MEMBER * extra));
+        mon.mult.atk *= 1 + WILD_ATK_PER_MEMBER * extra;
+        mon.mult.spAtk *= 1 + WILD_ATK_PER_MEMBER * extra;
+        mon.hp = mon.maxHp;
       }
       // La règle du gardien de la tour (meta/temple.ts, TOWER_RULES), une fois ses bonus de boss posés.
       const rule = towerRuleOf.get(a);

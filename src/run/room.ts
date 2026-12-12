@@ -141,6 +141,21 @@ const DUEL_BARS = 2;
 export const AREA_REF = 800;
 const CROWD_MIN = 0.75;
 const CROWD_MAX = 1.3;
+/**
+ * Effectif d'une salle de combat ordinaire, × ce facteur (12 décembre 2026, retour de partie :
+ * « moins de Pokémon en général dans les runs, mais […] que les combats soient plus longs ») : 30 %
+ * de sauvages en moins, en autant de vagues, mais plus solides (main.ts, ENEMY_HP_BY_ACT).
+ */
+const ROOM_CROWD = 0.7;
+/**
+ * Le chef de la salle (même retour) : dès le deuxième acte, la dernière vague d'une salle de combat
+ * ordinaire est menée par un sauvage plus fort, en Pokémon de champion (main.ts, attach : son entrée
+ * en puissance, ses attaques les plus fortes, deux barres, pas de recul), CHIEF_LEVELS au-dessus.
+ * Un dresseur de la vague le prend dans son équipe (assignTrainers) ; si un top dresseur ajoute sa
+ * propre vague, c'est elle la finale et le chef mène l'avant-dernière.
+ */
+const CHIEF_LEVELS = 3;
+const CHIEF_BARS = 2;
 /** Facteur d'effectif d'une carte, selon ses cases libres. */
 export const crowdOf = (open: number): number => Math.min(CROWD_MAX, Math.max(CROWD_MIN, Math.sqrt(open / AREA_REF)));
 export function openCells(world: WorldMap): number {
@@ -490,13 +505,14 @@ export class RoomDirector {
       // Ligne de front : autant d'ennemis, en une vague de moins (deux au moins) —
       // des groupes plus fournis, qui chargent ensemble depuis l'autre bout.
       const pool = run.fauna();
-      const count = Math.min(30, Math.max(plan.count, Math.round(plan.count * plan.perWave * crowd)));
+      const count = Math.min(30, Math.max(plan.count, Math.round(plan.count * plan.perWave * crowd * ROOM_CROWD)));
       const waves = world.front ? Math.max(2, plan.count - 1) : plan.count;
       for (let w = 0; w < waves; w++) this.waves.push([]);
       for (let n = 0; n < count; n++) {
         const level = plan.early ? 4 + this.rng.int(5) : plan.level;
         this.waves[n % waves].push({ id: this.rng.pick(pool), level, role: 'wild' });
       }
+      if (run.act >= 1 && waves > 0) this.waves[waves - 1].unshift({ id: this.rng.pick(pool), level: plan.level + CHIEF_LEVELS, role: 'champion', bars: CHIEF_BARS });
     }
     this.boss = run.isBoss();
     this.groups = [];
@@ -869,7 +885,8 @@ export class RoomDirector {
    */
   private assignTrainers(world: WorldMap, run: Run): void {
     const pool = run.fauna();
-    const level = Math.max(...this.waves.flat().map((m) => m.level));
+    // (Le chef de la salle, CHIEF_LEVELS plus haut, ne compte pas : le top dresseur garde son niveau.)
+    const level = Math.max(...this.waves.flat().filter((m) => m.role === 'wild').map((m) => m.level));
     // Pas de top dresseur au premier acte (retour de test : « tout ce qui est top dresseur arrive un peu plus tard »).
     if (!this.special && run.act >= 1 && this.rng.chance(ACE_CHANCE + 0.05 * run.act)) {
       this.waves.push(Array.from({ length: ACE_TEAM }, () => ({ id: 0, level: level + ACE_LEVELS, role: 'wild' as const })));

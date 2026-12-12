@@ -2111,6 +2111,31 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Des combats plus longs (12 décembre 2026)
+
+Retour de partie du 12 décembre 2026 : « le jeu est trop simple. Il faudrait que les Pokémon
+adverses aient plus de vie et […] moins de Pokémon en général dans les runs, mais que les combats
+soient plus longs […] Dès que tu as 2 Pokémon, le jeu est trop facile ». Proposé, puis choisi par
+le joueur :
+
+- **Plus de vie** (`main.ts`, `ENEMY_HP_BY_ACT`) : les sauvages d'une run ont ×1,6 PV au premier
+  acte, ×1,8 au deuxième, ×2 au troisième et après. Les Pokémon de champion et l'as n'en prennent
+  que la moitié (×1,3 à ×1,5), réglés qu'ils sont barre par barre. Pas dans la tour du temple.
+- **Moins de sauvages** (`run/room.ts`, `ROOM_CROWD`) : 30 % de moins dans une salle de combat
+  ordinaire, en autant de vagues (Défi, Piège, Horde inchangés).
+- **Un chef par salle** (`CHIEF_LEVELS`, `CHIEF_BARS`) : dès le deuxième acte, la dernière vague est
+  menée par un Pokémon de champion trois niveaux au-dessus : deux barres, son entrée en puissance,
+  ses attaques les plus fortes, il ne recule pas. Si un top dresseur ajoute sa vague, le chef mène
+  l'avant-dernière ; le top dresseur garde le niveau de la salle.
+- **L'équipe compte dès deux** (`WILD_BASE_TEAM` à 1, `WILD_HP_PER_MEMBER` à 0,35) : les sauvages se
+  renforcent dès le deuxième membre, +35 % de PV et +10 % d'attaque par membre (au lieu de +20 % dès
+  le troisième). Les compagnons frappent à 40 % du Pokémon mené (`COMPANION_DAMAGE`, 80 % avant).
+- Ce que ça donne (salle 12, deuxième acte, deux membres) : un sauvage niv. 24 a 140 à 157 PV, au
+  lieu d'une soixantaine ; quatre vagues de 3 à 5 sauvages, la dernière menée par le chef (un
+  Loupio niv. 27, 218 PV par barre). Les fiches du savant (`data/lore.ts`) le disent.
+- Pas mesuré au banc (`debug/balance.ts` ne joue que des combats de champion) : la durée d'une
+  salle, et si le jeu en solo, qui perdait déjà une fois sur deux à l'acte 3, reste faisable.
+
 ## Un vallon d'un seul tenant (12 décembre 2026)
 
 Retours de partie du 12 décembre 2026 : « quand je suis dans le hub, ça rentre tout seul dans la

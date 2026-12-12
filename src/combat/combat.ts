@@ -45,8 +45,10 @@ const GLOBAL_LOCK = 0.34;
  * capacité la plus efficace et ne ratent jamais une fenêtre ; à dégâts pleins, ils faisaient
  * autant que le Pokémon mené, ou plus, et le choix de celui qu'on joue ne comptait guère.
  * Un invité en ligne joue son Pokémon lui-même : il frappe plein (remoteAttack).
+ * Retour de partie du 12 décembre 2026 (« dès que tu as 2 Pokémon, le jeu est trop facile ») : de
+ * 0,8 à 0,4. Les compagnons aident, le Pokémon mené fait le travail.
  */
-const COMPANION_DAMAGE = 0.8;
+const COMPANION_DAMAGE = 0.4;
 /** Combo : 3 coups enchaînés en moins de 1,5 s chacun, le troisième est le finisher. */
 const COMBO_WINDOW = 1.5;
 const COMBO_DMG = [1, 1.18, 1.55];

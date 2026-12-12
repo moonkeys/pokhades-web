@@ -1183,6 +1183,13 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- Des combats plus longs (12 décembre 2026, README, « Des combats plus
+  longs ») : PV des sauvages ×1,6 à ×2 selon l'acte, 30 % de sauvages en
+  moins, un chef par salle dès l'acte 2, les sauvages renforcés dès le
+  deuxième membre (+35 % de PV chacun), les compagnons à 40 %. À juger en
+  jeu : la durée d'une salle ; le jeu en solo à l'acte 3 ; si l'as et les
+  champions doivent suivre davantage ; si les dons de dégâts deviennent
+  obligatoires. Pas fait : un banc pour les salles ordinaires.
 - Un vallon d'un seul tenant (12 décembre 2026, README, « Un vallon d'un seul
   tenant ») : l'arche et la tour à [E] ; la traversée à dos de Lokhlass ; des
   zones qui se touchent par une lisière qui ondule, sans chemin de terre entre
