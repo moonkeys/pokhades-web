@@ -54,9 +54,10 @@ export interface Save {
    * Nectars posés dans l'urne d'un habitat du vallon (12 décembre 2026, retour du joueur : « dans
    * chacune de ces zones, une espèce d'encens spécial qui peut permettre de faire venir des Pokémon »),
    * par type d'habitat : comme celui de l'atelier, son visiteur (une forme de base pas encore
-   * débloquée, du type de l'habitat) arrive quand `left` tombe à 0 et attend dans la zone.
+   * débloquée, du type de l'habitat) arrive quand `left` tombe à 0 et attend dans la zone. Il faut le
+   * battre en duel pour qu'il reste (13 décembre 2026) : `beaten`, c'est fait, il attend sa réponse.
    */
-  habitatLures: Partial<Record<PokeType, { id: string; left: number; visitor: number }>>;
+  habitatLures: Partial<Record<PokeType, { id: string; left: number; visitor: number; beaten?: boolean }>>;
   /**
    * Missions de Démolosse (ExpeditionManager._active), une case par
    * emplacement : null s'il est libre ; `left` : salles qui restent à
@@ -361,7 +362,7 @@ export function migrate(save: Save): Save {
   save.habitatLures = {};
   for (const [type, l] of Object.entries(lures)) {
     if (!isHabitat(type) || !save.habitats.includes(type) || !l || !(l.id in NECTARS) || !Number.isInteger(l.visitor)) continue;
-    save.habitatLures[type] = { id: l.id, left: Math.max(0, Math.floor(Number(l.left) || 0)), visitor: l.visitor };
+    save.habitatLures[type] = { id: l.id, left: Math.max(0, Math.floor(Number(l.left) || 0)), visitor: l.visitor, ...(l.beaten === true ? { beaten: true } : {}) };
   }
   const rec = (save.records ?? {}) as Partial<Save['records']>;
   save.records = { rooms: Math.max(0, Number(rec.rooms) || 0), kos: Math.max(0, Number(rec.kos) || 0), fastestWin: Number(rec.fastestWin) > 0 ? Number(rec.fastestWin) : null };

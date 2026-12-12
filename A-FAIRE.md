@@ -1183,6 +1183,16 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- Le duel du visiteur, les falaises du vallon (13 décembre 2026, README) :
+  le visiteur d'une urne se bat en duel dans une arène avant de rejoindre la
+  rébellion ; Lokhlass porte son passager sur le dos ; plus de rayons à la
+  Centrale ; des falaises à une rangée de paroi, au dessus praticable, avec
+  l'urne en haut d'un escalier (Perchoir, Falaise, Nid du dragon) ; des bords
+  qui ondulent, de l'herbe qui perce ; moins de particules. À juger en jeu :
+  la force du visiteur (deux barres, deux niveaux de plus) ; l'arène (rayon,
+  resserrement). Pas fait : un vallon qui ne soit plus une grille de
+  rectangles (une carte plus libre, les zones de formes variées) ; la Coulée
+  de lave et le Nid du dragon à repenser ; les autres zones (Forge, Pâturage…).
 - Les urnes du vallon (13 décembre 2026, README, « Les urnes du vallon ») :
   que des libérés dans les habitats ; une urne par habitat où poser le nectar
   de son type, qui attire un Pokémon de ce type ; le vallon rangé du froid au

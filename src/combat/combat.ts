@@ -345,7 +345,7 @@ export class Combat {
    * L'arène du gardien (ARENA_R0 et suivantes) : centre, rayon, temps depuis qu'elle s'est posée ;
    * son mur (combat/arenawall.ts), choisi au type du gardien dès que son Pokémon est chargé.
    */
-  arena: { x: number; y: number; r: number; t: number; style: WallStyle | null } | null = null;
+  arena: { x: number; y: number; r: number; t: number; style: WallStyle | null; min: number } | null = null;
   /** Prochain contact du mur qui coûte des PV, par membre (temps de l'arène). */
   private readonly wallCd = new Map<Actor, number>();
   /** La fureur du gardien : ce que l'arène lui lance en plus de ses coups (combat/fury.ts). */
@@ -982,9 +982,13 @@ export class Combat {
     }
   }
 
-  /** Pose l'arène du gardien sur (x, y) (main.ts, quand le gardien d'un étage de la tour paraît). */
-  closeArena(x: number, y: number): void {
-    this.arena = { x, y, r: ARENA_R0, t: 0, style: null };
+  /**
+   * Pose l'arène du gardien sur (x, y) (main.ts, quand le gardien d'un étage de la tour paraît) ; `r`
+   * et `min` : son rayon de départ et celui où elle cesse de se resserrer (13 décembre 2026 : le duel
+   * contre le visiteur d'une urne du vallon, dans une arène à la taille de l'habitat).
+   */
+  closeArena(x: number, y: number, r = ARENA_R0, min = ARENA_MIN): void {
+    this.arena = { x, y, r, t: 0, style: null, min };
     this.wallCd.clear();
   }
 
@@ -995,18 +999,19 @@ export class Combat {
   /** L'arène se resserre (son terrain bat plus fort, render/arenaterrain.ts). */
   get arenaClosing(): boolean {
     const a = this.arena;
-    return !!a && a.t >= ARENA_WAIT && a.r > ARENA_MIN;
+    return !!a && a.t >= ARENA_WAIT && a.r > a.min;
   }
 
   private updateArena(dt: number, team: readonly Actor[], enemies: readonly Actor[]): void {
     const a = this.arena!;
-    // (Un boss qui vient d'arriver n'a pas encore son Pokémon : attach le charge à part.)
-    if (!enemies.some((e) => e.role === 'boss' && e.deathT < 0 && !e.pokemon?.fainted)) {
+    // (Un boss qui vient d'arriver n'a pas encore son Pokémon : attach le charge à part.) L'arène tient
+    // tant qu'un gardien ou un Pokémon de champion est debout (le visiteur d'une urne en est un).
+    if (!enemies.some((e) => e.role !== 'wild' && e.deathT < 0 && !e.pokemon?.fainted)) {
       this.arena = null;
       return;
     }
     if (!a.style) {
-      const boss = enemies.find((e) => e.role === 'boss' && e.pokemon);
+      const boss = enemies.find((e) => e.role !== 'wild' && e.pokemon);
       if (boss?.pokemon) {
         a.style = wallStyle(boss.pokemon.types);
         this.notify(WALLS[a.style].call);
@@ -1016,7 +1021,7 @@ export class Combat {
     a.t += dt;
     if (a.t >= ARENA_WAIT) {
       if (wasWaiting) this.notify('L’arène se resserre !');
-      a.r = Math.max(ARENA_MIN, a.r - ARENA_SHRINK * dt);
+      a.r = Math.max(a.min, a.r - ARENA_SHRINK * dt);
     }
     for (const e of enemies) {
       if (e.deathT >= 0 || !e.pokemon) continue;

@@ -223,6 +223,15 @@ const FIRST_ACE_ATK = 0.8;
  * 4 à 7 PV contre sa Défense ×1,3 — deux cents coups à porter, à mi-vie à chaque riposte.
  */
 const FIRST_ACE_HP = 0.5;
+/**
+ * Le duel contre le visiteur d'une urne du vallon (startDuel) : niveaux au-dessus de la moyenne de
+ * l'équipe, barres de PV, rayon de l'arène au départ et une fois resserrée (cases), distance où l'on
+ * abandonne.
+ */
+const DUEL_LEVELS = 2;
+const DUEL_BARS = 2;
+const DUEL_ARENA = [7.5, 4.5] as const;
+const DUEL_LEAVE = 12;
 
 async function boot(): Promise<void> {
   // Sauvegarde en ligne (net/cloud.ts) : la partie du compte se récupère pendant que les images
@@ -497,6 +506,21 @@ async function boot(): Promise<void> {
   // Chaque ennemi tombé en run compte pour son espèce, qui l'achève importe peu
   // (GameManager.record_defeat) ; le dixième d'une forme de base la débloque.
   combat.defeated = (e) => {
+    // Le visiteur d'une urne, battu en duel au Repaire (startDuel) : il attend sa réponse.
+    if (mode === 'camp' && duel && e === duel.foe) {
+      const { arg } = duel;
+      const l = save.habitatLures[HABITATS[arg - 1].type];
+      duel = null;
+      if (l) l.beaten = true;
+      writeSave(save);
+      sfx('pkmnGet', -4);
+      setTimeout(() => {
+        resetField();
+        enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+        void meetVisitor(arg);
+      }, 1400);
+      return;
+    }
     if (mode !== 'run') return;
     stats.kos++;
     if (recordDefeat(save, e.speciesId, run.biome)) {
@@ -2500,11 +2524,48 @@ async function boot(): Promise<void> {
    * débloquée quoi qu'on choisisse ; « dans l'équipe » l'y met pour la
    * prochaine run s'il reste une place. Échap : il attend encore.
    */
+  /**
+   * Le duel contre le visiteur d'une urne du vallon (13 décembre 2026, retour du joueur : « pour
+   * l'avoir, faut le combattre, et si on gagne le combat, il nous rejoint […] ça crée un peu une
+   * arène ») : on lui parle, il se met en garde là où il attendait, en Pokémon de champion (deux
+   * barres, son entrée en puissance, il ne recule pas), DUEL_LEVELS au-dessus de la moyenne de
+   * l'équipe ; l'arène de la tour se pose sur lui (Combat.closeArena, DUEL_ARENA), son mur au style de
+   * son type, et se resserre. Gagné : il attend sa réponse (meetVisitor). Perdu (toute l'équipe à
+   * terre) ou abandonné (on s'éloigne de DUEL_LEAVE cases) : il retourne près de l'urne, on peut
+   * revenir le défier ; le camp se recompose, l'équipe sur pied.
+   */
+  let duel: { arg: number; foe: Actor; x: number; y: number } | null = null;
+  const startDuel = (arg: number) => {
+    const home = HABITATS[arg - 1];
+    const l = save.habitatLures[home.type];
+    if (!l || duel || hostCamp) return;
+    const at = camp.takeVisitor(arg);
+    if (!at) return;
+    const mons = team.map((m) => m.pokemon).filter((m): m is Pokemon => !!m);
+    const lvl = Math.round(mons.reduce((sum, m) => sum + m.level, 0) / Math.max(1, mons.length)) + DUEL_LEVELS;
+    const foe = spawnEnemy(l.visitor, lvl, at.x, at.y, 'champion');
+    foe.bars = foe.barsLeft = DUEL_BARS;
+    duel = { arg, foe, x: at.x, y: at.y };
+    combat.closeArena(at.x, at.y, DUEL_ARENA[0], DUEL_ARENA[1]);
+    void loadInfo(l.visitor).then((i) => runHud.notify({ title: home.name, text: `${i.name} te défie ! Bats-le pour qu’il rejoigne la rébellion.`, art: l.visitor, color: 'var(--yel)' }));
+  };
+  /** Fin du duel sans victoire : le visiteur retourne près de l'urne (le camp se recompose). */
+  const endDuel = (text: string) => {
+    if (!duel) return;
+    const { x, y } = duel;
+    duel = null;
+    runHud.notify({ title: 'Duel', text, color: 'var(--ink)' });
+    // (Le visiteur et l'arène s'effacent ; le camp se recompose, l'équipe sur pied.)
+    resetField();
+    enterCampKeep({ x, y: y + 2, dir: 0 });
+  };
   const meetVisitor = async (arg?: number) => {
     // `arg` : 1 + l'habitat (HABITATS) dont l'urne l'a attiré (Save.habitatLures) ; sinon, l'atelier.
     const home = arg ? HABITATS[arg - 1] : undefined;
     const n = home ? save.habitatLures[home.type] : save.nectar;
     if (!n || n.left > 0 || recruitScreen.open) return;
+    // Celui d'une urne ne reste qu'une fois battu (startDuel).
+    if (arg && home && !save.habitatLures[home.type]?.beaten) return startDuel(arg);
     const id = n.visitor;
     const mon = await Pokemon.load(id, BASE_TEAM_LEVEL);
     const full = save.team.length >= teamSlots(level(save, 'slots'));
@@ -2515,7 +2576,7 @@ async function boot(): Promise<void> {
         text: {
           tape: 'Visiteur du Repaire',
           quote: home
-            ? `« Ce parfum venait de “${home.name}”. Un coin taillé pour les miens, au milieu du camp des rebelles… Je peux rester ? »`
+            ? `« Tu m’as battu à la loyale. Ce parfum venait de “${home.name}” : un coin taillé pour les miens… Je peux rester ? »`
             : `« Quelle odeur… Je l’ai suivie de très loin. C’est donc ici, le camp des rebelles ? On y est libre, paraît-il. »`,
           ask: 'Reste-t-il avec vous ?',
           yes: 'Oui, dans l’équipe',
@@ -4022,7 +4083,9 @@ async function boot(): Promise<void> {
           // En Duel, l'équipe est celle de la légende, pas du champion de l'acte.
           sub: cave.active
             ? cave.guardianTitle
-            : templeRun
+            : duel && champ === duel.foe
+              ? `Visiteur de « ${HABITATS[duel.arg - 1].name} »`
+              : templeRun
               ? champ.role === 'boss'
                 ? `Gardien de l’étage ${run.templeFloor + 1}${run.templeRules[run.templeFloor] ? ` · ${towerRule(run.templeRules[run.templeFloor]).name}` : ''}`
                 : 'Mini-boss de la tour'
@@ -4701,7 +4764,14 @@ async function boot(): Promise<void> {
       const fallen = player;
       switchTo(relay);
       runHud.notify({ title: 'K.O.', text: `${fallen.pokemon?.name ?? '?'} est K.O. — ${player.pokemon?.name ?? '?'} prend le relais.`, art: fallen.speciesId, ko: true, color: 'var(--ink)' });
-    } else if (player.deathT >= 0 && endT < 0 && relay < 0 && revivesFor(player) <= 0 && !team.some((m) => m.remote && m.deathT < 0)) defeat();
+    } else if (player.deathT >= 0 && endT < 0 && relay < 0 && revivesFor(player) <= 0 && !team.some((m) => m.remote && m.deathT < 0)) {
+      // Au Repaire, seul le duel d'une urne met l'équipe à terre : il est perdu, rien de plus.
+      if (mode === 'camp') endDuel('Ton équipe est à terre. Le visiteur retourne près de l’urne : reviens le défier.');
+      else defeat();
+    }
+    // Le duel s'arrête si l'on s'en va (au-delà de DUEL_LEAVE cases), ou si le camp a changé sous lui.
+    if (duel && (mode !== 'camp' || !wild.includes(duel.foe))) duel = null;
+    else if (duel && Math.hypot(player.x - duel.x, player.y - duel.y) > DUEL_LEAVE) endDuel('Tu t’éloignes : le visiteur retourne près de l’urne.');
     if (endT >= 0) {
       endT += dt;
       // Le voile tombe pendant la dernière demi-seconde, la nouvelle run le relève.

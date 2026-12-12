@@ -250,6 +250,8 @@ const RIDE_HOP = 0.35;
 const RIDE_SPEED = 9;
 const RIDE_MAX = 2.6;
 const RIDE_PERCH = 9;
+/** Le tangage du passager pendant la nage (rad/s : un balancement par coup de nageoire). */
+const RIDE_SWAY = 9;
 /** Libérés qui nagent dans le lac du Repaire : les jouables de type Eau, et ceux qui nagent d'eux-mêmes. */
 const AQUATIC = new Set([7, ...SWIMMERS]);
 /** Marge (cases) avant de lâcher celui à qui l'on parle au profit d'un voisin. */
@@ -437,25 +439,29 @@ const VALLEY_COLS = 6;
  * Forge, des bulles crèvent au Marais, des braises montent de la lave, des feux follets errent au
  * Cimetière, des pétales tombent sur la Fontaine.
  */
+// Le 13 décembre 2026 (« toujours un peu les mêmes types de particules […] un peu trop too much ») :
+// des particules là seulement où elles disent quelque chose du lieu, une sorte chacune (la neige à la
+// Banquise, plus au Perchoir ; les braises à la lave, plus au Nid du dragon ; des étincelles à la
+// Centrale, plus à la Forge) ; les teintes les plus sombres, adoucies.
 const ZONE_LOOK: Record<PokeType, { tint?: string; alpha?: number; particles?: ParticleKind }> = {
-  flying: { tint: '#d0e2ff', alpha: 0.14, particles: 'snow' },
-  water: { tint: '#a8d0ff', alpha: 0.12, particles: 'motes' },
-  bug: { tint: '#5d8a62', alpha: 0.24, particles: 'fireflies' },
+  flying: { tint: '#d0e2ff', alpha: 0.1 },
+  water: { tint: '#a8d0ff', alpha: 0.1 },
+  bug: { tint: '#5d8a62', alpha: 0.18, particles: 'fireflies' },
   grass: { tint: '#fff0b0', alpha: 0.08, particles: 'pollen' },
-  steel: { tint: '#9aa4b8', alpha: 0.16, particles: 'sparks' },
-  fighting: { tint: '#ff9a5a', alpha: 0.14, particles: 'leaves' },
-  ice: { tint: '#b8d4ff', alpha: 0.22, particles: 'snow' },
-  normal: { tint: '#fff4d6', alpha: 0.06, particles: 'pollen' },
-  poison: { tint: '#5a7a52', alpha: 0.3, particles: 'bubbles' },
-  ground: { tint: '#ffd890', alpha: 0.18, particles: 'sand' },
-  electric: { tint: '#fff3a0', alpha: 0.12, particles: 'sparks' },
-  fire: { tint: '#ff7a4a', alpha: 0.28, particles: 'embers' },
-  psychic: { tint: '#b89aff', alpha: 0.18, particles: 'motes' },
-  fairy: { tint: '#ffc8e4', alpha: 0.14, particles: 'petals' },
-  ghost: { tint: '#5a4a8a', alpha: 0.32, particles: 'wisps' },
-  rock: { tint: '#d8c8a8', alpha: 0.14, particles: 'motes' },
-  dark: { tint: '#3a3058', alpha: 0.38 },
-  dragon: { tint: '#a080e0', alpha: 0.16, particles: 'embers' },
+  steel: { tint: '#9aa4b8', alpha: 0.12 },
+  fighting: { tint: '#ff9a5a', alpha: 0.1 },
+  ice: { tint: '#b8d4ff', alpha: 0.18, particles: 'snow' },
+  normal: { tint: '#fff4d6', alpha: 0.05 },
+  poison: { tint: '#5a7a52', alpha: 0.22, particles: 'bubbles' },
+  ground: { tint: '#ffd890', alpha: 0.14, particles: 'sand' },
+  electric: { tint: '#fff3a0', alpha: 0.1, particles: 'sparks' },
+  fire: { tint: '#ff7a4a', alpha: 0.22, particles: 'embers' },
+  psychic: { tint: '#b89aff', alpha: 0.14 },
+  fairy: { tint: '#ffc8e4', alpha: 0.12, particles: 'petals' },
+  ghost: { tint: '#5a4a8a', alpha: 0.24, particles: 'wisps' },
+  rock: { tint: '#d8c8a8', alpha: 0.1 },
+  dark: { tint: '#3a3058', alpha: 0.22 },
+  dragon: { tint: '#a080e0', alpha: 0.12 },
 };
 
 /** La place au vallon (VALLEY_ORDER : rangée × 6 + colonne) du `i`-ième habitat (l'ordre de HABITATS). */
@@ -488,6 +494,20 @@ function seam(id: number, t: number): number {
   return wave(4, 4271) * 1.1 + wave(1.6, 4273) * 0.35;
 }
 
+/** Bruit de valeur lisse (0 à 1) : le réseau de hash2, interpolé en douceur. */
+function smoothNoise(x: number, y: number, salt: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const v = (a: number, b: number) => hash2(ix + a, iy + b, salt + 4277);
+  return (v(0, 0) * (1 - sx) + v(1, 0) * sx) * (1 - sy) + (v(0, 1) * (1 - sx) + v(1, 1) * sx) * sy;
+}
+/** Au-dessus de ce bruit, le sol d'une zone laisse percer l'herbe (decorateHabitat). */
+const ZONE_HOLES = 0.8;
+
 /**
  * Le terrain d'une zone bâtie du vallon (12 décembre 2026, retour du joueur : « que la transition
  * entre chaque zone paraisse naturelle […] pas forcément qu'on passe sur les petits chemins de
@@ -517,10 +537,13 @@ function zoneArea(i: number, hub: { x: number; y: number }, built: ReadonlySet<n
   const test = (x: number, y: number) => {
     const px = x + 0.5;
     const py = y + 0.5;
-    const x0 = ext.left ? c.x0 + seam(100 + c.row * 10 + col, py) : c.x0;
-    const x1 = ext.right ? c.x0 + c.w + seam(100 + c.row * 10 + col + 1, py) : c.x0 + c.w;
-    const y0 = ext.up ? midUp + seam(200 + c.row, px) : c.y0;
-    const y1 = ext.down ? midDown + seam(201 + c.row, px) : c.y0 + c.h + (c.row === last ? 2 : 0);
+    // Du côté de la forêt aussi, le bord ondule (13 décembre 2026, « toutes tes zones, c'est vraiment
+    // des carrés ») : en retrait de son cadre, de -0,1 à 1,3 case, jamais sur le chemin qui le longe.
+    const edge = (id: number, t: number) => 0.6 + seam(300 + slot * 4 + id, t) * 0.5;
+    const x0 = ext.left ? c.x0 + seam(100 + c.row * 10 + col, py) : c.x0 + edge(0, py);
+    const x1 = ext.right ? c.x0 + c.w + seam(100 + c.row * 10 + col + 1, py) : c.x0 + c.w - edge(1, py);
+    const y0 = ext.up ? midUp + seam(200 + c.row, px) : c.y0 + edge(2, px);
+    const y1 = ext.down ? midDown + seam(201 + c.row, px) : c.y0 + c.h + (c.row === last ? 2 : 0) - edge(3, px);
     return px >= x0 && px < x1 && py >= y0 && py < y1;
   };
   return { test, ext };
@@ -711,6 +734,18 @@ export class Camp {
    * pose le nectar de son type).
    */
   private urns: { x: number; y: number; type: PokeType; icon: string; color: string; hint: string; can: boolean }[] = [];
+  /**
+   * Le duel contre le visiteur d'une urne (main.ts, startDuel) : son gardien de poste quitte la carte le
+   * temps du combat (c'est un Pokémon de combat qui prend sa place) ; rend où il se tenait.
+   */
+  takeVisitor(arg: number): Spot | null {
+    const p = this.posts.find((q) => q.station === 'visitor' && q.arg === arg);
+    if (!p) return null;
+    const at = { x: p.actor.x, y: p.actor.y };
+    p.actor.x = p.actor.prevX = -50;
+    p.news.hidden = true;
+    return at;
+  }
   /** L'urne dont on s'approche (indice dans `urns`), -1 sinon. */
   private atUrn = -1;
   /** E devant l'urne d'un habitat, avec son nectar en réserve : main.ts le pose. */
@@ -1868,9 +1903,10 @@ export class Camp {
       this.decorateHabitat(world, home, { ...t, grounds }, 9100 + i * 7, zoneArea(i, hub, builtIdx));
       // L'urne à nectar (Save.habitatLures) : une urne de pierre au bout du coin où l'on flâne, du
       // côté du milieu du vallon ; on y pose le nectar qui attire le type de l'habitat.
+      // (Sur une falaise, l'urne est déjà choisie : en haut, près de l'escalier, cliff.)
       const f = home.floor;
       const side = cell.x0 + cell.w / 2 < hub.x ? 1 : -1;
-      const u = t.place.freeSpot(Math.floor(f.x + side * (f.rx + 0.5)), Math.floor(f.y), 4);
+      const u = home.urn ?? t.place.freeSpot(Math.floor(f.x + side * (f.rx + 0.5)), Math.floor(f.y), 4);
       t.put(ALTAR_PROPS.urns[0], u.x, u.y);
       home.urn = { x: u.x, y: u.y };
       world.zones!.push({ x: cell.x0, y: cell.y0, w: cell.w, h: cell.h + (cell.row === 2 ? 1.5 : 0), ...ZONE_LOOK[h.type] });
@@ -1977,28 +2013,70 @@ export class Camp {
     };
     /**
      * Un plateau de roche, une vraie falaise (retour du joueur : « une espèce de falaise un peu mieux
-     * foutue ») : le terrain bordé, qu'on ne traverse pas, et sous son rebord sud une paroi de `rows`
-     * cases (WorldMap.faces, cuite comme le second étage des plateaux des runs).
+     * foutue ») : le terrain bordé, et sous son rebord sud une rangée de paroi (WorldMap.faces, cuite
+     * comme le second étage des plateaux des runs). Le 13 décembre 2026 (« toutes tes falaises, elles
+     * font un truc chelou », capture à l'appui : deux rangées de paroi empilées, comme des briques) :
+     * une seule rangée, et comme les plateaux des runs, seul le rebord bloque ; le dessus se parcourt
+     * (WorldMap.cliff : il s'éclaire, et l'on y monte d'un étage). `stair` : un escalier de deux cases
+     * taillé dans le rebord sud, au plus près de dx = `stair` ; la falaise rend alors la case du dessus
+     * la plus proche de l'escalier où poser l'urne de l'habitat (« en hauteur de la falaise, avec un
+     * petit escalier »).
      */
-    const cliff = (mask: Uint8Array, b: Blob, rows: number) => {
-      blob(mask, b, true);
+    const cliff = (mask: Uint8Array, b: Blob, stair?: number): Spot | null => {
+      blob(mask, b);
+      world.cliff ??= new Uint8Array(W * H);
       const wall = new Set<number>();
       for (let i = 0; i < mask.length; i++) {
-        if (!mask[i] || mask[i + W]) continue;
+        if (!mask[i]) continue;
+        world.cliff[i] = 1;
+        // Le rebord : toute case du plateau qui touche le dehors (en diagonale aussi).
+        if ([1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1].some((d) => !mask[i + d])) {
+          world.blocked[i] = world.solid[i] = 1;
+          world.tall[i] = 0;
+        }
+        if (mask[i + W]) continue;
         const x = i % W;
         const y = (i / W) | 0;
-        const rim = blobTile(mask, x, y, b);
-        for (let r = 1; r <= rows; r++) {
-          const j = ix(x, y + r);
-          if (y + r >= H - 1 || world.water[j] || world.path[j]) break;
-          world.faces!.push({ tile: rim, x, y: y + r });
-          world.blocked[j] = world.solid[j] = 1;
-          world.tall[j] = 0;
-          wall.add(j);
-        }
+        const j = ix(x, y + 1);
+        if (y + 1 >= H - 1 || world.water[j] || world.path[j]) continue;
+        world.faces!.push({ tile: blobTile(mask, x, y, b), x, y: y + 1 });
+        world.blocked[j] = world.solid[j] = 1;
+        world.tall[j] = 0;
+        wall.add(j);
       }
       world.flat = world.flat.filter((f) => !wall.has(ix(f.x, f.y)));
       world.objects = world.objects.filter((o) => !(o.sprite.trunk === 0 && wall.has(t.at(o.x / TILE, (o.y - 1) / TILE))));
+      if (stair === undefined) return null;
+      // L'escalier : deux colonnes dont le rebord sud a, au-dessus, une case du dessus praticable.
+      let best: { x: number; y: number } | null = null;
+      for (let i = 0; i < mask.length; i++) {
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (!mask[i] || mask[i + W] || !mask[i + 1] || mask[i + 1 + W] || !wall.has(i + W) || !wall.has(i + 1 + W)) continue;
+        if (!mask[i - W] || !mask[i - W + 1] || [i - W, i - W + 1].some((k) => [1, -1, -W, -W + 1, -W - 1].some((d) => !mask[k + d]))) continue;
+        if (!best || Math.abs(x + 1 - (c.x + stair)) < Math.abs(best.x + 1 - (c.x + stair))) best = { x, y };
+      }
+      if (!best) return null;
+      for (const sx of [best.x, best.x + 1]) {
+        for (const sy of [best.y, best.y + 1]) world.blocked[ix(sx, sy)] = world.solid[ix(sx, sy)] = 0;
+        world.faces = world.faces!.filter((f) => !(f.x === sx && f.y === best!.y + 1));
+      }
+      world.stairs.push({ x: best.x, y: best.y, rows: 2, level: 1, rise: 1 });
+      t.place.block(best.x, best.y + 2);
+      t.place.block(best.x + 1, best.y + 2);
+      // La case du dessus la plus proche, à deux pas de l'escalier (ni dessus, ni sur le rebord).
+      let top: Spot | null = null;
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i] || world.blocked[i]) continue;
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (x >= best.x - 1 && x <= best.x + 2 && y >= best.y - 1) continue;
+        const at = { x: x + 0.5, y: y + 0.9 };
+        if (t.place.occupied(at, 1.2)) continue;
+        const d = Math.hypot(at.x - (best.x + 1), at.y - best.y);
+        if (!top || d < Math.hypot(top.x - (best.x + 1), top.y - best.y)) top = at;
+      }
+      return top;
     };
     /**
      * Un grand décor posé là (un arbre, un tipi…) cacherait-il un habitant ? Retour du joueur (12
@@ -2141,6 +2219,11 @@ export class Camp {
         for (let x = Math.max(1, Math.floor(cell.x0 - 3)); x < Math.min(W - 1, Math.ceil(cell.x0 + cell.w + 3)); x++) {
           const i = ix(x, y);
           if (!inCell(x, y) || !world.inside[i] || world.water[i] || world.path[i]) continue;
+          // Des trouées où l'herbe perce (« moins homogène ») : un bruit lisse, jamais dans le coin
+          // où l'on flâne.
+          const f = home.floor;
+          const away = ((x + 0.5 - f.x) / (f.rx + 1.5)) ** 2 + ((y + 0.5 - f.y) / (f.ry + 1.5)) ** 2 > 1;
+          if (away && smoothNoise(x / 3.2, y / 3.2, salt) > ZONE_HOLES) continue;
           if (round[i] || open(x, y)) zone[i] = 1;
         }
       }
@@ -2152,7 +2235,7 @@ export class Camp {
         // Perchoir : un piton enneigé (le plateau de la Montagne glacée, et sa paroi), la statue ailée
         // à son sommet entre deux sapins, d'autres sapins coiffés de neige, des souches où se poser.
         blob(zone, BLOB.snow);
-        cliff(shape(0, -2.8, 4.4, 1.6, 2.4, 0.3), BLOB.cliffSnow, 2);
+        home.urn = cliff(shape(0, -2.8, 4.4, 1.6, 2.4, 0.3), BLOB.cliffSnow, -1.5);
         put(CAMP_PROPS.statue, 0, -2.6);
         put(TREES.snowy[4], -2.8, -3.2);
         put(TREES.snowy[1], 3, -3.4);
@@ -2266,7 +2349,7 @@ export class Camp {
         // enneigés ; il neige.
         blob(zone, BLOB.snow);
         blob(shape(1.2, 0.6, 4.6, 2.2, 2, 0.35), BLOB.ice);
-        cliff(shape(-5, -3, 2.2, 1.1, 2, 0.3), BLOB.cliffSnow, 1);
+        cliff(shape(-5, -3, 2.2, 1.1, 2, 0.3), BLOB.cliffSnow);
         bed(5.4, -2.2);
         bed(-6.2, 3.6);
         scatter(PROPS.iceCrystals, 6, { gap: 1.6 });
@@ -2335,8 +2418,9 @@ export class Camp {
         // Centrale (12 décembre 2026, retour du joueur : « on dirait pas vraiment une centrale
         // électrique […] avoir des murs et tout ») : une enceinte de dalles grises, ses machines au
         // fond (la turbine, le générateur, le réacteur, des bonbonnes : POWER_PLANT, pris à la planche
-        // d'usine d'Essentials) et le poste de contrôle devant ; une barrière électrique de part et
-        // d'autre de l'entrée ; des pylônes (les lampadaires allumés) aux quatre coins, sur l'herbe
+        // d'usine d'Essentials) et le poste de contrôle devant ; deux piliers à l'entrée et des caisses
+        // le long du bord (le 13 décembre, plus de barrière électrique : « on dirait des rayons laser
+        // […] faut qu'ils bougent, ou enlève-les ») ; des pylônes (les lampadaires allumés) aux quatre coins, sur l'herbe
         // sèche. Ses habitants dorment dehors, sur des tapis de circuits (DENS) ; on flâne dans la
         // cour, entre les machines et la barrière. Des éclats jaunes, des étincelles (ZONE_LOOK).
         home.floor = { x: c.x, y: c.y - 0.1, rx: 3.6, ry: 0.5 };
@@ -2350,8 +2434,12 @@ export class Camp {
         put(POWER_PLANT.tanks, 3.5, -1.8);
         put(POWER_PLANT.tanks, 4.6, -1.8);
         put(CAMP_PROPS.pc, -5.4, 0.5);
-        put(POWER_PLANT.fence, -4.5, 1.5);
-        put(POWER_PLANT.fence, 4.5, 1.5);
+        put(TOWN_DECOR.gatePost, -1.8, 1.4);
+        put(TOWN_DECOR.gatePost, 1.8, 1.4);
+        put(TOWN_DECOR.crates, -4.4, 1.3);
+        put(CAMP_PROPS.barrels[0], -3, 1.3);
+        put(TOWN_DECOR.crates, 4.4, 1.3);
+        put(CAMP_PROPS.barrels[1], 3, 1.3);
         for (const [dx, dy] of [[-7.2, -3.6], [7.2, -3.6], [-7.2, 3.6], [7.2, 3.6]] as const) put(LAMP, dx, dy);
         bed(-4.6, 3.3);
         bed(4.6, 3.3);
@@ -2451,8 +2539,8 @@ export class Camp {
         // Éboulis : du gravier d'un bord à l'autre, deux pans de roche et leur paroi, les stalagmites
         // des grottes (Essentials), de gros rochers, des cailloux.
         lane(zone, LANE.gravel);
-        cliff(shape(-4, 2, 2.6, 1.2, 2, 0.3), BLOB.caveRock, 1);
-        cliff(shape(4.6, 2.8, 2, 1, 2, 0.3), BLOB.caveRock, 1);
+        cliff(shape(-4, 2, 2.6, 1.2, 2, 0.3), BLOB.caveRock);
+        cliff(shape(4.6, 2.8, 2, 1, 2, 0.3), BLOB.caveRock);
         bed(-6, -1.8);
         bed(1, -2.2);
         scatter((['grey', 'brown', 'moss'] as const).map((k) => stalagmiteSprite(k)), 6, { gap: 1.8 });
@@ -2466,7 +2554,7 @@ export class Camp {
         // Falaise (à la place de la grotte, où l'on croyait pouvoir entrer : retour du joueur) : un haut
         // plateau de roche et sa paroi de deux cases, des arbres sombres à son sommet ; à son pied, à
         // l'ombre, deux paillasses, des arbres morts et des champignons.
-        cliff(shape(0, -2.4, 6, 2, 3, 0.25), BLOB.caveRock, 2);
+        home.urn = cliff(shape(0, -2.4, 6, 2, 3, 0.25), BLOB.caveRock, 1.5);
         put(TREES.dark[0], -3.6, -2.6);
         put(TREES.coniferDark[0], 0, -3);
         put(TREES.dark[1], 3.8, -2.4);
@@ -2481,7 +2569,7 @@ export class Camp {
         home.floor = { x: c.x + 1, y: c.y + 3.6, rx: 4.5, ry: 1 };
         // Nid du dragon : un plateau de roche brune et sa paroi, le cristal qui luit à son sommet, un nid
         // de paille au pied, une petite coulée de lave (le volcan est à côté), des rochers.
-        cliff(shape(0.4, -2.2, 4.6, 2, 2.6, 0.3), BLOB.cliff, 2);
+        home.urn = cliff(shape(0.4, -2.2, 4.6, 2, 2.6, 0.3), BLOB.cliff, -1.5);
         put(CAVE.crystal, 0.4, -2.2, false);
         put(CAVE.rocks[1], -2.6, -2.8, false);
         put(PROPS.rockSmall[0], 3, -3, false);
@@ -2855,10 +2943,17 @@ export class Camp {
       boat.dir = dirFromVector(p.dx, p.dy);
       boat.moving = true;
       boat.animT += 1 / 60;
+      // Sur son dos (13 décembre 2026, retour du joueur : « le Pokémon est devant le Lokhlass, sur la
+      // tête […] quand il vient vers l'avant, il devrait apparaître derrière ») : quand Lokhlass nage
+      // vers nous (vers le sud), sa tête passe devant son passager, dessiné juste avant lui ; sinon,
+      // le passager passe devant. Et il ne reste pas figé (« toujours en mode idle ») : il tangue au
+      // rythme de la nage, les pattes en mouvement.
+      const toward = boat.dir === 7 || boat.dir === 0 || boat.dir === 1;
       player.x = player.prevX = p.x;
-      player.y = player.prevY = p.y + 0.05;
+      player.y = player.prevY = p.y + (toward ? -0.05 : 0.05);
       player.dir = boat.dir;
-      player.perch = RIDE_PERCH;
+      player.perch = RIDE_PERCH + Math.abs(Math.sin(t * RIDE_SWAY)) * 2.5;
+      player.moving = true;
       // Le sillage : des éclaboussures sous lui (le rendu les montre aux nageurs).
       boat.splashAge = 0;
       boat.splashX = p.x;

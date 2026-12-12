@@ -2111,6 +2111,46 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le duel du visiteur, les falaises du vallon (13 décembre 2026)
+
+Retour de partie du 13 décembre 2026 (capture d'une falaise à l'appui) : le passager de Lokhlass
+« devant le Lokhlass, sur la tête », et figé ; les rayons de la Centrale ; « toutes tes falaises, elles
+font un truc chelou » ; « pour l'avoir, faut le combattre, et si on gagne le combat, il nous rejoint
+[…] s'il y a de la place, sinon il va en attente avec le Dracolosse […] ça crée un peu une arène » ;
+« les urnes, là où tu as mis des falaises, en hauteur, avec un petit escalier » ; des particules
+« un peu trop too much » ; « toutes tes zones, c'est vraiment des carrés ».
+
+- **Le duel** (main.ts, `startDuel`, `DUEL_*`) : parler au visiteur d'une urne le met en garde, en
+  Pokémon de champion (deux barres, son entrée en puissance, pas de recul), deux niveaux au-dessus de
+  la moyenne de l'équipe. L'arène de la tour se pose sur lui (`Combat.closeArena`, qui prend
+  désormais un rayon : 7,5 cases, 4,5 une fois resserrée ; elle tient tant qu'un Pokémon de champion
+  est debout, plus seulement un gardien), son mur au style de son type. La barre du haut dit
+  « Visiteur de “l'habitat” ». Battu (`combat.defeated`, au Repaire), il est marqué `beaten`
+  (Save.habitatLures) et l'écran du visiteur s'ouvre : dans l'équipe, au Repaire, ou dans la file de
+  Dracolosse si le Repaire est plein (`welcomeMon`). Perdu (toute l'équipe à terre : au Repaire, ce
+  n'est plus la fin de run) ou abandonné (à plus de 12 cases) : il retourne près de l'urne, l'équipe
+  se relève, on peut revenir.
+- **Lokhlass** (`Camp.ride`) : quand il nage vers le sud, son passager est dessiné juste avant lui (la
+  tête de Lokhlass passe devant) ; il tangue au rythme de la nage, les pattes en mouvement.
+- **La Centrale** : plus de barrière électrique (des rayons immobiles) ; deux piliers à l'entrée, des
+  caisses et des tonneaux le long du bord.
+- **Les falaises** (`decorateHabitat`, `cliff`) : une seule rangée de paroi sous le rebord (il y en
+  avait deux, empilées comme des briques) ; comme aux plateaux des runs, seul le rebord bloque et le
+  dessus se parcourt (`WorldMap.cliff` : il s'éclaire, on y est un étage plus haut). Au Perchoir, à la
+  Falaise et au Nid du dragon, un escalier de deux cases est taillé dans le rebord sud, et l'urne de
+  l'habitat est posée en haut, à côté (`ValleyHome.urn`).
+- **Moins carré** (`zoneArea`, `smoothNoise`) : du côté de la forêt aussi, le bord d'une zone ondule ;
+  l'herbe perce le sol de chaque zone par endroits (`ZONE_HOLES`), jamais dans le coin où l'on flâne.
+- **Les particules** (`ZONE_LOOK`) : une sorte par lieu, là seulement où elle dit quelque chose (neige
+  à la Banquise, braises à la lave, étincelles à la Centrale, lucioles, bulles, feux follets, pétales,
+  sable, pollen du Jardin) ; plus rien au Perchoir, à la Mare, à la Forge, au Tatami, au Pâturage, au
+  Sanctuaire, à l'Éboulis, au Nid du dragon. Les teintes sombres (Falaise, Cimetière, Marais) adoucies.
+- Essayé sous `?debug` : un duel gagné (Salamèche, arène de lave, écran du visiteur), un duel perdu
+  (pas d'écran de fin de run, le visiteur à sa place, le nectar gardé) ; la traversée vers le sud ;
+  l'escalier de la Falaise monté jusqu'à l'urne. `tsc` et `vite build` passent. Pas fait : un vallon
+  qui ne soit plus une grille de rectangles (« la glace sort un peu de nulle part ») ; la Coulée de
+  lave et le Nid du dragon à refaire ; les autres zones à rendre crédibles.
+
 ## Les urnes du vallon (13 décembre 2026)
 
 Retour de partie du 12 décembre 2026 : « je veux que ce soit que des Pokémon débloqués qui aillent

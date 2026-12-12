@@ -40,17 +40,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
-    id: '2026-12-13-urnes',
+    id: '2026-12-13-urnes-duel',
     date: '13 décembre 2026',
-    title: 'Les urnes du vallon',
+    title: 'Les urnes du vallon et leurs duels',
     sections: [
       {
         title: 'Le vallon des habitats',
         items: [
           'Seuls tes Pokémon libérés vivent dans les habitats, chacun dans celui de son type.',
-          'Chaque habitat a son urne : poses-y le nectar de Queulorior qui attire son type, et un Pokémon de ce type t’y attendra cinq salles plus tard.',
+          'Chaque habitat a son urne : poses-y le nectar de Queulorior qui attire son type, et un Pokémon de ce type t’y attendra cinq salles plus tard. Bats-le en duel, dans une arène qui se resserre, et il rejoint la rébellion.',
+          'Sur les falaises (Perchoir, Falaise, Nid du dragon), l’urne t’attend en haut d’un escalier. Les falaises ont été refaites, et le dessus se parcourt.',
+          'Sur le dos de Lokhlass, ton Pokémon tangue pendant la traversée.',
           'Les zones sont rangées plus logiquement : du froid à l’ouest à la lave à l’est, des eaux près du lac à la roche au sud.',
-          'La Centrale a ses machines, sa barrière électrique et ses pylônes. Le grand tatami se traverse.',
+          'La Centrale a ses machines et ses pylônes. Le grand tatami se traverse. Les zones sont moins carrées, avec moins de particules.',
         ],
         images: artIcons([['Queulorior', 235]]),
       },
