@@ -62,20 +62,20 @@ export const HABITATS: readonly Habitat[] = [
   { type: 'water', art: 60, name: 'Mare', desc: 'Une grande mare, sa plage, ses roseaux et ses nénuphars.', line: 'Une mare rien qu’à nous. Le lac, c’est trop grand pour moi.' },
   { type: 'bug', art: 123, name: 'Sous-bois', desc: 'Des hautes herbes, des arbres serrés, une hutte de mousse.', line: 'Sous la souche, il fait frais et humide. Le paradis.' },
   { type: 'grass', art: 182, name: 'Jardin', desc: 'Des tournesols, des massifs, des bacs et des fleurs partout.', line: 'Je pousse mieux au soleil, entre les tournesols.' },
-  { type: 'steel', art: 208, name: 'Forge', desc: 'Des dalles, des piliers, des braseros et des étincelles.', line: 'Le métal, ça s’entretient. Un coup de chiffon chaque matin.' },
+  { type: 'steel', art: 208, name: 'Mine de fer', desc: 'L’entrée d’une mine, des filons, du minerai en caisses.', line: 'Le bon fer, c’est tout au fond. Moi, j’en fais mon petit-déjeuner.' },
   { type: 'fighting', art: 68, name: 'Tatami', desc: 'La salle du dojo, son grand tatami, trois mannequins.', line: 'Une série de plus. Le champion, lui, ne se repose pas.' },
   { type: 'ice', art: 131, name: 'Banquise', desc: 'De la neige, de la glace, des cristaux et des tipis.', line: 'Enfin un coin où il ne fait jamais trop chaud.' },
-  { type: 'normal', art: 128, name: 'Pâturage', desc: 'Des hautes herbes à perte de vue, une grange, des paillasses.', line: 'Un peu de paille, un tonneau d’eau fraîche : il ne m’en faut pas plus.' },
+  { type: 'normal', art: 128, name: 'Pâturage', desc: 'Des hautes herbes à perte de vue, une grange et son enclos.', line: 'Un peu de paille, un tonneau d’eau fraîche : il ne m’en faut pas plus.' },
   { type: 'poison', art: 89, name: 'Marais', desc: 'De la boue, des mares croupies, des champignons géants.', line: 'Ça sent mauvais ? Pour moi, ça sent bon.' },
   { type: 'ground', art: 328, name: 'Dune', desc: 'Du sable, des cactus, des palmiers et des rochers.', line: 'Du sable chaud. C’est tout ce que je demandais.' },
-  { type: 'electric', art: 125, name: 'Centrale', desc: 'Des champs de lampadaires, une borne et des étincelles.', line: 'Les lampadaires du vallon, c’est moi qui les allume.' },
-  { type: 'fire', art: 126, name: 'Coulée de lave', desc: 'Des coulées de lave, des braseros, des cailloux noircis.', line: 'La lave me tient chaud. Toi, ne t’approche pas trop.' },
+  { type: 'electric', art: 125, name: 'Centrale', desc: 'Une turbine, un réacteur, des pylônes et des étincelles.', line: 'Les lampadaires du vallon, c’est moi qui les allume.' },
+  { type: 'fire', art: 126, name: 'Coulée de lave', desc: 'Un lac de lave au sommet de la montagne, une île au milieu.', line: 'La lave me tient chaud. Toi, ne t’approche pas trop.' },
   { type: 'psychic', art: 196, name: 'Sanctuaire', desc: 'Un dallage ancien, son cristal violet, des urnes.', line: 'Le cercle m’aide à méditer. Je vois déjà ta prochaine run.' },
   { type: 'fairy', art: 35, name: 'Fontaine', desc: 'Une fontaine au milieu d’un tapis de fleurs roses.', line: 'L’eau de la fontaine chante. Tu l’entends ?' },
   { type: 'ghost', art: 94, name: 'Cimetière', desc: 'Des stèles, des gargouilles, des arbres creux, des feux follets.', line: 'Les gargouilles ne bougent pas… le jour.' },
   { type: 'rock', art: 74, name: 'Éboulis', desc: 'Des stalagmites, des rochers et du gravier.', line: 'Une stalagmite pousse d’un doigt par siècle. Moi, je suis patient.' },
   { type: 'dark', art: 197, name: 'Falaise', desc: 'Une haute falaise de roche, des arbres sombres à son sommet.', line: 'À l’ombre de la falaise, personne ne me voit venir.' },
-  { type: 'dragon', art: 149, name: 'Nid du dragon', desc: 'Un plateau rocheux, son cristal qui luit, un nid de paille.', line: 'Ce cristal… il me rappelle le nid où je suis né.' },
+  { type: 'dragon', art: 149, name: 'Nid du dragon', desc: 'Un piton de roche, son cristal qui luit, un nid à son sommet.', line: 'Ce cristal… il me rappelle le nid où je suis né.' },
 ];
 
 /** Niveaux de départ que donne chaque habitat aux Pokémon de son type. */
@@ -103,18 +103,17 @@ export const isHabitat = (t: unknown): t is PokeType => HABITATS.some((h) => h.t
  * L'ordre des habitats au vallon (run/camp.ts, VALLEY_SEEDS, qui en place les germes ; le plan de
  * Charpenti, une grille de six sur trois) : d'ouest en est, en trois bandes, celle du nord au bord du lac. Retour du joueur (8 décembre 2026) : « la glace tout à
  * gauche, la lave tout à droite ». Puis (12 décembre 2026) : « une suite un peu plus logique entre
- * les enchaînements » : chaque zone touche celles qui lui ressemblent. Du froid à l'ouest au feu à
- * l'est, des eaux au nord (près du lac) à la roche au sud :
- * - au bord du lac : la Banquise, la Mare, le Marais, le Sous-bois, le Jardin, le Pâturage (la glace
- *   fond en mare, la mare croupit en marais, le marais gagne la forêt, la forêt s'ouvre en jardin
- *   puis en prairie) ;
- * - au milieu : le Perchoir enneigé sous la Banquise, la Fontaine sous la Mare, le Sanctuaire, le
- *   Tatami (on y médite, on s'y entraîne), la Forge et la Centrale (le métal, puis le courant) ;
- * - au sud, la roche : le Cimetière, la Falaise, l'Éboulis à son pied, le Nid du dragon sur son
- *   plateau, la Dune, et la Coulée de lave tout à l'est.
+ * les enchaînements » : chaque zone touche celles qui lui ressemblent. Le 13 décembre 2026 (« plusieurs
+ * étages […] le côté lave, sur une grande montagne »), l'est devient une montagne qui monte vers le nord :
+ * - au bord du lac : la Banquise, la Mare, le Marais, le Sous-bois, le Jardin, et au sommet de la
+ *   montagne, la Coulée de lave ;
+ * - au milieu : le Perchoir enneigé sous la Banquise, la Fontaine, le Sanctuaire, le Tatami, la Forge
+ *   au premier étage, la Centrale au deuxième ;
+ * - au sud : le Cimetière, la Falaise, l'Éboulis à son pied, le Nid du dragon, le Pâturage, et la Dune,
+ *   par où l'on monte.
  */
 export const VALLEY_ORDER: readonly PokeType[] = [
-  'ice', 'water', 'poison', 'bug', 'grass', 'normal',
+  'ice', 'water', 'poison', 'bug', 'grass', 'fire',
   'flying', 'fairy', 'psychic', 'fighting', 'steel', 'electric',
-  'ghost', 'dark', 'rock', 'dragon', 'ground', 'fire',
+  'ghost', 'dark', 'rock', 'dragon', 'normal', 'ground',
 ];

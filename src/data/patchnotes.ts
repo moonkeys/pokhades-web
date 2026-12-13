@@ -40,6 +40,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-13-montagne',
+    date: '13 décembre 2026',
+    title: 'La montagne du vallon',
+    sections: [
+      {
+        title: 'Le vallon prend de la hauteur',
+        items: [
+          'L’est du vallon est une montagne à trois étages : du Pâturage, monte au désert, puis à la Centrale, jusqu’au sommet.',
+          'Au sommet, un grand lac de lave et son île : traverse la passerelle pour atteindre l’urne.',
+          'La Forge devient une mine de fer. Le Pâturage a son enclos, le Cimetière prend toute sa place.',
+          'La Banquise déborde : la neige gagne la forêt alentour, et ses arbres gèlent.',
+        ],
+      },
+      {
+        title: 'Au Repaire',
+        items: [
+          'Chaque Pokémon libéré vit dans l’habitat de son type, et nulle part ailleurs. Certains passent la soirée au feu de camp.',
+          'On marche sur les couches, et les habitants ne te barrent plus le passage.',
+          'Les urnes du Perchoir et du Nid du dragon, hors d’atteinte, sont réparées.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-13-vallon-libre',
     date: '13 décembre 2026',
     title: 'Un vallon aux zones libres',

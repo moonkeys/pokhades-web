@@ -1183,6 +1183,13 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- La montagne du vallon (13 décembre 2026, README) : trois étages à l'est, du
+  Pâturage au lac de lave ; une mine à la place de la Forge ; la forêt gelée ;
+  chaque libéré dans son habitat ; couches et habitants qui ne barrent plus le
+  passage ; l'enclos du Pâturage. À juger en jeu : la longueur de la montée ;
+  si cinq habitants par zone suffisent. Pas fait : une bande d'herbe qu'on
+  n'atteint pas, au pied est de la montagne ; des parois plus hautes entre deux
+  étages d'écart ; un relief à l'ouest.
 - Un vallon aux zones libres (13 décembre 2026, README) : plus de grille ;
   des zones de formes et de tailles variées autour de leurs germes ; un volcan
   à la Coulée de lave, un piton et son nid au Nid du dragon. À juger en jeu :

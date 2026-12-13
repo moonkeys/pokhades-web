@@ -224,6 +224,13 @@ const FIRST_ACE_ATK = 0.8;
  */
 const FIRST_ACE_HP = 0.5;
 /**
+ * La part d'un chevauchement qu'un habitant du Repaire repousse à chaque pas (main.ts, separate ; ailleurs,
+ * tout) : moins que ce qu'on marche. Retour du joueur (13 décembre 2026) : « il y a plein d'endroits où on
+ * peut pas marcher dessus […] c'est très handicapant » : un dormeur barrait son tapis, deux flâneurs une
+ * passerelle.
+ */
+const CAMP_SHOVE = 0.05;
+/**
  * Le duel contre le visiteur d'une urne du vallon (startDuel) : niveaux au-dessus de la moyenne de
  * l'équipe, barres de PV, rayon de l'arène au départ et une fois resserrée (cases), distance où l'on
  * abandonne.
@@ -3292,7 +3299,9 @@ async function boot(): Promise<void> {
         const dy = a.y - n.y;
         const d = Math.hypot(dx, dy);
         const overlap = BODY_RADIUS * 2 - d;
-        if (overlap > 0) a.nudge(world, (d > 1e-4 ? dx / d : 1) * overlap, (d > 1e-4 ? dy / d : 0) * overlap);
+        // Au Repaire, à peine (CAMP_SHOVE) : on se fraie un chemin entre ses habitants.
+        const push = mode === 'camp' ? overlap * CAMP_SHOVE : overlap;
+        if (overlap > 0) a.nudge(world, (d > 1e-4 ? dx / d : 1) * push, (d > 1e-4 ? dy / d : 0) * push);
       }
     }
   };

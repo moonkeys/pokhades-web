@@ -2118,6 +2118,41 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## La montagne du vallon (13 décembre 2026)
+
+Retour de partie : « la zone métal, ville, je suis pas fan » ; « des endroits où les Pokémon dorment, il
+faudra pouvoir marcher dessus » ; « un Blizzi dans une prairie, un Pokémon crabe dans la forêt » ; « la
+banquise, qu'elle continue derrière les arbres […] des arbres gelés » ; « le sol du cimetière plus
+grand » ; « plusieurs étages, pour avoir plus de relief […] un grand lac de lave au milieu, et une petite
+île, et un petit passage […] en passant par un désert ».
+
+- **Les étages** (`run/camp.ts`, `VALLEY_SEEDS.level`, `valleyFloors`) : l'est du vallon monte vers le
+  nord (vu de dessus, un escalier descend vers le sud). Du Pâturage, au sol, on gagne le pied de la Dune ;
+  au premier, la Dune et la mine ; au deuxième, la Centrale ; au troisième, la Coulée de lave. Rebord,
+  paroi et dessus praticable comme aux plateaux des runs ; un escalier par zone. Là où deux étages
+  d'écart se toucheraient, le plus haut recule en terrasse. Le plan se fait à part : chaque escalier doit
+  donner sur l'étage juste en dessous, en un point qu'on atteint à pied depuis le feu ; une zone sans
+  escalier possible (ses voisines pas encore bâties) reste au sol, et monte quand on les bâtit. Le sentier
+  de l'est contourne la montagne et rejoint celui du débarcadère.
+- **Le lac de lave** : il remplit le sommet ; une île au milieu, deux braseros, l'urne ; une passerelle de
+  deux cases depuis la rive sud.
+- **La Forge, une mine de fer** : du gravier, l'entrée de la mine entre deux braseros, des filons, du
+  minerai en caisses et en tonneaux. (Avant : un dallage, des piliers, une statue.)
+- **La forêt gelée** (`frozenWoods`) : la Banquise bâtie, la neige gagne la forêt du nord-ouest jusqu'au
+  lac et tout le flanc ouest, d'un seul tenant avec elle ; les arbres deviennent des sapins enneigés.
+- **Chacun chez soi** (`build`, `HABITAT_DWELLERS`, `homeless`) : cinq libérés par habitat ; un libéré dont
+  un type a son habitat ne flâne plus ailleurs au Repaire. Quelques-uns, dont l'habitat est plein, vont
+  s'asseoir au feu et à la buvette. `data/types.json` oubliait Vipélierre, Tylton et leurs évolutions :
+  ils ont leur habitat et leur bonus de niveaux.
+- **On marche partout** : tapis et paille ne barrent plus leurs neuf cases (`denTiles`), et un habitant du
+  Repaire ne repousse presque plus le joueur (main.ts, `CAMP_SHOVE`).
+- **Aussi** : la cendre sur tout le Cimetière ; un enclos de bois au Pâturage, où ses habitants paissent ;
+  les mannequins du Tatami toujours là, même sans élève.
+- **Réparé** : au Perchoir et au Nid du dragon, l'urne était hors d'atteinte (le pied de l'escalier était
+  barré). Les urnes se posent maintenant en dernier, toujours sur une case qu'on atteint (`walkable`).
+  `debug/valley.ts`, un banc à charger à la main dans la console de `?debug`, parcourt le Repaire à pied et
+  dit quelles urnes sont coupées, pour le vallon entier ou à moitié bâti : aucune sur 40 tirages.
+
 ## Un vallon aux zones libres (13 décembre 2026)
 
 Suite du même retour : « la façon dont tu répartis les biomes, de gauche à droite sur plein de
