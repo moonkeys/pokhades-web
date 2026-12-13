@@ -40,15 +40,16 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
-    id: '2026-12-13-montagne',
+    id: '2026-12-13-montagnes',
     date: '13 décembre 2026',
-    title: 'La montagne du vallon',
+    title: 'Les deux montagnes du vallon',
     sections: [
       {
         title: 'Le vallon prend de la hauteur',
         items: [
           'L’est du vallon est une montagne à trois étages : du Pâturage, monte au désert, puis à la Centrale, jusqu’au sommet.',
           'Au sommet, un grand lac de lave et son île : traverse la passerelle pour atteindre l’urne.',
+          'À l’ouest, la montagne de glace : le Perchoir, puis la Banquise et son lac gelé. On y glisse tout droit, jusqu’à l’urne si l’on vise bien.',
           'La Forge devient une mine de fer. Le Pâturage a son enclos, le Cimetière prend toute sa place.',
           'La Banquise déborde : la neige gagne la forêt alentour, et ses arbres gèlent.',
         ],

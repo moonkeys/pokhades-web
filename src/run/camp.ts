@@ -416,7 +416,7 @@ const VALLEY = {
     [[-46.5, 71.4], [-36, 72.6], [-24, 70.4], [-12, 72], [0, 70.6], [12, 72.4], [24, 70.6], [36, 72.2], [46.5, 70.8]],
   ],
   /** Les sentiers, de la berge à la première promenade (points d'une courbe lissée), entre deux colonnes. */
-  west: [[-20, 21], [-29, 24], [-36, 30], [-37.5, 37], [-35.5, 43], [-32.6, 49], [-32, 57.5]],
+  west: [[-20, 21], [-29, 24], [-36, 30], [-37.5, 37], [-35, 42], [-30, 46], [-28.4, 51], [-29, 57.5]],
   // (Celui de l'est contourne la montagne, 13 décembre 2026 : il rejoint le sentier du débarcadère.)
   east: [[18, 21], [28, 24], [36, 30], [37.2, 36], [33, 41.5], [25, 44.4], [19, 47.4], [16.2, 51]],
   /**
@@ -450,16 +450,19 @@ const TRAIL_POCKET = 2.3;
  * gagne le pied du désert (la Dune), qui monte au premier avec la mine (la Forge) ; au deuxième, la
  * Centrale et ses rochers ; au troisième, au sommet, la Coulée de lave et son lac. buildValley en tire
  * falaises et escaliers (valleyFloors).
+ *
+ * À l'ouest, la montagne de glace, le même jour : du Cimetière, au sol, on monte au Perchoir (premier
+ * étage), puis à la Banquise et son lac gelé (deuxième). Roche brune à l'est, enneigée à l'ouest.
  */
 const VALLEY_SEEDS: Record<PokeType, { x: number; y: number; r: number; row: number; level?: number }> = {
-  ice: { x: -40, y: 51, r: 1.15, row: 0 },
-  water: { x: -23, y: 50, r: 1.05, row: 0 },
+  ice: { x: -38, y: 52, r: 1.65, row: 0, level: 2 },
+  water: { x: -21, y: 50.5, r: 1.05, row: 0 },
   poison: { x: -7, y: 52, r: 1, row: 0 },
   bug: { x: 8, y: 50.5, r: 0.95, row: 0 },
   grass: { x: 20, y: 52.5, r: 1.05, row: 0 },
   fire: { x: 35, y: 52.5, r: 1.9, row: 0, level: 3 },
-  flying: { x: -41, y: 65.5, r: 1.1, row: 1 },
-  fairy: { x: -28, y: 63, r: 0.95, row: 1 },
+  flying: { x: -39, y: 66.5, r: 1.2, row: 1, level: 1 },
+  fairy: { x: -25, y: 64, r: 0.95, row: 1 },
   psychic: { x: -13, y: 65.5, r: 0.9, row: 1 },
   fighting: { x: 2, y: 63.5, r: 1, row: 1 },
   steel: { x: 18, y: 65.5, r: 0.95, row: 1, level: 1 },
@@ -473,6 +476,8 @@ const VALLEY_SEEDS: Record<PokeType, { x: number; y: number; r: number; row: num
 };
 /** Retrait (cases) d'une zone bâtie face à la forêt (une voisine à bâtir, le bord du vallon). */
 const ZONE_INSET = 0.9;
+/** Les zones enneigées : la montagne de glace (sa roche, sa forêt gelée). */
+const COLD: ReadonlySet<PokeType | undefined> = new Set<PokeType | undefined>(['ice', 'flying']);
 /** Au bord sud du vallon, une bande de terre (cases) reste au sol : le pied de la montagne, d'où l'on monte. */
 const FOOT = 5.5;
 /**
@@ -1999,6 +2004,8 @@ export class Camp {
     world.faces ??= [];
     const grounds = new Map<Blob, Uint8Array>();
     const rim = this.valleyFloors(world, hub, built, builtIdx, t);
+    // Ce qu'on atteint à pied avant le décor : chaque zone doit le rester après (clearWay).
+    const before = walkable(world);
     const homes = built.map(({ h, i, cell }) => {
       const at = seedAt(i, hub);
       // Où l'on flâne, par défaut : du côté de la promenade (au sud de la rangée du nord, au nord de celle du sud).
@@ -2014,7 +2021,7 @@ export class Camp {
     // sinon, au bout du coin où l'on flâne, du côté du milieu du vallon. Toujours sur une case de la zone
     // qu'on atteint à pied depuis le feu, la plus proche de cette place (13 décembre 2026 : un sapin ou un
     // escalier la coupait du reste au Perchoir et au Nid du dragon ; debug/valley.ts le vérifie).
-    const reach = walkable(world);
+    const reach = this.clearWay(world, hub, built, before);
     homes.forEach((home, n) => {
       const i = built[n].i;
       const f = home.floor;
@@ -2022,14 +2029,17 @@ export class Camp {
       const want = home.urn ?? { x: Math.floor(f.x + side * (f.rx + 0.5)) + 0.5, y: Math.floor(f.y) + 0.9 };
       let best: { x: number; y: number; d: number } | null = null;
       const c = home.cell;
+      const height = (k: number) => (world.cliff?.[k] ?? 0) + (world.cliff2?.[k] ?? 0);
+      let peak = 0;
+      for (let y = c.y0; y < c.y0 + c.h; y++) for (let x = c.x0; x < c.x0 + c.w; x++) if (reach[y * W + x] && !rim[y * W + x] && valleyOwner(x, y, hub).i === i) peak = Math.max(peak, height(y * W + x));
       for (let y = c.y0; y < c.y0 + c.h; y++) {
         for (let x = c.x0; x < c.x0 + c.w; x++) {
           const k = y * W + x;
           if (!reach[k] || rim[k] || world.path[k] || valleyOwner(x, y, hub).i !== i) continue;
           // Devant elle, la case d'où on lui parle ; et de quoi passer d'un côté au moins.
           if (!reach[k + W] || !(reach[k - 1] && reach[k + W - 1]) && !(reach[k + 1] && reach[k + W + 1])) continue;
-          // (Choisie en haut d'une falaise, elle y reste tant qu'on peut y monter.)
-          const high = home.urn && !world.cliff?.[k] ? 30 : 0;
+          // (Au plus haut de sa zone, si l'on peut y monter.)
+          const high = height(k) < peak ? 30 : 0;
           const d = Math.hypot(x + 0.5 - want.x, y + 0.9 - want.y) + high + (home.beds.some((s) => Math.hypot(s.x - x - 0.5, s.y - y - 0.9) < 1.6) ? 6 : 0);
           if (!best || d < best.d) best = { x: x + 0.5, y: y + 0.9, d };
         }
@@ -2038,6 +2048,17 @@ export class Camp {
       t.put(ALTAR_PROPS.urns[0], at.x, at.y);
       home.urn = { x: at.x, y: at.y };
     });
+    // Au pied des montagnes, une bande que rien n'atteint (entre la falaise et la forêt) : la forêt la
+    // reprend, des arbres serrés, au lieu d'une pelouse où l'on ne va jamais.
+    for (const [x, y] of valleyTiles(hub)) {
+      const k = y * W + x;
+      if (!world.inside[k] || world.blocked[k] || world.water[k] || reach[k] || rim[k] || world.cliff?.[k]) continue;
+      world.blocked[k] = world.solid[k] = 1;
+      world.tall[k] = 0;
+      if ((x + y) % 2 || hash2(x, y, 5087) > 0.75) continue;
+      const trees = COLD.has(HABITATS[valleyOwner(x, y, hub).i]?.type) ? TREES.snowy : [...TREES.conifer, ...TREES.round];
+      world.objects.push({ sprite: trees[Math.floor(hash2(x, y, 5099) * trees.length)], x: x * TILE + TILE / 2, y: (y + 1) * TILE - 1, fades: true });
+    }
     // Les sols réunis (ValleyTools.grounds) : leurs bords se calculent sur la nappe entière, et ils
     // passent en tête des décalques, sous la glace, les falaises et les couches des zones.
     const under: { tile: Tile; x: number; y: number }[] = [];
@@ -2057,6 +2078,70 @@ export class Camp {
   }
 
   /**
+   * Une fois le décor du vallon semé, rend à chaque zone bâtie l'accès qu'elle avait sans lui (`before`, les
+   * cases atteintes à pied depuis le feu) : si un arbre, un rocher ou une clôture a bouché le seul passage
+   * vers elle ou vers son étage, on ôte ceux du chemin le plus court, en en touchant le moins possible. (Un
+   * vallon à moitié bâti sur quarante coupait la montagne entière : debug/valley.ts.) Rend ce qu'on atteint.
+   */
+  private clearWay(world: WorldMap, hub: { x: number; y: number }, built: readonly { i: number }[], before: Uint8Array): Uint8Array {
+    const W = world.w;
+    const height = (k: number) => (world.cliff?.[k] ?? 0) + (world.cliff2?.[k] ?? 0);
+    /** Les cases que barre un décor : son pied, sur sa largeur et sa profondeur (comme `put`, dans build). */
+    const foot = (o: WorldMap['objects'][number]): number[] => {
+      const [ox, oy, half] = [o.x / TILE, o.y / TILE, o.sprite.trunk / 2];
+      const rows = Math.max(1, Math.ceil((o.sprite.depth ?? 6) / TILE));
+      const out: number[] = [];
+      for (let r = 0; r < rows; r++) for (let x = Math.floor(ox - half + 0.1); x <= Math.floor(ox + half - 0.1); x++) out.push((Math.floor(oy - 0.05) - r) * W + x);
+      return out;
+    };
+    let reach = walkable(world);
+    for (const { i } of built) {
+      // Le but : la case de la zone la plus proche de son germe, à son étage le plus haut, atteinte avant.
+      const seed = seedAt(i, hub);
+      let goal = -1;
+      let score = Infinity;
+      for (const [x, y] of valleyTiles(hub)) {
+        const k = y * W + x;
+        if (!before[k] || world.blocked[k] || world.water[k] || valleyOwner(x, y, hub).i !== i) continue;
+        const d = Math.hypot(x + 0.5 - seed.x, y + 0.5 - seed.y) - height(k) * 1000;
+        if (d < score) [goal, score] = [k, d];
+      }
+      if (goal < 0 || reach[goal]) continue;
+      const over = new Map<number, WorldMap['objects'][number][]>();
+      for (const o of world.objects) if (o.sprite.trunk) for (const k of foot(o)) over.set(k, [...(over.get(k) ?? []), o]);
+      // Du but à ce qu'on atteint, un décor à ôter compte pour vingt pas.
+      const cost = new Map<number, number>([[goal, 0]]);
+      const prev = new Map<number, number>();
+      const open = new Set([goal]);
+      let end = -1;
+      while (open.size) {
+        let k = -1;
+        for (const n of open) if (k < 0 || cost.get(n)! < cost.get(k)!) k = n;
+        open.delete(k);
+        if (reach[k]) {
+          end = k;
+          break;
+        }
+        for (const n of [k + 1, k - 1, k + W, k - W]) {
+          if (!before[n] || world.water[n] || (world.blocked[n] && !over.has(n))) continue;
+          const c = cost.get(k)! + (world.blocked[n] ? 20 : 1);
+          if (c >= (cost.get(n) ?? Infinity)) continue;
+          cost.set(n, c);
+          prev.set(n, k);
+          open.add(n);
+        }
+      }
+      if (end < 0) continue;
+      const gone = new Set<WorldMap['objects'][number]>();
+      for (let k: number | undefined = end; k !== undefined; k = prev.get(k)) if (world.blocked[k]) for (const o of over.get(k) ?? []) gone.add(o);
+      for (const o of gone) for (const k of foot(o)) if (before[k]) world.blocked[k] = world.solid[k] = 0;
+      world.objects = world.objects.filter((o) => !gone.has(o));
+      reach = walkable(world);
+    }
+    return reach;
+  }
+
+  /**
    * La forêt gelée (13 décembre 2026, retour du joueur : « la banquise, en haut, elle continue vraiment
    * […] derrière la montagne, derrière les arbres, pour montrer que ça continue, c'est très long. Et sur
    * la gauche, c'est plus des arbres de forêt classiques, c'est des arbres gelés […] ça prend une grande
@@ -2069,7 +2154,6 @@ export class Camp {
   private frozenWoods(world: WorldMap, hub: { x: number; y: number }, builtIdx: ReadonlySet<number>, grounds: Map<Blob, Uint8Array>, t: ValleyTools): void {
     const W = world.w;
     const H = world.h;
-    const cold = new Set(['ice', 'flying']);
     const snow = grounds.get(BLOB.snow) ?? new Uint8Array(W * H);
     for (let y = 1; y < H - 1; y++) {
       for (let x = 1; x < W - 1; x++) {
@@ -2083,7 +2167,7 @@ export class Camp {
         const west = py >= 50 && px < -45 + wobble * 0.5;
         if (!north && !west) continue;
         const o = valleyOwner(x, y, hub);
-        if (o.i >= 0 && builtIdx.has(o.i) && !cold.has(HABITATS[o.i].type)) continue;
+        if (o.i >= 0 && builtIdx.has(o.i) && !COLD.has(HABITATS[o.i].type)) continue;
         snow[k] = 1;
         world.tall[k] = 0;
       }
@@ -2092,8 +2176,10 @@ export class Camp {
     world.flat = world.flat.filter((f) => !snow[f.y * W + f.x]);
     // Les arbres de la forêt sous la neige deviennent des sapins enneigés (la même place, le même pied).
     const woods = new Set<SpriteDef>(Object.entries(TREES).flatMap(([k, v]) => (k === 'snowy' || k === 'dead' || k === 'palm' ? [] : (v as readonly SpriteDef[]))));
+    // (Ceux du bord dépassent de la carte : on regarde la case du bord la plus proche.)
+    const inMap = (v: number, n: number) => Math.min(n - 2.5, Math.max(1.5, v));
     for (const o of world.objects) {
-      if (!woods.has(o.sprite) || !snow[t.at(o.x / TILE, (o.y - 1) / TILE)]) continue;
+      if (!woods.has(o.sprite) || !snow[t.at(inMap(o.x / TILE, W), inMap((o.y - 1) / TILE, H))]) continue;
       o.sprite = TREES.snowy[Math.floor(hash2(Math.floor(o.x), Math.floor(o.y), 6151) * TREES.snowy.length)];
     }
   }
@@ -2251,7 +2337,8 @@ export class Camp {
         else world.cliff2![k] = l - 1;
         const x = k % W;
         const y = (k / W) | 0;
-        const tile = blobTile(m, x, y, BLOB.cliff);
+        // (La paroi d'une case hors d'une zone prend la roche de celle du dessus : c'est la même tuile.)
+        const tile = blobTile(m, x, y, COLD.has(HABITATS[valleyOwner(x, y, hub).i]?.type) ? BLOB.cliffSnow : BLOB.cliff);
         if (rims[l][k]) {
           rim[k] = 1;
           world.decals.push({ tile, x, y });
@@ -2568,6 +2655,9 @@ export class Camp {
       }
     };
     const level = VALLEY_SEEDS[home.habitat.type].level ?? 0;
+    /** L'étage le plus haut de la zone, une fois bâti (valleyFloors : moins que `level` si ses voisines manquent). */
+    let peak = 0;
+    for (let y = cell.y0; y < cell.y0 + cell.h; y++) for (let x = cell.x0; x < cell.x0 + cell.w; x++) if (inCell(x, y)) peak = Math.max(peak, (world.cliff?.[ix(x, y)] ?? 0) + (world.cliff2?.[ix(x, y)] ?? 0));
     /** Le sol de toute la zone : son terrain (zoneArea), troué par endroits. */
     const zone = new Uint8Array(W * H);
     for (let y = Math.max(1, cell.y0 - 1); y < Math.min(H - 1, cell.y0 + cell.h + 1); y++) {
@@ -2582,21 +2672,67 @@ export class Camp {
         zone[i] = 1;
       }
     }
+    /**
+     * Un lac au sommet d'une montagne (la lave, la glace) : il remplit le cœur de la zone, les cases à une
+     * case au moins du rebord, deux au sud (la rive où l'on arrive), jusqu'au bord au nord. `top` : le milieu
+     * d'une île de trois rangées, que deux rangées de lac séparent de la rive sud, `south` la dernière rangée
+     * du lac, droite. `rx` : sa demi-largeur, au plus.
+     */
+    const summitLake = (rx: number): { lake: Uint8Array; top: Spot; south: number } => {
+      const heart = new Uint8Array(W * H);
+      /** La première et la dernière rangée du cœur, par colonne. */
+      const span = new Map<number, [number, number]>();
+      for (let x = cell.x0; x < cell.x0 + cell.w; x++) {
+        for (let y = cell.y0; y < cell.y0 + cell.h; y++) {
+          let ok = true;
+          for (let oy = 0; oy <= 2 && ok; oy++) for (let ox = -1; ox <= 1 && ok; ox++) ok = inCell(x + ox, y + oy) && !world.blocked[ix(x + ox, y + oy)];
+          // (Sur une terrasse, plus bas que le sommet, pas de lac.)
+          if (!ok || (world.cliff?.[ix(x, y)] ?? 0) + (world.cliff2?.[ix(x, y)] ?? 0) < peak) continue;
+          heart[ix(x, y)] = 1;
+          span.set(x, [span.get(x)?.[0] ?? y, y]);
+        }
+      }
+      // Les six colonnes où le sommet est le plus profond, au plus près du germe : le milieu du lac.
+      let [mid, south, score] = [X, Y + 3, -Infinity];
+      for (let m = cell.x0 + 3; m <= cell.x0 + cell.w - 3; m++) {
+        const cols = Array.from({ length: 6 }, (_, k) => span.get(m - 3 + k));
+        if (cols.some((v) => !v)) continue;
+        const from = Math.max(...cols.map((v) => v![0]));
+        const to = Math.min(...cols.map((v) => v![1]));
+        const sc = Math.min(9, to - from + 1) - Math.abs(m - c.x) * 0.1;
+        if (sc > score) [mid, south, score] = [m, to, sc];
+      }
+      // Puis le milieu de toute la largeur qui a cette profondeur : l'île a du lac de chaque côté.
+      const deep = (x: number) => (span.get(x)?.[0] ?? Infinity) <= south - 4 && (span.get(x)?.[1] ?? -1) >= south;
+      if (deep(mid)) {
+        let [a, b] = [mid, mid];
+        while (deep(a - 1)) a--;
+        while (deep(b + 1)) b++;
+        mid = Math.round((a + b + 1) / 2);
+      }
+      const top = { x: mid, y: south - 3 };
+      const lake = new Uint8Array(W * H);
+      for (let i = 0; i < lake.length; i++) {
+        const x = i % W;
+        const y = (i / W) | 0;
+        if (heart[i] && y <= south && ((x + 0.5 - top.x) / rx) ** 4 + ((y - top.y) / 5.5) ** 4 < 1) lake[i] = 1;
+      }
+      return { lake, top, south };
+    };
     const glowShard = (k: number, glow: string): SpriteDef => ({ ...CAVE.shards[k], glow });
     switch (home.habitat.type) {
       case 'flying': {
         home.floor = { x: c.x, y: c.y + 2.8, rx: 5.5, ry: 1.2 };
-        // Perchoir : un piton enneigé (le plateau de la Montagne glacée, et sa paroi), la statue ailée
-        // à son sommet entre deux sapins, d'autres sapins coiffés de neige, des souches où se poser.
+        // Perchoir : le premier étage de la montagne de glace (13 décembre 2026 ; un piton à lui seul avant),
+        // d'où l'on voit tout le vallon : la statue ailée au milieu, entre deux sapins, des nids de paille au
+        // bord du vide, d'autres sapins coiffés de neige, des souches où se poser.
         blob(zone, BLOB.snow);
-        // (Plus haut et plus large le 13 décembre 2026 : une seule rangée praticable, un sapin la bouchait.)
-        home.urn = cliff(shape(0, -2.6, 5.4, 3, 2.6, 0.2), BLOB.cliffSnow, -1.5);
-        put(CAMP_PROPS.statue, 0.5, -3.4);
-        put(TREES.snowy[4], -3.4, -3.8);
-        put(TREES.snowy[1], 3.6, -3.8);
-        bed(-5.4, 2.4);
-        bed(4.8, 2.6);
-        scatter(TREES.snowy, 4, { gap: 2.6 });
+        put(CAMP_PROPS.statue, 0, -2);
+        put(TREES.snowy[4], -3, -2.2);
+        put(TREES.snowy[1], 3, -2.2);
+        bed(-4.6, 1.6);
+        bed(4.4, 1.6);
+        scatter(TREES.snowy, 3, { gap: 2.6 });
         scatter([CAMP_PROPS.stump, ...PROPS.stump], 3, { gap: 2 });
         scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 4);
         break;
@@ -2707,14 +2843,34 @@ export class Camp {
         break;
       }
       case 'ice': {
-        // Banquise : de la neige d'un bord à l'autre, une grande plaque de glace, un rocher enneigé et
-        // sa paroi, deux tipis (on dort devant : DENS), des cristaux qui luisent la nuit, des sapins
-        // enneigés ; il neige.
+        // Banquise : le sommet de la montagne de glace (13 décembre 2026, « la glace, elle n'existe pas dans
+        // cette partie-là ») : de la neige d'un bord à l'autre et un grand lac gelé où l'on glisse, tout droit
+        // jusqu'au premier obstacle (WorldMap.ice, Actor.onIce). Au milieu, un îlot de neige porte l'urne entre
+        // deux cristaux : d'en face, on y glisse. Deux tipis à l'est du lac (on dort devant : DENS), des
+        // cristaux qui luisent la nuit, des sapins enneigés ; il neige.
         blob(zone, BLOB.snow);
-        blob(shape(1.2, 0.6, 4.6, 2.2, 2, 0.35), BLOB.ice);
-        cliff(shape(-5, -3, 2.2, 1.1, 2, 0.3), BLOB.cliffSnow);
-        bed(5.4, -2.2);
-        bed(-6.2, 3.6);
+        const { lake, top, south } = summitLake(6.2);
+        for (let i = 0; i < lake.length; i++) {
+          const x = i % W;
+          const y = (i / W) | 0;
+          if (((x + 0.5 - top.x) / 2.3) ** 2 + ((y - top.y) / 1.5) ** 2 < 1) lake[i] = 0;
+        }
+        // (Rien n'y pousse, l'îlot et la rive où l'on prend son élan restent libres.)
+        blob(lake, BLOB.ice);
+        world.ice ??= new Uint8Array(W * H);
+        for (let i = 0; i < lake.length; i++) {
+          if (!lake[i]) continue;
+          world.ice[i] = 1;
+          denTiles.add(i);
+        }
+        for (let y = top.y - 2; y <= south + 2; y++) for (let x = top.x - 3; x <= top.x + 2; x++) denTiles.add(ix(x, y));
+        home.urn = { x: top.x, y: top.y - 0.1 };
+        t.place.take(home.urn);
+        t.put(PROPS.iceCrystals[0], top.x - 1.5, top.y - 0.1);
+        t.put(PROPS.iceCrystals[0], top.x + 1.5, top.y - 0.1);
+        home.floor = { x: top.x, y: south + 2, rx: 4.5, ry: 0.5 };
+        bed(top.x + 7 - c.x, top.y - 1 - c.y);
+        bed(top.x + 11 - c.x, top.y - 2 - c.y);
         scatter(PROPS.iceCrystals, 6, { gap: 1.6 });
         scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 4, { gap: 2 });
         scatter(TREES.snowy, 3, { gap: 3 });
@@ -2838,37 +2994,7 @@ export class Camp {
         // On flâne et l'on dort sur la rive sud, sur des pierres chaudes (DENS) ; des arbres morts, des
         // rochers ; des braises (ZONE_LOOK).
         lane(zone, GROUND.ash);
-        // Le cœur du sommet : les cases de la zone à une case au moins du rebord, deux au sud (la rive où l'on
-        // arrive), jusqu'au bord au nord. Le lac s'y taille et se centre dessus.
-        const heart = new Uint8Array(W * H);
-        let [n, mx] = [0, 0];
-        for (let y = cell.y0; y < cell.y0 + cell.h; y++) {
-          for (let x = cell.x0; x < cell.x0 + cell.w; x++) {
-            let ok = true;
-            for (let oy = 0; oy <= 2 && ok; oy++) for (let ox = -1; ox <= 1 && ok; ox++) ok = inCell(x + ox, y + oy) && !world.blocked[ix(x + ox, y + oy)];
-            if (!ok) continue;
-            heart[ix(x, y)] = 1;
-            n++;
-            mx += x + 0.5;
-          }
-        }
-        // Le bas du lac, droit (la rive sud) : la dernière rangée qu'ont toutes les colonnes du milieu.
-        const mid = n ? Math.round(mx / n) : X;
-        let south = Infinity;
-        for (let x = mid - 5; x < mid + 5; x++) {
-          let last = -1;
-          for (let y = cell.y0; y < cell.y0 + cell.h; y++) if (heart[ix(x, y)]) last = y;
-          if (last >= 0) south = Math.min(south, last);
-        }
-        if (!Number.isFinite(south)) south = Y + 3;
-        // L'île, trois rangées au plus : deux de lave la séparent de la rive, et au moins deux au nord.
-        const top = { x: mid, y: south - 3 };
-        const lake = new Uint8Array(W * H);
-        for (let i = 0; i < lake.length; i++) {
-          const x = i % W;
-          const y = (i / W) | 0;
-          if (heart[i] && y <= south && ((x + 0.5 - top.x) / 8.5) ** 4 + ((y - top.y) / 5.5) ** 4 < 1) lake[i] = 1;
-        }
+        const { lake, top, south } = summitLake(8.5);
         for (let i = 0; i < lake.length; i++) {
           const x = i % W;
           const y = (i / W) | 0;

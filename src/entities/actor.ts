@@ -302,16 +302,17 @@ export class Actor {
   }
 
   /**
-   * Les pieds sont sur une plaque de glace (biome à plaques `ice`). Le sentier
-   * de gravier, dessiné par-dessus, donne prise : on s'y arrête.
+   * Les pieds sont sur une plaque de glace (biome à plaques `ice`, ou le lac gelé du vallon : WorldMap.ice).
+   * Le sentier de gravier, dessiné par-dessus, donne prise : on s'y arrête.
    */
   private onIce(world: WorldMap): boolean {
-    if (!world.biome.patch?.ice) return false;
+    if (!world.biome.patch?.ice && !world.ice) return false;
     const cx = Math.floor(this.x);
     const cy = Math.floor(this.y - BODY_H / 2);
     if (cx < 0 || cy < 0 || cx >= world.w || cy >= world.h) return false;
     const i = cy * world.w + cx;
-    return world.patch[i] === 1 && !world.path[i];
+    if (world.ice?.[i]) return true;
+    return Boolean(world.biome.patch?.ice) && world.patch[i] === 1 && !world.path[i];
   }
 
   /** Les pieds dans la boue du Marais (ses plaques, hors chemin) : MUD_SLOW, sinon 1. */

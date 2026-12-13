@@ -2118,6 +2118,29 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## La montagne de glace (13 décembre 2026)
+
+Suite de la montagne de lave, à l'ouest, avec le joueur : du relief de ce côté aussi, et de la vraie glace
+(« la glace, elle n'existe pas dans cette partie-là »).
+
+- **Deux étages** (`VALLEY_SEEDS.level`) : du Cimetière, au sol, on monte au Perchoir, au premier, puis à
+  la Banquise, au deuxième. Mêmes règles qu'à l'est (`valleyFloors`), en roche enneigée (`COLD`). Le Perchoir
+  n'a plus son petit piton : l'étage entier en tient lieu, la statue ailée entre ses sapins. Le sentier de
+  l'ouest contourne la montagne.
+- **Le lac gelé** : au sommet, on y glisse tout droit jusqu'au premier obstacle, comme à la Montagne glacée
+  des runs (`WorldMap.ice`, `Actor.onIce`). Un îlot de neige porte l'urne : d'en face, on y glisse ; par la
+  rive, on en fait le tour.
+- **Un sommet, un lac** (`summitLake`) : la lave et la glace se taillent de la même façon, là où le sommet est
+  le plus profond, l'île au milieu de la largeur.
+- **Plus de pelouse inaccessible** : au pied des montagnes, les bandes que rien n'atteint deviennent de la
+  forêt (verte à l'est, gelée à l'ouest).
+- **Un accès garanti** (`clearWay`) : un vallon à moitié bâti sur quarante coupait toute la montagne de lave
+  (un décor semé dans le seul passage, à l'entrée de la prairie). Le décor posé, si une zone n'est plus
+  atteinte, on ôte l'arbre, le rocher ou la clôture du chemin le plus court. Et chaque urne est à l'étage le
+  plus haut de sa zone.
+- Essayé sous `?debug` : les dix-huit urnes rejointes à pied, la glissade jusqu'à l'urne de glace, le duel sur
+  l'îlot, et 200 vallons à moitié bâtis (`debug/valley.ts`) sans une urne coupée.
+
 ## La montagne du vallon (13 décembre 2026)
 
 Retour de partie : « la zone métal, ville, je suis pas fan » ; « des endroits où les Pokémon dorment, il

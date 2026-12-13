@@ -1187,9 +1187,10 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   Pâturage au lac de lave ; une mine à la place de la Forge ; la forêt gelée ;
   chaque libéré dans son habitat ; couches et habitants qui ne barrent plus le
   passage ; l'enclos du Pâturage. À juger en jeu : la longueur de la montée ;
-  si cinq habitants par zone suffisent. Pas fait : une bande d'herbe qu'on
-  n'atteint pas, au pied est de la montagne ; des parois plus hautes entre deux
-  étages d'écart ; un relief à l'ouest.
+  si cinq habitants par zone suffisent. Pas fait : des parois plus hautes entre
+  deux étages d'écart. Fait le même jour (README, « La montagne de glace ») : le
+  relief à l'ouest, un lac gelé où l'on glisse, la bande d'herbe inaccessible
+  devenue forêt. À juger en jeu : la glissade au Repaire, amusante ou gênante.
 - Un vallon aux zones libres (13 décembre 2026, README) : plus de grille ;
   des zones de formes et de tailles variées autour de leurs germes ; un volcan
   à la Coulée de lave, un piton et son nid au Nid du dragon. À juger en jeu :

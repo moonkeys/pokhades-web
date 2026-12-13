@@ -178,6 +178,8 @@ export interface WorldMap {
    * case, comme le second étage des plateaux des runs (renderer.ts, bake).
    */
   faces?: FlatDecor[];
+  /** Cases de glace où l'on glisse, posées en décor (le lac gelé du vallon, run/camp.ts ; Actor.onIce). */
+  ice?: Uint8Array;
   /**
    * Zones d'ambiance (le vallon des habitats) : une teinte posée en douceur sur leur cadre, et des
    * particules qui n'en sortent pas (en cases).
