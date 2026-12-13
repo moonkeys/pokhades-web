@@ -495,6 +495,8 @@ export class EnemyBrain {
       // Raté : la cible est sortie de portée. Recharge raccourcie, fente dans le vide.
       this.attackT = this.cooldown * 0.6;
       if (t) this.lunge(t.x, t.y);
+      // Sorti d'un dash, au dernier moment : esquive parfaite (Combat.escaped).
+      if (t && alive && Math.hypot(t.dashFromX - a.x, t.dashFromY - a.y) <= this.attackRange * RANGE_SLACK) combat.escaped(t);
       return;
     }
     this.doAttack(t, combat);

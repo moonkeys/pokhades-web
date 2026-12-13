@@ -137,14 +137,26 @@ const HITSTOP_SPAN = 0.085;
 const HITSTOP_EXTRA = 0.012;
 /**
  * Esquive parfaite (même retour) : un coup évité en plein dash par le Pokémon joué ralentit le
- * temps (SLOWMO_TIME secondes réelles, à SLOWMO_SCALE), rend une charge de dash et garantit le
- * critique pendant PERFECT_CRIT secondes. Pas plus d'une toutes les PERFECT_COOLDOWN secondes : un
+ * temps (SLOWMO_TIME secondes réelles, à SLOWMO_SCALE), rend une charge de dash et garantit que son
+ * prochain coup soit critique (PERFECT_CRIT secondes pour le porter). Pas plus d'une toutes les PERFECT_COOLDOWN secondes : un
  * dash à travers un groupe n'en déclenche qu'une.
  */
 export const SLOWMO_SCALE = 0.35;
-const SLOWMO_TIME = 0.45;
-const PERFECT_CRIT = 1.5;
+export const SLOWMO_TIME = 0.45;
+const PERFECT_CRIT = 3;
 const PERFECT_COOLDOWN = 1.2;
+/**
+ * Sortir d'une attaque au dernier moment, c'est aussi l'esquiver (13 décembre 2026). Un dash emporte à quatre
+ * cases : le coup ne trouvait plus personne à toucher, et l'esquive parfaite, qui attendait un coup reçu en
+ * plein bond, ne venait jamais contre un tir ou un coup de mêlée, et contre une zone, seulement dans ses 0,08
+ * dernières secondes. Elle compte maintenant dès que le dash est parti de dans l'attaque moins de
+ * PERFECT_WINDOW s avant qu'elle frappe (escaped).
+ * La récompense suit : la riposte (le critique assuré) attendait 1,5 s, finie avant d'être revenu au contact.
+ * Elle attend PERFECT_CRIT s, mais s'use au premier coup qui porte (RIPOSTE_TAIL : le temps qu'une attaque à
+ * plusieurs coups finisse) ; une lueur dorée la montre (renderer.ts).
+ */
+const PERFECT_WINDOW = 0.3;
+const RIPOSTE_TAIL = 0.3;
 
 /**
  * La visée (Combat.aimed), deuxième étape du plan « plus nerveux » du 8 décembre 2026, essayée
@@ -1223,6 +1235,8 @@ export class Combat {
       // Le recul part du centre du disque, ou du lanceur pour un rayon et un cône.
       this.hitPlayer(m, res.damage, o.x, o.y, o.type, res.crit ? 'crit' : 'player');
     }
+    const me = this.player;
+    if (me && !this.inArea(o, area.shape, me.x, me.y) && this.inArea(o, area.shape, me.dashFromX, me.dashFromY)) this.escaped(me);
     for (const [x, y] of areaPoints(o.x, o.y, area.shape)) this.fx.attackAnim(o.type, x, y, o.move);
     this.fx.impact(o.x, o.y, o.color);
     this.addShake(0.14);
@@ -1853,6 +1867,10 @@ export class Combat {
         if (o.kind === 'dodge') this.fx.number('dodge', t.x, t.y);
         else this.hitPlayer(t, o.damage, o.fromX, o.fromY, o.type, o.kind);
         this.fx.attackAnim(o.type, t.x, t.y, o.move);
+      } else if (o.hostile && t && alive && o.kind !== 'dodge' && Math.hypot(t.dashFromX - o.x, t.dashFromY - o.y) <= ENEMY_STRIKE_RADIUS) {
+        this.fx.impact(o.x, o.y, o.color);
+        this.fx.attackAnim(o.type, o.x, o.y, o.move);
+        this.escaped(t);
       } else if (!o.hostile && t && alive) {
         this.hitEnemy(t, o.damage, o.fromX, o.fromY, o.type, o.color, false, o.kind, true, o.move, o.owner ?? null, o.extra);
         // Tempête de Feu (duo Électhor + Sulfura) : les rebonds enflamment ce qu'ils touchent.
@@ -1947,6 +1965,8 @@ export class Combat {
     this.dealtBy(by, Math.min(damage, e.pokemon?.hp ?? 0));
     const fatal = this.dealt(e, damage);
     if (by) e.hitBy.add(by);
+    // La riposte d'une esquive parfaite s'use au premier coup qui porte.
+    if (by && by === this.player && kind === 'crit' && by.pokemon) by.pokemon.sureCrit = Math.min(by.pokemon.sureCrit, RIPOSTE_TAIL);
     // Un Pokémon de champion ne joue pas la douleur (voir knockbackMult).
     const boss = e.role !== 'wild';
     if (!boss) e.playAction(['Hurt'], 0.3);
@@ -2116,8 +2136,25 @@ export class Combat {
   }
 
   /**
-   * Esquive parfaite : le temps ralentit (main.ts lit `slowmo`), une charge de dash revient, et les
-   * coups qui suivent sont critiques un court instant. « PARFAIT ! » en doré.
+   * Une attaque vient de frapper là d'où le dash de `a` l'a emporté : parti depuis moins de PERFECT_WINDOW s,
+   * c'est une esquive parfaite. Le Pokémon joué seulement, comme perfectDodge (enemy.ts l'appelle pour un coup
+   * de mêlée dans le vide).
+   */
+  escaped(a: Actor): void {
+    if (a !== this.player || a.dashAge > PERFECT_WINDOW || this.perfectCd > 0) return;
+    if (a.deathT >= 0 || !a.pokemon || a.pokemon.fainted || a.evolve || a.fall || a.trapped) return;
+    this.perfectDodge(a);
+  }
+
+  /** La riposte d'une esquive parfaite, prête à partir : ce qu'il en reste, de 1 à 0 (renderer.ts). */
+  get riposte(): number {
+    const mon = this.player?.pokemon;
+    return mon && mon.sureCrit > RIPOSTE_TAIL ? Math.min(1, mon.sureCrit / PERFECT_CRIT) : 0;
+  }
+
+  /**
+   * Esquive parfaite : le temps ralentit (main.ts lit `slowmo`), une charge de dash revient, et le
+   * prochain coup porté sera critique (la riposte). « PARFAIT ! » en doré.
    */
   private perfectDodge(player: Actor): void {
     this.perfectCd = PERFECT_COOLDOWN;

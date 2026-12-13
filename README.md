@@ -2118,6 +2118,29 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## L'esquive parfaite, pour de bon (13 décembre 2026)
+
+Retour de partie : « les esquives, les dashs, je trouve pas très intéressant ». L'esquive parfaite existait
+depuis le 8 décembre (README, « Un combat plus nerveux »), mais on ne la voyait presque jamais : il fallait
+qu'un coup nous touche en plein bond, et un dash emporte à quatre cases.
+
+| Dash parti avant l'impact | Zone, avant | Tir et mêlée, avant | Maintenant (les trois) |
+| --- | --- | --- | --- |
+| 0,08 s ou moins | parfait | rien | parfait |
+| 0,08 à 0,3 s | rien | rien | parfait |
+| plus de 0,3 s | rien | rien | rien |
+
+- **Sortir au dernier moment compte** (`Combat.escaped`, `PERFECT_WINDOW`, `Actor.dashAge`) : une zone, un
+  tir ou un coup de mêlée qui frappe là d'où le dash vient de nous emporter, parti depuis moins de 0,3 s.
+  Traverser le coup en plein bond compte toujours. Sortir à pied, non.
+- **La riposte** (`PERFECT_CRIT`, `RIPOSTE_TAIL`) : le prochain coup qui porte est critique, et lui seul ; on a
+  3 s pour le placer (avant, tous les coups pendant 1,5 s, souvent finies avant d'être revenu au contact). La
+  charge de dash rendue sert à revenir.
+- **Ça se voit** (`renderer.ts`) : les bords de l'écran se dorent pendant le ralenti ; tant que la riposte
+  attend, une lueur au corps et un anneau doré qui se referme avec le temps.
+- Essayé sous `?debug`, à la touche, sur des attaques posées exprès : le tableau ci-dessus ; 12 ripostes
+  critiques sur 12, et 0 sur 12 au coup d'après. Pas mesuré : l'effet sur la durée d'une run.
+
 ## La montagne de glace (13 décembre 2026)
 
 Suite de la montagne de lave, à l'ouest, avec le joueur : du relief de ce côté aussi, et de la vraie glace

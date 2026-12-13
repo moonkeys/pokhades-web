@@ -1183,6 +1183,12 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- L'esquive parfaite, pour de bon (13 décembre 2026, README) : sortir d'une
+  attaque au dernier moment compte (0,3 s), la riposte est un seul coup
+  critique à placer en 3 s, et elle se voit. À juger en jeu : la fenêtre, trop
+  large ou trop juste ; si les champions en deviennent trop faciles. Pas fait :
+  les dangers de l'arène du gardien (pics, typhons, feu : seulement en plein
+  bond) ; l'esquive parfaite pour un invité en ligne.
 - La montagne du vallon (13 décembre 2026, README) : trois étages à l'est, du
   Pâturage au lac de lave ; une mine à la place de la Forge ; la forêt gelée ;
   chaque libéré dans son habitat ; couches et habitants qui ne barrent plus le

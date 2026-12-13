@@ -193,6 +193,10 @@ export class Actor {
   protectT = 0;
   /** Temps écoulé depuis la fin du dernier dash (invulnérabilité juste après). */
   sinceDash = Infinity;
+  /** Temps écoulé depuis le départ du dernier dash, bond compris (Combat.escaped : l'esquive parfaite). */
+  get dashAge(): number {
+    return this.dashT > 0 ? DASH_TIME - this.dashT : DASH_TIME + this.sinceDash;
+  }
   /** Sait nager (le joueur) ; les sauvages restent sur la terre ferme. */
   canSwim = false;
   /**
@@ -245,8 +249,8 @@ export class Actor {
   /** Couché sur un décor (un rondin du Repaire) : le sprite monte d'autant (px du monde), sans ombre au sol. */
   perch = 0;
   /** Point de départ du dash et prolongement déjà consommé (fin de dash dans un obstacle). */
-  private dashFromX = 0;
-  private dashFromY = 0;
+  dashFromX = 0;
+  dashFromY = 0;
   private dashOver = 0;
   /** Point d'impact d'un dash stoppé net (main.ts y soulève la poussière et secoue l'écran), puis null. */
   bonked: { x: number; y: number } | null = null;

@@ -40,6 +40,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-13-esquive',
+    date: '13 décembre 2026',
+    title: 'L’esquive parfaite',
+    sections: [
+      {
+        title: 'Au combat',
+        items: [
+          'Sors d’une attaque d’un dash, juste avant qu’elle frappe : esquive parfaite ! Zones, tirs et coups au corps à corps, tous comptent.',
+          'Le temps ralentit, ton dash revient, et ton prochain coup est critique. L’anneau doré à tes pieds dit combien de temps il te reste pour le placer.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-13-montagnes',
     date: '13 décembre 2026',
     title: 'Les deux montagnes du vallon',

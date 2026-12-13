@@ -6,7 +6,7 @@ import type { Options } from '../ui/options';
 import { blobTile, useGrid, type AmbientZone, type WorldMap, type WorldObject } from '../world/generate';
 import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type Tile } from '../world/tiles';
 import type { FieldFx } from './fieldfx';
-import type { AimPlan, Combat } from '../combat/combat';
+import { SLOWMO_TIME, type AimPlan, type Combat } from '../combat/combat';
 import type { RoomDirector } from '../run/room';
 import { STATUS } from '../combat/pokemon';
 import { drawStar, typeColor, type Projector } from './combatfx';
@@ -1516,6 +1516,36 @@ export class Renderer {
     combat.fx.draw(b, camX, camY, k);
     combat.powerUps.draw(b, camX, camY, k);
     this.drawHpBars(placed, player, opts);
+
+    // L'esquive parfaite (Combat.perfectDodge). Sa riposte, tant qu'elle attend : une lueur dorée qui bat au
+    // corps du Pokémon, et un anneau à ses pieds qui se referme avec le temps qui reste.
+    if (combat.riposte > 0 && playerPlaced) {
+      const px = (playerPlaced.x - camX) * k;
+      const py = (playerPlaced.y - camY) * k;
+      const beat = 0.75 + 0.25 * Math.sin(time * 12);
+      b.save();
+      b.globalCompositeOperation = 'lighter';
+      const aura = b.createRadialGradient(px, py - 9 * k, 0, px, py - 9 * k, 20 * k);
+      aura.addColorStop(0, `rgba(255,217,89,${0.4 * beat})`);
+      aura.addColorStop(1, 'rgba(255,217,89,0)');
+      b.fillStyle = aura;
+      b.fillRect(px - 20 * k, py - 29 * k, 40 * k, 40 * k);
+      b.restore();
+      b.strokeStyle = `rgba(255,217,89,${0.9 * beat})`;
+      b.lineWidth = Math.max(1, 1.5 * k);
+      b.beginPath();
+      b.ellipse(px, py, 12 * k, 6 * k, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * combat.riposte);
+      b.stroke();
+    }
+    // Son ralenti : les bords de l'écran se dorent, puis s'éteignent avec lui.
+    if (combat.slowmo > 0) {
+      const a = Math.min(1, combat.slowmo / SLOWMO_TIME);
+      const edge = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.65);
+      edge.addColorStop(0, 'rgba(255,217,89,0)');
+      edge.addColorStop(1, `rgba(255,196,60,${0.5 * a})`);
+      b.fillStyle = edge;
+      b.fillRect(0, 0, W, H);
+    }
 
     if (opts.vignette) {
       const v = Math.min(0.9, amb.vignette + d * 0.35);
