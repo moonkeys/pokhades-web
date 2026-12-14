@@ -8,8 +8,7 @@ par priorité : demander au joueur par où commencer.
 
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations
 (`run/gossip.ts`, `REST`, `MOST`) et leur ton ; la rareté des quatre dragons (une salle sur trois) ; la force
-de la brume et de la fumée (`render/haze.ts`). Les urnes du joueur sont posées. Reste : les animations
-de repos (Idle, Hop) des quatre dragons, absentes du dépôt Godot (`npm run import-assets` les tire de SpriteCollab).
+de la brume et de la fumée (`render/haze.ts`). Les urnes du joueur sont posées.
 
 Déjà fait depuis (lot 1, 30 octobre 2026, détail dans `README.md`) : HUD
 compact et équipe cliquable, Rappels en haut, fiche des statistiques (C),

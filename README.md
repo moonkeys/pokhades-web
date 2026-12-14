@@ -2148,6 +2148,7 @@ entre les différents biomes ». Puis la planche de ses dix-huit urnes, peintes 
   l'interrompt, passer à côté non. Les figurants de la boutique discutent aussi.
 - **Quatre dragons** (`RARE_FAUNA`, `bestiary.json`) : Minidraco au Lac, Draby au Rocailleux, Griknot au Volcan,
   Mucuscule au Marais. Dans une salle sur trois, dès la troisième salle du deuxième acte (`Run.fauna`).
+  Leurs planches Idle et Hop, que le dépôt Godot n'a pas, viennent de SpriteCollab.
 - Essayé sous `?debug` : 121 vallons à moitié bâtis sans piège ni urne hors d'atteinte, chaque habitant dans sa
   zone pendant une minute, nectar posé, conversations au vallon et à la boutique. `tsc` et `vite build` passent.
 
