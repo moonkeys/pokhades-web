@@ -2,7 +2,7 @@ import type { EssIconKind } from '../ui/essicon';
 import { Boons, DONORS, type DonorId } from '../combat/boons';
 import { Rng, hash2 } from '../core/rng';
 import { BIOME_CHAMPIONS, CHAMPIONS, type Champion } from '../data/champions';
-import { SWIMMERS, type BiomeId } from '../data/species';
+import { RARE_FAUNA, SWIMMERS, type BiomeId } from '../data/species';
 import type { CsId } from '../meta/catalog';
 import { BIOMES } from '../world/biomes';
 import { OPPOSITE, type Side } from '../world/generate';
@@ -694,7 +694,9 @@ export class Run {
     const all = BIOMES[this.biome].fauna;
     const early = room % ROOMS_PER_ACT < 2;
     if (this.act === 0) return all.slice(0, early ? 3 : 5);
-    return early ? all.slice(0, 9) : [...all];
+    if (early) return all.slice(0, 9);
+    // Les dragons : une salle sur trois (le tirage tient à la salle, pas à l'appel : on relit la faune plusieurs fois).
+    return all.filter((id) => !RARE_FAUNA.has(id) || hash2(this.seed, room, id) < 0.34);
   }
 
   /**

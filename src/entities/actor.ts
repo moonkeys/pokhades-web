@@ -248,6 +248,10 @@ export class Actor {
   shade = 0;
   /** Couché sur un décor (un rondin du Repaire) : le sprite monte d'autant (px du monde), sans ombre au sol. */
   perch = 0;
+  /** Il vole ou lévite (run/habits.ts) : `perch` le soulève, mais son ombre reste au sol. */
+  aloft = false;
+  /** 0 à 1 : un Spectre qui se dissipe puis reparaît (run/habits.ts). */
+  veil = 1;
   /** Point de départ du dash et prolongement déjà consommé (fin de dash dans un obstacle). */
   dashFromX = 0;
   dashFromY = 0;

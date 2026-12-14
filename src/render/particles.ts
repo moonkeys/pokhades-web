@@ -23,16 +23,19 @@ interface View {
   h: number;
 }
 
-const COUNT: Record<ParticleKind, number> = { pollen: 46, motes: 26, leaves: 34, fireflies: 28, embers: 48, rain: 150, snow: 90, sand: 130, sparks: 40, bubbles: 34, wisps: 22, petals: 40 };
+const COUNT: Record<ParticleKind, number> = { pollen: 46, motes: 26, leaves: 34, fireflies: 28, embers: 48, rain: 150, snow: 90, sand: 130, sparks: 40, bubbles: 34, wisps: 22, petals: 40, feathers: 14, glints: 30, dust: 26 };
 /** Genres qui entrent par un bord de la vue (et non n'importe où) quand ils renaissent. */
-const FROM_EDGE: readonly ParticleKind[] = ['leaves', 'embers', 'rain', 'snow', 'sand', 'petals'];
+const FROM_EDGE: readonly ParticleKind[] = ['leaves', 'embers', 'rain', 'snow', 'sand', 'petals', 'feathers'];
 /** Halo additif de nuit, par genre (couleur, rayon en px de décor). */
-const GLOW: Partial<Record<ParticleKind, [string, number]>> = { fireflies: ['190,255,120', 7], embers: ['255,140,50', 5], sparks: ['255,236,110', 4], wisps: ['190,130,255', 8] };
+const GLOW: Partial<Record<ParticleKind, [string, number]>> = { fireflies: ['190,255,120', 7], embers: ['255,140,50', 5], sparks: ['255,236,110', 4], wisps: ['190,130,255', 8], glints: ['200,150,255', 5] };
 const LEAF_COLORS = ['#e8622a', '#f2a33a', '#c9472a', '#f5c24a'];
 const EMBER_COLORS = ['#ff9a3a', '#ffd36a', '#ff6a2a'];
 const SAND_COLORS = ['#e8cf96', '#d6b16e', '#f2e0b4'];
 const SPARK_COLORS = ['#fff6a8', '#ffe24a', '#ffffff'];
 const BUBBLE_COLORS = ['#b58ad8', '#9fd07a', '#c9a7e8'];
+const FEATHER_COLORS = ['#ffffff', '#e8f1ff', '#cfe0fb'];
+const GLINT_COLORS = ['#e6ccff', '#b98cff', '#ffffff'];
+const DUST_COLORS = ['#d9ccb6', '#b7a893', '#efe6d4'];
 const PETAL_COLORS = ['#ffc0dc', '#ff9cc8', '#fff0f6'];
 
 export class Particles {
@@ -151,6 +154,26 @@ export class Particles {
         p.life = 14;
         p.color = r.pick(PETAL_COLORS);
         break;
+      // Un duvet qui descend en se balançant, un éclat de cristal qui monte, la poussière qui retombe.
+      case 'feathers':
+        if (!anywhere) p.y = view.y - 4;
+        p.vx = r.range(-3, 5);
+        p.vy = r.range(5, 9);
+        p.life = 18;
+        p.color = r.pick(FEATHER_COLORS);
+        break;
+      case 'glints':
+        p.vx = r.range(-1.5, 1.5);
+        p.vy = r.range(-12, -5);
+        p.life = r.range(2.5, 5);
+        p.color = r.pick(GLINT_COLORS);
+        break;
+      case 'dust':
+        p.vx = r.range(3, 9);
+        p.vy = r.range(-1, 4);
+        p.life = r.range(2, 5);
+        p.color = r.pick(DUST_COLORS);
+        break;
     }
     return p;
   }
@@ -179,6 +202,8 @@ export class Particles {
       const sway =
         kind === 'leaves' || kind === 'petals'
           ? Math.sin(this.time * 2.2 + p.phase) * 10
+          : kind === 'feathers'
+            ? Math.sin(this.time * 1.3 + p.phase) * 14
           : kind === 'snow'
             ? Math.sin(this.time * 1.6 + p.phase) * 8
             : kind === 'bubbles'
@@ -197,6 +222,8 @@ export class Particles {
     // Une étincelle crépite (elle s'allume et s'éteint par à-coups), sans fondu.
     if (this.kind === 'sparks') return Math.sin(this.time * 40 + p.phase * 7) > -0.2 ? Math.min(1, (p.life - p.age) / 0.15) : 0;
     if (this.kind === 'bubbles') return 0.75 * fade;
+    if (this.kind === 'glints') return (0.5 + 0.5 * Math.sin(this.time * 5 + p.phase)) * fade;
+    if (this.kind === 'dust') return 0.45 * fade;
     if (this.kind === 'pollen' || this.kind === 'motes') return (0.55 + 0.45 * Math.sin(this.time * 3 + p.phase)) * fade;
     if (this.kind === 'rain') return 0.55 * fade;
     if (this.kind === 'sand') return 0.7 * fade;
@@ -221,6 +248,14 @@ export class Particles {
         ctx.fillRect(x, y + (big - 1) * k, big * k, k);
         ctx.fillRect(x, y, k, big * k);
         ctx.fillRect(x + (big - 1) * k, y, k, big * k);
+      } else if (this.kind === 'feathers') {
+        // Une plume : trois pixels en biais, qui penchent d'un côté puis de l'autre.
+        const lean = Math.sin(this.time * 1.3 + p.phase) > 0 ? 1 : -1;
+        for (let j = -1; j <= 1; j++) ctx.fillRect(x + j * k, y - j * lean * (j ? 1 : 0) * k, k, k);
+      } else if (this.kind === 'glints' && Math.sin(this.time * 5 + p.phase) > 0.75) {
+        // Au plus vif, l'éclat fait une petite croix.
+        ctx.fillRect(x - k, y, 3 * k, k);
+        ctx.fillRect(x, y - k, k, 3 * k);
       } else ctx.fillRect(x, y, (this.kind === 'leaves' || this.kind === 'petals' ? 2 : 1) * k, k);
     }
     ctx.globalAlpha = 1;

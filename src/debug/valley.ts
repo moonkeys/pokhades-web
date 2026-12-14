@@ -12,6 +12,7 @@ import { TILE } from '../world/tiles';
 //   v.unreached(pokhades)          // les urnes hors d'atteinte, ici et maintenant
 //   v.map(pokhades, 4, 52)         // la carte des hauteurs, colonnes comptées depuis le feu
 //   v.picture(pokhades)           // l'image du Repaire entier (un canvas), à comparer au plan du joueur
+//   v.traps(pokhades)             // les cases d'où l'on ne revient pas (sautées d'un dash)
 //   v.sweep(pokhades, 40)          // 40 vallons à moitié bâtis, au hasard (la sauvegarde revient après)
 
 interface Host {
@@ -70,6 +71,47 @@ export function map(P: Host, x0 = -50, x1 = 64, y0 = 4, y1 = 138): string {
     out.push(line);
   }
   return out.join('\n');
+}
+
+/**
+ * Les cases d'où l'on ne revient plus au feu : un dash saute les corniches vers le bas et traverse ce qui n'est
+ * pas `solid`, jamais l'inverse. On suit ces pas à sens unique, aller puis retour. Cases comptées depuis le feu.
+ */
+export function traps(P: Host): [number, number][] {
+  const w = P.world;
+  const [W, N] = [w.w, w.w * w.h];
+  const h = (i: number) => (w.cliff?.[i] ?? 0) + (w.cliff2?.[i] ?? 0);
+  const free = (i: number) => w.inside[i] && !w.blocked[i] && !w.water[i];
+  const out = (i: number): number[] => {
+    const to: number[] = [];
+    for (const d of [1, -1, W, -W]) {
+      if (free(i + d)) {
+        to.push(i + d);
+        continue;
+      }
+      for (let n = 1, j = i + d; n <= 6 && j >= W && j < N - W && !w.water[j]; n++, j += d) {
+        if (n > 1 && free(j)) {
+          to.push(j);
+          break;
+        }
+        if (w.solid[j] && !(w.ledge?.[j] && h(j) <= h(i))) break;
+      }
+    }
+    return to;
+  };
+  const back = new Map<number, number[]>();
+  for (let i = W; i < N - W; i++) if (free(i)) for (const n of out(i)) back.set(n, [...(back.get(n) ?? []), i]);
+  const spread = (next: (i: number) => readonly number[]) => {
+    const start = (Math.floor(w.hub.y) + 3) * W + Math.floor(w.hub.x);
+    const seen = new Uint8Array(N);
+    seen[start] = 1;
+    for (const todo = [start]; todo.length; ) for (const n of next(todo.pop()!)) if (!seen[n]) todo.push(n), (seen[n] = 1);
+    return seen;
+  };
+  const [gone, home] = [spread(out), spread((i) => back.get(i) ?? [])];
+  const lost: [number, number][] = [];
+  for (let i = 0; i < N; i++) if (gone[i] && !home[i]) lost.push([(i % W) - Math.floor(w.hub.x), Math.floor(i / W) - Math.floor(w.hub.y)]);
+  return lost;
 }
 
 /** `n` vallons à moitié bâtis, tirés au hasard : ceux où une urne est hors d'atteinte. */

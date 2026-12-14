@@ -6,9 +6,10 @@ ensuite, où regarder dans le code, et ce que le jeu Godot (`../pokhades`)
 fait déjà et qu'on peut porter. Les points sont groupés par zone, pas classés
 par priorité : demander au joueur par où commencer.
 
-À faire au vallon (14 décembre 2026) : poser les urnes que le joueur fait générer (`ASSETS-GEMINI.md`,
-« Les urnes », à brancher dans `Valley.urns`) ; décider avec lui si des dragons entrent dans la faune des
-biomes (`bestiary.json`) : seul Boumata peut vivre au Nid du dragon aujourd'hui.
+À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations
+(`run/gossip.ts`, `REST`, `MOST`) et leur ton ; la rareté des quatre dragons (une salle sur trois) ; la force
+de la brume et de la fumée (`render/haze.ts`). Les urnes du joueur sont posées. Reste : les animations
+de repos (Idle, Hop) des quatre dragons, absentes du dépôt Godot (`npm run import-assets` les tire de SpriteCollab).
 
 Déjà fait depuis (lot 1, 30 octobre 2026, détail dans `README.md`) : HUD
 compact et équipe cliquable, Rappels en haut, fiche des statistiques (C),

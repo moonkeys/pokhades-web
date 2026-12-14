@@ -4,7 +4,7 @@ import type { Rng } from '../core/rng';
 import { FAUNA, MERC_POOLS, MERCHANT_SPECIES, SHOP_IDLER, SHOP_STROLLERS, SWIMMERS } from '../data/species';
 import { Pokemon } from '../combat/pokemon';
 import { typePill } from '../ui/hud';
-import { Actor } from '../entities/actor';
+import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { Projector } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
@@ -12,6 +12,8 @@ import { TILE, TOWN_DECOR } from '../world/tiles';
 import { BIOMES } from '../world/biomes';
 import { linesOf } from '../data/bestiary';
 import { fillLine, GIFT_LINES, MERCENARY, PERSONAS, SLEEPY } from '../data/chatter';
+import { typesOf } from '../meta/habitats';
+import { Gossip, type Chatty } from './gossip';
 import { Placer } from './placement';
 import type { Run } from './run';
 import { promptHtml } from '../net/prompthtml';
@@ -119,7 +121,7 @@ interface Item {
 }
 
 /** Un Pokémon de la place : marchand, figurant ou mercenaire. */
-interface Npc {
+interface Npc extends Chatty {
   actor: Actor;
   role: 'merchant' | 'sleeper' | 'idler' | 'chatter' | 'stroller' | 'merc';
   lines: readonly string[];
@@ -187,6 +189,8 @@ export class Shop {
   private near: Item | null = null;
   private nearPoster = false;
   private nearNpc: Npc | null = null;
+  /** Les conversations entre figurants (run/gossip.ts). */
+  private readonly gossip = new Gossip();
   private readonly icons = new Map<string, HTMLImageElement>();
   private readonly layer: HTMLElement;
   private readonly prompt: HTMLElement;
@@ -222,6 +226,7 @@ export class Shop {
     this.prompt.hidden = true;
     this.near = null;
     this.nearNpc = null;
+    this.gossip.reset();
   }
 
   /**
@@ -341,7 +346,7 @@ export class Shop {
     const bubble = document.createElement('div');
     bubble.className = 'room-label shop-bubble';
     this.layer.append(bubble);
-    const npc: Npc = { actor, role, lines, talk: 0, home: { ...at }, radius, goal: { ...at }, wait: this.rng!.range(0.5, 3), bubble, bubbleT: 0 };
+    const npc: Npc = { actor, role, lines, types: typesOf(actor.speciesId), mobile: false, talk: 0, home: { ...at }, radius, goal: { ...at }, wait: this.rng!.range(0.5, 3), bubble, bubbleT: 0 };
     this.people.push(npc);
     this.npcs.push(actor);
     return npc;
@@ -466,11 +471,16 @@ export class Shop {
   /** Figurants : le flâneur et le promeneur marchent et s'arrêtent ; la paire échange des bulles. */
   private updatePeople(dt: number, world: WorldMap): void {
     const rng = this.rng!;
+    // Les figurants discutent aussi entre eux (14 décembre 2026, run/gossip.ts), sur place ; ni le marchand, ni
+    // les mercenaires, ni le dormeur quand on vient lui parler.
+    this.gossip.update(dt, this.people.filter((p) => p.role !== 'merchant' && p.role !== 'merc'), this.playerAt, this.nearNpc, (line) => fillLine(line, this.vars));
     for (const p of this.people) {
       const a = p.actor;
       let mx = 0;
       let my = 0;
-      if (p.radius > 0 && p.role !== 'merc') {
+      const friend = this.gossip.partner(p);
+      if (friend) a.dir = dirFromVector(friend.x - a.x, friend.y - a.y);
+      else if (p.radius > 0 && p.role !== 'merc') {
         if (p.wait > 0) p.wait -= dt;
         else if (Math.hypot(p.goal.x - a.x, p.goal.y - a.y) < 0.4) {
           const ang = rng.range(0, Math.PI * 2);
@@ -505,9 +515,10 @@ export class Shop {
           }
         }
       }
-      if (p.role === 'chatter') {
+      if (p.role === 'chatter' && !friend) {
         p.bubbleT -= dt;
         if (p.bubbleT <= -rng.range(0.6, 1.4)) {
+          p.bubble.classList.remove('aside');
           p.bubble.textContent = EMOTES[rng.int(EMOTES.length)];
           p.bubbleT = rng.range(1.9, 2.8);
           // Un petit bond de temps en temps, puis il reprend sa pose.
@@ -571,6 +582,8 @@ export class Shop {
   }
 
   private say(p: Npc, text: string): void {
+    this.gossip.hush(p);
+    p.bubble.classList.remove('aside');
     p.bubble.textContent = fillLine(text, this.vars);
     p.bubbleT = 3.5;
   }

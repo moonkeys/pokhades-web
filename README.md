@@ -2118,6 +2118,39 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le vallon habité : urnes, ambiances, conversations (14 décembre 2026)
+
+Le joueur, à trois propositions : « on peut faire les trois », « voir les Pokémon discuter entre eux, ajouter plein
+de lignes de dialogues », « tu peux ajouter ces dragons au biome », et « il y a beaucoup de murs invisibles
+entre les différents biomes ». Puis la planche de ses dix-huit urnes, peintes par Gemini.
+
+- **Les murs invisibles** (`Valley.openGaps`, `wildMargins`) : hors des cases ouvertes, la carte était barrée
+  d'un bloc, arbre ou pas. Les bandes de forêt entre deux zones se traversent entre les troncs, l'herbe nue au
+  bord aussi, et un décor ne barre plus que les cases qu'il couvre (`Valley.put`). De 486 cases barrées sans
+  rien de visible à environ 200, presque toutes des bassins, des garde-corps ou la coulée de lave.
+  `traps(pokhades)` (`debug/valley.ts`) cherche les cases où l'on saute d'un dash sans pouvoir revenir.
+- **Les urnes** (`URNS`, `URN_GLOW`, `assets/valley/urns.png`) : une par type. La planche de 2000 × 1500 a été
+  découpée et ramenée à 28 × 39 px par urne, en deux états : pleine, et vide (le nectar du col assombri). Le camp
+  échange l'un pour l'autre ; pleine, elle luit la nuit (`SpriteDef.glow`) et son parfum monte. Visiteur arrivé :
+  une colonne de lumière, qui jaillit quand on approche. Elle se place à découvert, pas derrière un lampadaire.
+- **Une ambiance par zone** (`ZONE_LOOK`, `render/haze.ts`) : fumée aux quatre cheminées de la Centrale et au
+  cratère (`WorldMap.chimneys`), brume au Cimetière, au Marais, à la Falaise et au Nid (`AmbientZone.mist`). Ce
+  sont la bouffée et la nappe de brouillard d'Essentials. Duvet au Perchoir, éclats au Sanctuaire, poussière à
+  l'Éboulis et à la Mine, pétales plus serrés à la Fontaine.
+- **Des habitants actifs** (`run/habits.ts`) : les Feu se chauffent au bord de la lave, les Spectre se
+  dissipent et reparaissent ailleurs, les Insecte se cachent dans l'herbe haute (on les déniche en
+  approchant), les Vol voltigent, les Psy lévitent, les Glace patinent, les Ténèbres vous suivent à distance. Les
+  autres parcourent leur zone. Écart voulu : on avait dit « les Spectre ne sortent que la nuit », mais il fait
+  toujours nuit au Repaire. `Valley.haunts` relève où aller ; `gridPath` les garde dans leur zone.
+- **Les conversations** (`run/gossip.ts`, `data/chatter.ts`) : deux voisins à l'écran se retrouvent, se font face
+  et se répondent. Environ 500 répliques : de tout et de rien (une moitié pour le Repaire seul), par type, entre
+  types, et ce que chacun marmonne seul. Deux conversations à la fois au plus ; parler à l'un d'eux (E)
+  l'interrompt, passer à côté non. Les figurants de la boutique discutent aussi.
+- **Quatre dragons** (`RARE_FAUNA`, `bestiary.json`) : Minidraco au Lac, Draby au Rocailleux, Griknot au Volcan,
+  Mucuscule au Marais. Dans une salle sur trois, dès la troisième salle du deuxième acte (`Run.fauna`).
+- Essayé sous `?debug` : 121 vallons à moitié bâtis sans piège ni urne hors d'atteinte, chaque habitant dans sa
+  zone pendant une minute, nectar posé, conversations au vallon et à la boutique. `tsc` et `vite build` passent.
+
 ## Le vallon prend vie (14 décembre 2026)
 
 Retour de partie sur le vallon redessiné : la lave est figée, les Pokémon « ne sont pas vraiment triés par
@@ -2140,8 +2173,7 @@ habitat », les sols se raccordent mal, « on ne peut pas traverser les barrièr
   carrés clairs au coin des rebords (`shadeElevation` suit le dessin de la tuile).
 - **Le dash** traverse clôtures, grilles et haies, et saute une corniche vers le bas (`WorldMap.ledge`),
   jamais vers le haut : la montagne se monte toujours par ses escaliers.
-- **Le Nid du dragon** gagne cinq rangées sur l'Éboulis. À savoir : le seul dragon à libérer dans les biomes
-  est Boumata (Feu/Dragon), il y loge donc seul.
+- **Le Nid du dragon** gagne cinq rangées sur l'Éboulis.
 - Essayé sous `?debug` : 2 395 dashs au hasard dans le vallon sans un blocage, 74 vallons à moitié bâtis sans
   une urne hors d'atteinte, chaque habitant dans sa zone après une minute. `tsc` et `vite build` passent.
 

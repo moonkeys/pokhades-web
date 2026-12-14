@@ -10,9 +10,10 @@ import { BLOB, CAVE, GROUND, LILIES, PROPS, SEA, TALL_GRASS, TREES, withFill, ty
 /**
  * `sparks`, `bubbles`, `wisps`, `petals` (8 décembre 2026) : les zones du vallon des habitats
  * (run/camp.ts, world.zones) — étincelles de la Centrale, bulles du Marais, feux follets du
- * Cimetière, pétales de la Fontaine.
+ * Cimetière, pétales de la Fontaine. `feathers`, `glints`, `dust` (14 décembre 2026) : le duvet du Perchoir,
+ * les éclats qui montent du cristal du Sanctuaire, la poussière de l'Éboulis et de la Mine.
  */
-export type ParticleKind = 'pollen' | 'leaves' | 'fireflies' | 'embers' | 'motes' | 'rain' | 'snow' | 'sand' | 'sparks' | 'bubbles' | 'wisps' | 'petals';
+export type ParticleKind = 'pollen' | 'leaves' | 'fireflies' | 'embers' | 'motes' | 'rain' | 'snow' | 'sand' | 'sparks' | 'bubbles' | 'wisps' | 'petals' | 'feathers' | 'glints' | 'dust';
 
 export interface Ambiance {
   /** Teinte multipliée sur toute l'image (assombrit et colore). */

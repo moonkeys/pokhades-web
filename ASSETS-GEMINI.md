@@ -20,7 +20,7 @@ Trois conseils :
 
 Une case du jeu fait 16 px ; Pikachu en fait à peu près deux de haut.
 
-## Les urnes : une par habitat
+## Les urnes : une par habitat (reçues et posées le 14 décembre 2026)
 
 Toutes ont la même silhouette (on doit reconnaître une urne au premier coup d'œil), seuls la matière et le
 motif changent. Génère d'abord celle du Feu ; quand elle te plaît, joins-la aux demandes suivantes comme

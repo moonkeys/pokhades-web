@@ -40,6 +40,41 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-14-vallon-habite',
+    date: '14 décembre 2026',
+    title: 'Le vallon a des choses à dire',
+    sections: [
+      {
+        title: 'Les habitants',
+        items: [
+          'Les Pokémon discutent entre eux, au Repaire comme à la boutique : des centaines de répliques, selon leur type et leur voisin. Approche-toi pour les écouter.',
+          'Chacun vit à sa façon : les Feu se chauffent près de la lave, les Insecte se cachent dans l’herbe haute, les Spectre disparaissent, les Glace patinent…',
+        ],
+      },
+      {
+        title: 'Les urnes',
+        items: [
+          'Chaque habitat a son urne, à l’image de son type.',
+          'Pose un nectar : elle s’emplit et s’illumine. Une colonne de lumière t’annonce que ton visiteur est arrivé.',
+        ],
+        images: [{ src: '/game/patchnotes/vallon-urnes.webp', caption: 'Un visiteur attend au Nid du dragon', kind: 'shot' }],
+      },
+      {
+        title: 'Le vallon',
+        items: [
+          'La Centrale et le volcan fument, la brume descend sur le Cimetière et le Marais, du duvet tombe au Perchoir.',
+          'On passe entre les arbres d’une zone à l’autre : les murs invisibles ont disparu.',
+        ],
+        images: [{ src: '/game/patchnotes/vallon-centrale.webp', caption: 'La Centrale tourne à plein régime', kind: 'shot' }],
+      },
+      {
+        title: 'Quatre dragons à libérer',
+        items: ['Rares, et à partir du deuxième acte : Minidraco au Lac, Draby au Rocailleux, Griknot au Volcan, Mucuscule au Marais.'],
+        images: artIcons([['Minidraco', 147], ['Draby', 371], ['Griknot', 443], ['Mucuscule', 704]]),
+      },
+    ],
+  },
+  {
     id: '2026-12-14-vallon-vivant',
     date: '14 décembre 2026',
     title: 'Le vallon prend vie',

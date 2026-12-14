@@ -35,6 +35,12 @@ export type BiomeId = (typeof BIOME_IDS)[number];
  */
 export const FAUNA: Record<BiomeId, readonly number[]> = bestiary.biomes;
 
+/**
+ * Les dragons de la faune (14 décembre 2026, demande du joueur : le Nid du dragon n'avait que Boumata) : Minidraco au
+ * Lac, Draby au Rocailleux, Griknot au Volcan, Mucuscule au Marais. Rares : une salle sur trois en a (run.ts, fauna).
+ */
+export const RARE_FAUNA: ReadonlySet<number> = new Set([147, 371, 443, 704]);
+
 /** Espèces qui nagent d'elles-mêmes (sans monture) quand elles sont dans l'eau. */
 export const SWIMMERS = new Set([54, 72, 90, 98, 116, 117, 118, 119, 120, 121, 129, 130, 131, 170, 211, 349, 550, 10173]);
 

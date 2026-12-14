@@ -13,6 +13,7 @@ import { drawStar, typeColor, type Projector } from './combatfx';
 import type { Footprints } from './footprints';
 import { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
+import { Haze } from './haze';
 import { drawLavaFall, LavaFlow } from './lavaflow';
 import { ArenaTerrain } from './arenaterrain';
 
@@ -63,6 +64,8 @@ export class Renderer {
   private readonly waves = new ShoreWaves();
   /** La lave du vallon et du Volcan, qui bout et qui coule. */
   private readonly lava = new LavaFlow();
+  /** La fumée des cheminées et la brume du vallon. */
+  private readonly haze = new Haze();
   /** Le dehors de l'arène du gardien, en vraies tuiles (lave, eau, glace, roche) : render/arenaterrain.ts. */
   private readonly arenaTerrain: ArenaTerrain;
   /** Pixels du sol à l'ombre d'un bâtiment ou d'un arbre (1 octet par px de décor). */
@@ -537,7 +540,7 @@ export class Renderer {
       let fx: Particles | null = null;
       if (z.particles) {
         // Autant de particules, à surface égale, que dans une vue entière ; elles ne débordent pas du cadre.
-        fx = this.zoneFx[i] ??= new Particles((r.w * r.h) / (this.viewW * this.viewH), 2, 7000 + i * 31);
+        fx = this.zoneFx[i] ??= new Particles(((r.w * r.h) / (this.viewW * this.viewH)) * (z.density ?? 1), 2, 7000 + i * 31);
         fx.update(dt, z.particles, r);
       }
       out.push([z, fx]);
@@ -1201,7 +1204,7 @@ export class Renderer {
 
     // Pokémon : positions interpolées (servent à l'herbe haute, aux ombres et au tri).
     const placed = actors
-      .filter((a) => a.sheet && !a.hidden && !a.trapped)
+      .filter((a) => a.sheet && !a.hidden && !a.trapped && a.veil > 0.02)
       .map((a) => ({ a, x: lerp(a.prevX, a.x, alpha) * TILE, y: lerp(a.prevY, a.y, alpha) * TILE }));
     const tallDef = world.tallGrass ?? world.biome.tallGrass?.def;
     // Case d'herbe haute -> Pokémon qui s'y tient (ses pieds).
@@ -1240,7 +1243,7 @@ export class Renderer {
       for (const p of placed) {
         if (p.a.swimming || p.a.swimBlend > 0.5) continue;
         // Couché (endormi, ou juché sur un rondin) : une ombre ronde sous lui ferait un trou au sol.
-        if (p.a.perch > 0 || p.a.pose === 'Sleep' || p.a.pose === 'Laying') continue;
+        if ((p.a.perch > 0 && !p.a.aloft) || p.a.veil < 0.4 || p.a.pose === 'Sleep' || p.a.pose === 'Laying') continue;
         const rx = Math.max(4, Math.round(p.a.sheet!.bodyWidth * 0.42 * this.spriteScale(p.a, opts)));
         const ry = Math.max(2, Math.round(rx * 0.4));
         const cx = Math.round((p.x - camX) * k);
@@ -1381,7 +1384,7 @@ export class Renderer {
         // K.O. : fondu en 0,5 s pendant qu'il s'enfonce de 0,45 case en 0,4 s — sauf un membre
         // de l'équipe, qui reste couché, grisé, en attendant d'être ranimé.
         const dying = a.deathT >= 0 && !a.downed ? Math.min(1, a.deathT / 0.5) : 0;
-        b.globalAlpha = (1 - blend) * (1 - dying);
+        b.globalAlpha = (1 - blend) * (1 - dying) * a.veil;
         // Ombre des bâtiments et des arbres : on y entre et on en sort en douceur.
         a.shade += (this.shadeAt(x, y) - a.shade) * 0.2;
 
@@ -1555,7 +1558,11 @@ export class Renderer {
     // Les zones d'ambiance (le vallon des habitats) : leur teinte, fondue sur les bords, puis leurs particules.
     const zones = this.zonesInView(world, camX, camY, time);
     if (opts.grading) for (const [z] of zones) this.tintZone(b, z, camX, camY, k);
-    if (opts.particles) for (const [, fx] of zones) fx?.draw(b, camX, camY, k);
+    if (opts.particles) {
+      for (const [z] of zones) this.haze.mist(b, z, camX, camY, k, time);
+      this.haze.smoke(b, world, camX, camY, this.viewW, this.viewH, k, time);
+      for (const [, fx] of zones) fx?.draw(b, camX, camY, k);
+    }
 
     // Étalonnage par biome + progression clair → sombre.
     const amb = world.ambiance ?? world.biome.ambiance;

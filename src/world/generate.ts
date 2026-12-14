@@ -120,6 +120,10 @@ export interface AmbientZone {
   tint?: string;
   alpha?: number;
   particles?: ParticleKind;
+  /** Ses particules, plus ou moins serrées qu'ailleurs (1 : comme dans une vue entière). */
+  density?: number;
+  /** Une nappe de brume au ras du sol (render/haze.ts). */
+  mist?: { color: string; alpha: number };
 }
 
 export interface WorldMap {
@@ -198,6 +202,8 @@ export interface WorldMap {
    * particules qui n'en sortent pas (en cases).
    */
   zones?: AmbientZone[];
+  /** Ce qui fume (render/haze.ts) : la bouche d'une cheminée ou d'un cratère (px), la teinte de sa fumée, sa taille. */
+  chimneys?: { x: number; y: number; color: string; size?: number }[];
   /** Herbe haute d'une carte dont le biome n'en a pas (le Pâturage et le Sous-bois du vallon). */
   tallGrass?: TallGrassDef;
   townStyle: string | null;

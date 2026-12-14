@@ -1,7 +1,7 @@
 import { loadImage, loadInfo, loadSheet, PLAYER_ACTIONS } from '../assets/pmd';
 import { hash2, Rng } from '../core/rng';
 import { linesOf } from '../data/bestiary';
-import { fillLine, PERSONAS, SLEEPY } from '../data/chatter';
+import { fillLine, MUSINGS, PERSONAS, SLEEPY } from '../data/chatter';
 import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS } from '../data/species';
 import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
@@ -11,7 +11,9 @@ import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
 import { HABITATS, homeType, typesOf, type PokeType } from '../meta/habitats';
 import { CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_X, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
-import { BAR, CAMP_PROPS, CAMPFIRE, EXTRA, FENCES, LAMP, LANE, PLAZA_TILES, PROPS, TILE, TOWN_DECOR, TREES, type SpriteDef, type Tile } from '../world/tiles';
+import { BAR, CAMP_PROPS, CAMPFIRE, EXTRA, FENCES, LAMP, LANE, PLAZA_TILES, PROPS, TILE, TOWN_DECOR, TREES, URN_GLOW, URNS, type SpriteDef, type Tile } from '../world/tiles';
+import { Gossip, type Chatty } from './gossip';
+import { live, newHabit, newTrip, walkTo, type Habit, type Trip } from './habits';
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
@@ -230,6 +232,9 @@ const LINES = {
   trainer: ['Encore une série. Le champion, lui, ne se repose pas.', 'Ce mannequin a la tête de {champion}. Enfin, je l’imagine.', 'Frappe, esquive, recommence. C’est tout.'],
 };
 
+/** Un Insecte qu'on vient de dénicher dans l'herbe haute (run/habits.ts). */
+const FOUND = ['!!', 'Oh non. Tu m’as vu.', 'Comment tu as su ?', 'J’étais une feuille ! UNE FEUILLE !', 'Encore perdu…', 'Ne dis rien aux autres !', 'C’est l’antenne qui dépassait ?'];
+
 /** Portée d'un poste (on parle à son gardien ou on s'approche de l'arche) et d'un Pokémon à qui parler. */
 const POST_REACH = 2.4;
 const TALK_REACH = 2;
@@ -403,7 +408,7 @@ interface Post {
   wander?: { home: Spot; radius: number; goal: Spot; wait: number };
 }
 
-interface Talker {
+interface Talker extends Chatty {
   actor: Actor;
   lines: string[];
   talk: number;
@@ -412,6 +417,10 @@ interface Talker {
   /** S'entraîne sur ce mannequin (ou, `rock`, taille ce rocher à la carrière). */
   dummy?: { x: number; y: number; hitT: number; trainT: number; rock?: boolean };
   /** Porteur d'eau : du puits (arrêt 0) à une maison et retour, le seau plein à l'aller. */
+  /** Un habitant du vallon : ce que fait son type (run/habits.ts). */
+  habit?: Habit;
+  /** Le chemin vers celui qu'il va retrouver pour discuter (run/gossip.ts). */
+  visit: Trip;
   errand?: { stops: Spot[]; i: number; wait: number; carry: boolean; path: Spot[] | null; stuckT: number };
   /** Lavandière : frotte le linge dans son baquet (`scrubT` : prochain geste). */
   wash?: { scrubT: number };
@@ -426,6 +435,8 @@ export class Camp {
   private posts: Post[] = [];
   /** Pokémon libérés, dormeurs, ceux qui s'entraînent, le passeur et les habitants de l'île. */
   private talkers: Talker[] = [];
+  /** Les conversations entre voisins (run/gossip.ts). */
+  private readonly gossip = new Gossip(true);
   private fire = { x: 0, y: 0 };
   /** Le baquet de la lavandière (bourg), sous sa corde à linge. */
   private gate = { x: 0, y: 0 };
@@ -440,11 +451,11 @@ export class Camp {
   /** La coupelle devant l'atelier (pied du socle), et le nectar qui y est posé (icône, teinte ; vides sinon). */
   private lure: { x: number; y: number; icon: string; color: string } | null = null;
   /**
-   * Les urnes des habitats du vallon (Save.habitatLures) : le pied de l'urne, le flacon et la teinte du
-   * nectar posé (vides sinon), et ce que dit l'invite quand on s'en approche (`hint` ; `can` : E y
-   * pose le nectar de son type).
+   * Les urnes des habitats du vallon (Save.habitatLures) : le pied de l'urne, son état (vide ; un nectar y luit ;
+   * son visiteur est arrivé), et ce que dit l'invite quand on s'en approche (`hint` ; `can` : E y pose le nectar
+   * de son type). `burst` : l'âge (s) du jaillissement quand on la retrouve avec son visiteur ; -1 avant.
    */
-  private urns: { x: number; y: number; type: PokeType; icon: string; color: string; hint: string; can: boolean }[] = [];
+  private urns: { x: number; y: number; type: PokeType; state: 'empty' | 'lit' | 'ready'; hint: string; can: boolean; burst: number }[] = [];
   /**
    * Le duel contre le visiteur d'une urne (main.ts, startDuel) : son gardien de poste quitte la carte le
    * temps du combat (c'est un Pokémon de combat qui prend sa place) ; rend où il se tenait.
@@ -552,6 +563,7 @@ export class Camp {
     this.crossing = null;
     this.fade = 0;
     this.talkers = [];
+    this.gossip.reset();
     this.stalls = [];
     this.jetty = null;
     this.lure = null;
@@ -808,7 +820,11 @@ export class Camp {
         : stock > 0
           ? `[E] Poser un ${name} (${stock} en réserve)`
           : `Urne vide — il faut un ${name} (atelier de Queulorior)`;
-      this.urns.push({ x: h.urn.x, y: h.urn.y, type, icon: l ? (NECTARS[l.id]?.icon ?? '') : '', color: l ? (NECTAR_TINT[l.id] ?? '#ff9ac8') : '', hint, can: !l && stock > 0 });
+      // Les urnes vivent (14 décembre 2026) : vide, son col est noir ; un nectar posé, il s'emplit et l'urne
+      // entière luit dans la nuit, à la couleur de son type (URNS, SpriteDef.glow).
+      const urn = world.objects.find((o) => o.sprite === URNS[type].empty);
+      if (l && urn) urn.sprite = URNS[type].lit;
+      this.urns.push({ x: h.urn.x, y: h.urn.y, type, state: !l ? 'empty' : l.left > 0 ? 'lit' : 'ready', hint, can: !l && stock > 0, burst: -1 });
     }
 
     // Le feu, au cœur de la place, dans son cercle de pierres ; quatre rondins tout près, pour s'asseoir.
@@ -1363,7 +1379,7 @@ export class Camp {
     // Chacun chez son type principal (homeType ; 14 décembre 2026, retour du joueur : « tu trouves des Pokémon du
     // mauvais type dans leur habitat ») : on prenait n'importe lequel de ses deux types, et un Glace/Insecte
     // dormait au Sous-bois. Son second type ne sert que si l'habitat du premier n'est pas bâti, ou si l'autre
-    // habitat serait vide sans lui (le Nid du dragon : le seul dragon à libérer est Boumata, Feu et Dragon).
+    // habitat serait vide sans lui (le Nid du dragon : Boumata, Feu et Dragon).
     const homeOf = (id: number) => {
       const main = homeType(id);
       return [main, ...typesOf(id).filter((ty) => ty !== main)].map((ty) => valleyHomes.find((h) => h.habitat.type === ty)).find((h) => h);
@@ -1529,7 +1545,7 @@ export class Camp {
     // autres flânent dans leur zone. Ils parlent de leur habitat d'abord.
     valleyHomes.forEach((home, h) => {
       const dwellers: { who: { id: number; shiny: boolean }; lines: string[] }[] = [];
-      for (const [k, hm] of housed) if (hm === home) dwellers.push({ who: { id: unlocked[k], shiny: shiny.includes(k) }, lines: [home.habitat.line, ...persona(unlocked[k])] });
+      for (const [k, hm] of housed) if (hm === home) dwellers.push({ who: { id: unlocked[k], shiny: shiny.includes(k) }, lines: [home.habitat.line, ...(MUSINGS[home.habitat.type] ?? []).slice(1 + (dwellers.length % 2), 3 + (dwellers.length % 2)), ...persona(unlocked[k])] });
       let beds = 0;
       let dummies = 0;
       dwellers.forEach(({ who, lines }, j) => {
@@ -1559,8 +1575,13 @@ export class Camp {
         }
         const f = home.floor;
         // (Jamais chez le voisin : une place de sa zone, quitte à ce qu'elle soit moins dégagée.)
-        const s = place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 6, (x, y) => valleyZone(x, y) === home.habitat.type);
-        this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines).wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
+        // (À un endroit où il peut marcher, si l'on en connaît : dans un recoin fermé, il n'en sortait plus.)
+        const spots = home.haunts;
+        const s = spots.length ? { ...spots[Math.floor(hash2(key, 17, 937) * spots.length)] } : place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 6, (x, y) => valleyZone(x, y) === home.habitat.type);
+        const t = this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines);
+        t.mobile = true;
+        if (home.haunts.length) t.habit = newHabit(home.habitat.type, home.haunts, 1 + hash2(key, 13, 929) * 4);
+        else t.wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
       });
       // Les mannequins que personne ne frappe restent plantés là (sans eux, il n'y avait que des carrés de
       // terre battue).
@@ -1581,7 +1602,7 @@ export class Camp {
     bubble.className = 'room-label shop-bubble';
     this.layer.append(bubble);
     const { id, shiny } = typeof who === 'number' ? { id: who, shiny: false } : who;
-    const t: Talker = { actor: this.spawn(id, at, dir, pose, fighter, perch, shiny), lines: [...lines], talk: 0, bubble, bubbleT: 0 };
+    const t: Talker = { actor: this.spawn(id, at, dir, pose, fighter, perch, shiny), lines: [...lines], talk: 0, bubble, bubbleT: 0, types: typesOf(id), mobile: false, visit: newTrip() };
     this.talkers.push(t);
     return t;
   }
@@ -1667,6 +1688,8 @@ export class Camp {
     if (!near || !('station' in near)) {
       best = near ? Math.min(best, TALK_REACH) : TALK_REACH;
       for (const f of this.talkers) {
+        // (Caché dans l'herbe, ou dissipé : il n'y a personne à qui parler.)
+        if (f.actor.hidden || f.actor.veil < 0.5) continue;
         const d = dist(f);
         if (d < best) {
           best = d;
@@ -1696,9 +1719,29 @@ export class Camp {
       p.actor.dir = p === near ? dirFromVector(player.x - p.actor.x, player.y - p.actor.y) : p.rest;
       p.actor.tickTimers(dt);
     }
+    // Les conversations entre voisins : qui parle à qui, et qui va retrouver qui.
+    this.gossip.update(dt, this.talkers, player, near, (line) => this.fill(line));
+    for (const u of this.urns) {
+      if (u.burst >= 0) u.burst += dt;
+      else if (u.state === 'ready' && Math.hypot(player.x - u.x, player.y - u.y) < 6) u.burst = 0;
+    }
     for (const f of this.talkers) {
-      if (f.wander) this.stroll(f, f.wander, dt, world, f === near ? player : null);
-      else if (f.errand) this.fetch(f, f.errand, dt, world, f === near ? player : null);
+      const ear = this.gossip.partner(f) ?? (f === near ? player : null);
+      const friend = this.gossip.visiting(f);
+      if (friend) {
+        // Il va retrouver celui avec qui il veut parler, d'un pas un peu plus vif.
+        f.actor.veil = 1;
+        if (f.actor.aloft) f.actor.perch = Math.max(0, f.actor.perch - dt * 20);
+        if (!f.visit.goal || Math.hypot(f.visit.goal.x - friend.x, f.visit.goal.y - friend.y) > 1) f.visit = { path: gridPath(world, f.actor, friend), goal: { x: friend.x, y: friend.y }, stuck: 0 };
+        walkTo(f.actor, f.visit, f.visit.goal!, 0.24, dt, world, gridPath);
+      } else if (f.habit) {
+        const { type } = f.habit;
+        if (live(f.actor, f.habit, dt, world, player, ear, (w, a, b) => gridPath(w, a, b, type))) {
+          f.bubble.textContent = FOUND[Math.floor(Math.random() * FOUND.length)];
+          f.bubbleT = 2;
+        }
+      } else if (f.wander) this.stroll(f, f.wander, dt, world, ear);
+      else if (f.errand) this.fetch(f, f.errand, dt, world, ear);
       else f.actor.tickTimers(dt);
       if (f.wash) {
         // Un geste de lavandière toutes les 1 à 2 s : elle plonge le linge dans le baquet.
@@ -1715,10 +1758,11 @@ export class Camp {
       const m = f.dummy;
       if (!m) continue;
       // Entraînement : un coup sur le mannequin toutes les 1,3 à 2,4 s, comme les mercenaires de la boutique.
-      f.actor.dir = f === near ? dirFromVector(player.x - f.actor.x, player.y - f.actor.y) : m.x > f.actor.x ? 2 : 6;
+      // (En pleine conversation, il laisse son mannequin tranquille et regarde son voisin.)
+      f.actor.dir = ear ? dirFromVector(ear.x - f.actor.x, ear.y - f.actor.y) : m.x > f.actor.x ? 2 : 6;
       m.hitT = Math.max(0, m.hitT - dt);
       m.trainT -= dt;
-      if (m.trainT <= 0 && f !== near) {
+      if (m.trainT <= 0 && !ear) {
         f.actor.playAction(['Attack', 'Shoot', 'Charge'], 0);
         f.actor.lunge = { dx: Math.sign(m.x - f.actor.x) * 0.5, dy: 0, t: 0 };
         m.hitT = 0.35;
@@ -1750,10 +1794,16 @@ export class Camp {
     if (!input.interact || !near) return;
     if ('station' in near) this.open(near.station, near.arg);
     else {
-      near.bubble.textContent = fillLine(near.lines[near.talk++ % near.lines.length], { champion: 'la Ligue', zone: 'le Repaire', lead: this.lead });
+      this.gossip.hush(near);
+      near.bubble.textContent = this.fill(near.lines[near.talk++ % near.lines.length]);
+      near.bubble.classList.remove('aside');
       near.bubbleT = 3.5;
       if (!near.dummy) near.actor.playAction(['Hop'], 0);
     }
+  }
+
+  private fill(line: string): string {
+    return fillLine(line, { champion: 'la Ligue', zone: 'le Repaire', lead: this.lead });
   }
 
   /**
@@ -1997,11 +2047,11 @@ export class Camp {
     if (jetty) out.push({ y: -Infinity, draw: (b, camX, camY, k) => this.drawSprite(b, camX, camY, k, CAMP_PROPS.jetty, jetty.x, jetty.y) });
     const lure = this.lure;
     if (lure) out.push({ y: lure.y * TILE + 1, draw: (b, camX, camY, k) => this.drawLure(b, camX, camY, k, lure, time) });
-    // Le flacon posé au pied de l'urne d'un habitat, un peu devant elle, et son parfum.
+    // Le parfum d'une urne pleine, qui monte de son col ; et son visiteur arrivé, une colonne de lumière.
     for (const u of this.urns) {
-      if (!u.color) continue;
-      const at = { ...u, x: u.x + 0.6, y: u.y + 0.35 };
-      out.push({ y: at.y * TILE + 1, draw: (b, camX, camY, k) => this.drawLure(b, camX, camY, k, at, time) });
+      if (u.state === 'empty') continue;
+      if (u.state === 'ready') out.push({ y: u.y * TILE - 2, draw: (b, camX, camY, k) => this.drawUrnPillar(b, camX, camY, k, u, time) });
+      out.push({ y: u.y * TILE + 1, draw: (b, camX, camY, k) => this.drawUrnScent(b, camX, camY, k, u, time) });
     }
     for (const bed of this.beds) out.push({ y: bed.y * TILE, draw: (b, camX, camY, k) => this.drawBed(b, camX, camY, k, bed, time) });
     // Les tables juste devant l'auvent (son pied), sinon il les recouvre.
@@ -2098,6 +2148,58 @@ export class Camp {
     b.globalAlpha = 1;
   }
 
+  /** Le nectar d'une urne pleine : sa surface qui respire, et des éclats à sa couleur qui montent du col. */
+  private drawUrnScent(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, u: { x: number; y: number; type: PokeType; state: string }, time: number): void {
+    const px = Math.round((u.x * TILE - camX) * k);
+    const top = Math.round((u.y * TILE - camY) * k) - 33 * k;
+    const rgb = URN_GLOW[u.type];
+    b.globalCompositeOperation = 'lighter';
+    const halo = b.createRadialGradient(px, top, 0, px, top, 15 * k);
+    halo.addColorStop(0, `rgba(${rgb},${0.5 + 0.18 * Math.sin(time * 2.3 + u.x)})`);
+    halo.addColorStop(1, `rgba(${rgb},0)`);
+    b.fillStyle = halo;
+    b.fillRect(px - 15 * k, top - 15 * k, 30 * k, 30 * k);
+    const n = u.state === 'ready' ? 14 : 7;
+    for (let i = 0; i < n; i++) {
+      const t = (time * 0.36 + i / n + ((i * 0.618) % 1) * 0.2) % 1;
+      const x = px + Math.round((Math.sin(i * 2.4) * 6 + Math.sin(time * 1.8 + i * 1.7) * 3 * t) * k);
+      b.fillStyle = `rgba(${rgb},${0.95 * Math.min(1, t * 6) * (1 - t)})`;
+      const s = (i % 3 ? 1 : 2) * k;
+      b.fillRect(x, top - Math.round(t * 34) * k, s, s);
+    }
+    b.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Le visiteur d'une urne est là : une colonne de lumière la signale de loin ; quand on s'en approche, elle
+   * jaillit, et un anneau s'élargit au sol.
+   */
+  private drawUrnPillar(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, u: { x: number; y: number; type: PokeType; burst: number }, time: number): void {
+    const px = Math.round((u.x * TILE - camX) * k);
+    const foot = Math.round((u.y * TILE - camY) * k);
+    const rgb = URN_GLOW[u.type];
+    const blast = u.burst >= 0 && u.burst < 1.4 ? 1 - u.burst / 1.4 : 0;
+    const high = (84 + 60 * blast) * k;
+    const half = (9 + 7 * blast + Math.sin(time * 2.6)) * k;
+    b.globalCompositeOperation = 'lighter';
+    const beam = b.createLinearGradient(0, foot - high, 0, foot);
+    beam.addColorStop(0, `rgba(${rgb},0)`);
+    beam.addColorStop(1, `rgba(${rgb},${0.6 + 0.4 * blast})`);
+    b.fillStyle = beam;
+    // (Trois bandes emboîtées : plus claire au cœur, sans flou.)
+    for (const w of [1, 0.66, 0.33]) b.fillRect(Math.round(px - half * w), foot - high, Math.round(half * w * 2), high);
+    for (const age of blast ? [u.burst, u.burst - 0.22] : [(time * 0.45) % 1.4]) {
+      if (age < 0 || age > 1.4) continue;
+      const r = (8 + age * (blast ? 52 : 18)) * k;
+      b.strokeStyle = `rgba(${rgb},${(1 - age / 1.4) * (blast ? 1 : 0.7)})`;
+      b.lineWidth = 2 * k;
+      b.beginPath();
+      b.ellipse(px, foot - 2 * k, r, r * 0.42, 0, 0, Math.PI * 2);
+      b.stroke();
+    }
+    b.globalCompositeOperation = 'source-over';
+  }
+
   /**
    * Table d'un étal, sous son auvent : un plateau de bois sur deux pieds, et
    * les CT couchées dessus, qui accrochent la lumière de temps en temps.
@@ -2144,7 +2246,7 @@ export class Camp {
     if (!this.active) return;
     const over = (a: Actor, el: HTMLElement) => {
       const head = a.sheet ? (a.sheet.footRow + 1 - a.sheet.topRow) / 16 : 1.4;
-      const at = proj.toCss(a.x, a.y - head - 0.4);
+      const at = proj.toCss(a.x, a.y - head - 0.4 - a.perch / TILE);
       el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
     };
     for (const f of this.talkers) over(f.actor, f.bubble);
@@ -2226,9 +2328,10 @@ function drawPlanBoard(b: CanvasRenderingContext2D, art: HTMLCanvasElement, px: 
 /**
  * Chemin le plus court sur la grille (cases libres, 4 voisins), de la case de
  * `from` à celle de `to` : les centres des cases à suivre, `to` en dernier.
- * Rien de trouvé (dans 40 cases de rayon) : tout droit vers `to`.
+ * Rien de trouvé (dans 40 cases de rayon) : tout droit vers `to`. `within` : sans sortir de cette zone du
+ * vallon (un habitant coupait par la route, et s'y arrêtait) ; on n'y va pas, s'il n'y a pas de chemin.
  */
-function gridPath(world: WorldMap, from: Spot, to: Spot): Spot[] {
+function gridPath(world: WorldMap, from: Spot, to: Spot, within?: PokeType): Spot[] {
   const W = world.w;
   const cell = (p: Spot) => Math.floor(p.y - 0.25) * W + Math.floor(p.x);
   const start = cell(from);
@@ -2246,11 +2349,13 @@ function gridPath(world: WorldMap, from: Spot, to: Spot): Spot[] {
       if (nx < 0 || ny < 0 || nx >= W || ny >= world.h || prev.has(n)) continue;
       if (world.blocked[n] && n !== end) continue;
       if (Math.abs(nx - Math.floor(from.x)) > 40 || Math.abs(ny - Math.floor(from.y)) > 40) continue;
+      // (Déjà dehors, il a le droit de rentrer par où il peut.)
+      if (within && valleyZone(nx, ny) !== within && valleyZone(cx, cy) === within) continue;
       prev.set(n, c);
       queue.push(n);
     }
   }
-  if (!prev.has(end)) return [to];
+  if (!prev.has(end)) return within ? [] : [to];
   const out: Spot[] = [{ ...to }];
   for (let c = prev.get(end)!; c !== start && c >= 0; c = prev.get(c)!) out.unshift({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.9 });
   return out;

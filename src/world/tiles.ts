@@ -336,7 +336,7 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
 ];
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 24;
+export const ATLAS_ROWS = 29;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -384,6 +384,26 @@ export const VALLEY_ART = {
   rock: t(8, 33),
   darkRock: t(65, 33),
 } as const;
+
+/**
+ * Les urnes à nectar du vallon, une par type (14 décembre 2026). Le joueur les a fait peindre par Gemini
+ * (ASSETS-GEMINI.md : « il faudrait faire vraiment un truc plus unique pour les urnes »). Sa planche de 2000 × 1500
+ * a été ramenée à la grille du jeu, 28 × 39 px par urne, dans assets/valley/urns.png : une colonne de 32 px par
+ * type, dans cet ordre ; la rangée du haut, le col plein de nectar, celle du bas, le col vide.
+ */
+export const URN_SHEET = '/game/assets/valley/urns.png';
+export const URN_TOP = 174 * TILE;
+const URN_ORDER = ['fire', 'water', 'grass', 'electric', 'ice', 'rock', 'ground', 'poison', 'psychic', 'ghost', 'dark', 'steel', 'dragon', 'fairy', 'flying', 'bug', 'fighting', 'normal'] as const;
+/** La lueur de chaque nectar, dans le col et autour de l'urne. */
+export const URN_GLOW: Record<(typeof URN_ORDER)[number], string> = {
+  fire: '255,130,40', water: '70,220,230', grass: '120,235,90', electric: '255,226,80', ice: '130,210,255', rock: '235,170,70',
+  ground: '235,180,110', poison: '205,90,240', psychic: '255,90,200', ghost: '110,220,255', dark: '200,50,130', steel: '255,200,130',
+  dragon: '255,200,80', fairy: '255,180,220', flying: '110,220,255', bug: '255,190,60', fighting: '255,170,70', normal: '255,210,130',
+};
+/** Chaque urne, pleine (`lit`, qui luit la nuit) ou vide. */
+export const URNS = Object.fromEntries(
+  URN_ORDER.map((type, i) => [type, { lit: { ...sprite(i * 32 + 2, URN_TOP, 28, 39, 38, 1), glow: URN_GLOW[type] }, empty: sprite(i * 32 + 2, URN_TOP + 40, 28, 39, 38, 1) }]),
+) as Record<(typeof URN_ORDER)[number], { lit: SpriteDef; empty: SpriteDef }>;
 
 /** Les machines de la Centrale du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS. */
 export const POWER_PLANT = {

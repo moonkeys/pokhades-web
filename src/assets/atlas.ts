@@ -1,4 +1,4 @@
-import { ARENA_BALL, ATLAS_ROWS, BEDS, BLOB, CAMP_PROPS, CAVE, DEN_RUGS, EXTRA, FENCES, FLOWERS, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PROPS, SEA, TILE, TOWER, TREES, VALLEY_ART, type SpriteDef, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BEDS, BLOB, CAMP_PROPS, CAVE, DEN_RUGS, EXTRA, FENCES, FLOWERS, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, type SpriteDef, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 
 // Atlas de travail : le tileset Pokémon, complété des tuiles extraites
@@ -21,7 +21,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
       console.warn(err);
       return null;
     });
-  const [extras, outside, gym, grave, fountain, caves, interior, factory] = await Promise.all([
+  const [extras, outside, gym, grave, fountain, caves, interior, factory, urns] = await Promise.all([
     load(ESSENTIALS_PAVEMENTS),
     load(ESSENTIALS_SHEETS.outside),
     load(ESSENTIALS_SHEETS.gym),
@@ -30,6 +30,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
     load(ESSENTIALS_SHEETS.caves),
     load(ESSENTIALS_SHEETS.interior),
     load(ESSENTIALS_SHEETS.factory),
+    load(URN_SHEET),
   ]);
   if (extras) {
     for (const extra of Object.values(EXTRA)) {
@@ -47,6 +48,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
     const [w, h] = b.size;
     g.drawImage(src, b.from[0] * 32, b.from[1] * 32, w * 32, h * 32, b.to[0] * TILE, b.to[1] * TILE, w * TILE, h * TILE);
   }
+  if (urns) g.drawImage(urns, 0, URN_TOP);
   if (fountain) composeJet(g, fountain);
   if (gym) composeMidLine(g);
   if (gym) composeBall(g);

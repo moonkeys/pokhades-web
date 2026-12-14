@@ -1,8 +1,8 @@
 import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
-import type { ParticleKind } from '../world/biomes';
-import { blobTile, CAMP_X, cleanThin, useGrid, type WorldMap } from '../world/generate';
-import { ALTAR_FLOOR, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, DOJO_HALL, DOJO_MAT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
+import { ALTAR_FLOOR, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, DOJO_HALL, DOJO_MAT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
 
 // ── Le vallon des habitats, d'après le plan du joueur (14 décembre 2026) ─────────────────────────────
@@ -257,25 +257,25 @@ const snowEdge = (x: number) => (SNOW_STEPS.some((s) => Math.abs(x - s) < 5) ? 1
  * particules, là seulement où elles disent quelque chose du lieu (retour du 13 décembre 2026 : « toujours un
  * peu les mêmes types de particules […] un peu trop too much »).
  */
-const ZONE_LOOK: Record<PokeType, { tint?: string; alpha?: number; particles?: ParticleKind }> = {
-  flying: { tint: '#d0e2ff', alpha: 0.1 },
+const ZONE_LOOK: Record<PokeType, Pick<AmbientZone, 'tint' | 'alpha' | 'particles' | 'density' | 'mist'>> = {
+  flying: { tint: '#d0e2ff', alpha: 0.1, particles: 'feathers' },
   water: { tint: '#a8d0ff', alpha: 0.1 },
   bug: { tint: '#5d8a62', alpha: 0.18, particles: 'fireflies' },
   grass: { tint: '#fff0b0', alpha: 0.08, particles: 'pollen' },
-  steel: { tint: '#9aa4b8', alpha: 0.12 },
+  steel: { tint: '#9aa4b8', alpha: 0.12, particles: 'dust', density: 0.5 },
   fighting: { tint: '#ff9a5a', alpha: 0.08 },
   ice: { tint: '#b8d4ff', alpha: 0.14, particles: 'snow' },
   normal: { tint: '#fff4d6', alpha: 0.05 },
-  poison: { tint: '#5a7a52', alpha: 0.22, particles: 'bubbles' },
+  poison: { tint: '#5a7a52', alpha: 0.22, particles: 'bubbles', mist: { color: '#c4e0a4', alpha: 0.4 } },
   ground: { tint: '#ffd890', alpha: 0.1, particles: 'sand' },
   electric: { tint: '#fff3a0', alpha: 0.08, particles: 'sparks' },
   fire: { tint: '#ff7a4a', alpha: 0.2, particles: 'embers' },
-  psychic: { tint: '#b89aff', alpha: 0.14 },
-  fairy: { tint: '#ffc8e4', alpha: 0.1, particles: 'petals' },
-  ghost: { tint: '#5a4a8a', alpha: 0.24, particles: 'wisps' },
-  rock: { tint: '#d8c8a8', alpha: 0.1 },
-  dark: { tint: '#3a3058', alpha: 0.24 },
-  dragon: { tint: '#a080e0', alpha: 0.12 },
+  psychic: { tint: '#b89aff', alpha: 0.14, particles: 'glints' },
+  fairy: { tint: '#ffc8e4', alpha: 0.1, particles: 'petals', density: 1.8 },
+  ghost: { tint: '#5a4a8a', alpha: 0.24, particles: 'wisps', mist: { color: '#ece6ff', alpha: 0.8 } },
+  rock: { tint: '#d8c8a8', alpha: 0.1, particles: 'dust' },
+  dark: { tint: '#3a3058', alpha: 0.24, mist: { color: '#8a78b4', alpha: 0.45 } },
+  dragon: { tint: '#a080e0', alpha: 0.12, mist: { color: '#f0ecff', alpha: 0.3 } },
 };
 
 /**
@@ -290,6 +290,8 @@ export interface ValleyHome {
   pond: Spot | null;
   dummies: Spot[];
   urn: Spot | null;
+  /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
+  haunts: Haunt[];
 }
 /** Ce que le camp prête au vallon : poser un décor (son pied, en cases), et la réserve de places. */
 export interface ValleyTools {
@@ -385,6 +387,13 @@ class Valley {
     this.world.blocked[k] = this.world.solid[k] = 0;
   }
   private put(sp: SpriteDef, x: number, y: number, blocks = true): void {
+    // Calé sur les cases qu'il barre (14 décembre 2026, retour du joueur : « il y a beaucoup de murs invisibles ») :
+    // un pied posé à cheval bloquait une case de plus, vide à l'œil, à côté ou au-dessous de lui.
+    if (blocks && sp.trunk >= 1) {
+      x = Math.round(x - sp.trunk / 2) + sp.trunk / 2;
+      const under = y - Math.floor(y - 0.05);
+      if (under < 0.5) y = Math.floor(y - 0.05) - 0.02;
+    }
     this.t.put(sp, HUB.x + x, HUB.y + y, blocks);
   }
   private decal(tile: Tile, x: number, y: number): void {
@@ -395,11 +404,16 @@ class Valley {
     const { world } = this;
     world.tallGrass = TALL_GRASS.green;
     world.zones = [];
+    world.chimneys = [];
     world.lanes ??= [];
     world.faces ??= [];
     this.clear();
     this.soils();
     this.relief();
+    // Au pied est de la montagne, un passage toujours libre, du nord du Perchoir à la mine.
+    this.each(60, 2, 64, 62, (_x, _y, k) => {
+      if (this.mine[k] && !this.height(k) && !this.rim[k]) this.kept.add(k);
+    });
     this.lava();
     this.paths();
     this.snowfield();
@@ -416,6 +430,7 @@ class Valley {
         pond: null,
         dummies: [],
         urn: null,
+        haunts: [],
       };
       this.salt = 9100 + HABITATS.indexOf(h) * 7;
       this.draws = 0;
@@ -432,11 +447,14 @@ class Valley {
       if (!ZONES[h.type].relief) continue;
       this.salt = 9400 + i * 7;
       this.draws = 0;
-      new Plot(this, { habitat: h, at: { x: 0, y: 0 }, floor: { x: 0, y: 0, rx: 0, ry: 0 }, beds: [], pond: null, dummies: [], urn: null }).wild();
+      new Plot(this, { habitat: h, at: { x: 0, y: 0 }, floor: { x: 0, y: 0, rx: 0, ry: 0 }, beds: [], pond: null, dummies: [], urn: null, haunts: [] }).wild();
     }
     const reach = this.clearWay(homes, before);
     this.urns(homes, reach);
     this.wildMargins(reach);
+    this.openGaps();
+    const open = walkable(world);
+    for (const home of homes) home.haunts = this.haunts(home, open);
     // La neige est posée avant tout autre décor de sol (sous la glace, les rebords, les couches), d'un seul tenant.
     const under: { tile: Tile; x: number; y: number }[] = [];
     useGrid(this.W, this.H);
@@ -449,7 +467,54 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map(back), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map(back), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+  }
+
+  /**
+   * Les endroits où vont les habitants d'une zone (14 décembre 2026, run/habits.ts), tous atteints à pied : les Feu
+   * au bord de la lave, les Insecte dans l'herbe haute, les Glace sur leur lac, les autres autour du coin où
+   * ils flânent. Une soixantaine au plus, réparties. (Rien de son type : toute la zone.)
+   */
+  private haunts(home: ValleyHome, open: Uint8Array): Haunt[] {
+    const { world, W, H } = this;
+    const type = home.habitat.type;
+    const f = home.floor;
+    // D'un seul tenant, sans sortir de la zone : celles d'un passage à l'écart ne servent à rien, on n'y va pas.
+    const mine = new Uint8Array(W * H);
+    const todo: number[] = [];
+    let start = -1;
+    let least = Infinity;
+    this.all((x, y, k) => {
+      if (!open[k] || this.rim[k] || zoneAt(x, y) !== type) return;
+      mine[k] = 1;
+      const d = Math.hypot(x + 0.5 - f.x, y + 0.5 - f.y);
+      if (d < least) [start, least] = [k, d];
+    });
+    if (start >= 0) todo.push(start);
+    while (todo.length) {
+      const k = todo.pop()!;
+      if (mine[k] !== 1) continue;
+      mine[k] = 2;
+      todo.push(k + 1, k - 1, k + W, k - W);
+    }
+    const wide: Haunt[] = [];
+    const own: Haunt[] = [];
+    this.all((x, y, k) => {
+      if (mine[k] !== 2) return;
+      const s: Haunt = { x: x + 0.5, y: y + 0.85 };
+      const d = Math.hypot(s.x - f.x, (s.y - f.y) * 1.2);
+      // (Pas sur les rondes de passage : l'urne et les couches gardent leur place.)
+      if ([home.urn, ...home.beds].some((b) => b && Math.hypot(b.x - s.x, b.y - s.y) < 1.3)) return;
+      if (d < 12) wide.push(s);
+      if (type === 'fire' && d < 24 && world.lava) {
+        const look = [[2, 0], [-2, 0], [0, 2], [0, -2]].find(([dx, dy]) => x + HUB.x + dx >= 0 && x + HUB.x + dx < W && y + HUB.y + dy < H && world.lava![k + dx + dy * W]);
+        if (look) own.push({ ...s, look: { x: s.x + look[0], y: s.y + look[1] } });
+      } else if (type === 'bug' && world.tall[k] && d < 18) own.push(s);
+      else if (type === 'ice' && world.ice?.[k]) own.push(s);
+    });
+    const pool = own.length >= 6 ? own : wide;
+    const step = Math.max(1, Math.ceil(pool.length / 60));
+    return pool.filter((_, i) => i % step === 0);
   }
 
   /** Le cadre (en cases de la carte) des cases d'une zone. */
@@ -650,10 +715,16 @@ class Valley {
         world.tall[k] = 0;
       });
     }
+    // Le cratère fume, d'une fumée lourde et sombre.
+    world.chimneys!.push({ x: (52.6 + HUB.x) * TILE, y: (86.4 + HUB.y) * TILE, color: '#6b5a58', size: 2.1 });
     // La coulée : du cratère à la rivière, par le flanc est, une cascade de lave par marche.
     const falls = new Map<number, number>();
     this.each(54, 84, 57, 100, (x, y, k) => {
       if (x === 55 && world.faces!.some((f) => f.x === x + HUB.x && f.y === y + HUB.y)) falls.set(y, this.height(k));
+    });
+    // (Rien que sous ses cascades : au-dessus, sur les marches, on barrait la roche nue.)
+    const top = Math.min(...falls.keys()) - 2;
+    this.each(54, top, 57, 100, (_x, _y, k) => {
       if (mine[k]) this.block(k);
     });
     for (const y of falls.keys()) this.put(VALLEY_ART.lavaFall, 55.5, y + 1.6, false);
@@ -800,27 +871,109 @@ class Valley {
         if (!reach[k] || this.rim[k] || world.path[k] || zoneAt(x, y) !== home.habitat.type) return;
         // Devant elle, la case d'où on lui parle ; et de quoi passer d'un côté au moins.
         if (!reach[k + W] || (!(reach[k - 1] && reach[k + W - 1]) && !(reach[k + 1] && reach[k + W + 1]))) return;
-        const d = Math.hypot(x + 0.5 - want.x, y + 0.9 - want.y) + (home.beds.some((s) => Math.hypot(s.x - x - 0.5, s.y - y - 0.9) < 1.6) ? 6 : 0);
+        // (Haute de deux cases et demie : ni lampadaire devant elle, ni tronc collé à son flanc.)
+        const [ux, uy] = [(x + 0.5 + HUB.x) * TILE, (y + 0.9 + HUB.y) * TILE];
+        const hidden = world.objects.some((o) => {
+          const [, , w, h] = o.sprite.rect;
+          return Math.abs(o.x - ux) < w / 2 + 11 && o.y > uy - 10 && o.y - Math.min(h, o.sprite.foot) < uy - 4;
+        });
+        // (Et, si elle peut, sans masquer ce qui se trouve juste derrière elle : un banc, une stèle.)
+        const hides = world.objects.some((o) => o.sprite.trunk > 0 && Math.abs(o.x - ux) < o.sprite.rect[2] / 2 + 9 && o.y <= uy - 10 && o.y > uy - 30);
+        const d = Math.hypot(x + 0.5 - want.x, y + 0.9 - want.y) + (hidden ? 7 : 0) + (hides ? 2 : 0) + (home.beds.some((s) => Math.hypot(s.x - x - 0.5, s.y - y - 0.9) < 1.6) ? 6 : 0);
         if (!best || d < best.d) best = { x: x + 0.5, y: y + 0.9, d };
       });
       const at = (best as Spot | null) ?? want;
-      this.put(ALTAR_PROPS.urns[0], at.x, at.y);
+      // Son urne à elle, vide : le camp la remplit quand un nectar y est posé (camp.ts).
+      this.put(URNS[home.habitat.type].empty, at.x, at.y);
       home.urn = { x: at.x, y: at.y };
     }
   }
 
-  /** Ce que rien n'atteint, au sol, entre un rebord et la forêt : des arbres le reprennent. */
+  /**
+   * Ce que rien n'atteint à pied, au sol, entre un rebord et la forêt : quelques arbres, clairsemés. (On barrait
+   * tout, et les arbres n'en montraient que la moitié : des murs invisibles, depuis qu'un dash saute les
+   * corniches. Maintenant, seul le pied de chaque arbre arrête ; `traps`, debug/valley.ts, vérifie qu'on en ressort.)
+   */
   private wildMargins(reach: Uint8Array): void {
     const { world, mine, rim } = this;
     this.all((x, y, k) => {
-      if (!mine[k] || world.blocked[k] || world.water[k] || reach[k] || rim[k]) return;
-      this.block(k);
+      if (!mine[k] || world.blocked[k] || world.water[k] || reach[k] || rim[k] || this.height(k) || this.kept.has(k)) return;
       const z = zoneAt(x, y);
-      // (Sur l'île du volcan, un arbre mort çà et là : serrés, ils en cachaient le pied.)
-      if (this.height(k) || (x + y) % 2 || hash2(x, y, 5087) > (z === 'fire' ? 0.16 : 0.7)) return;
+      // Derrière la Falaise, trois cases sans issue entre la roche et la forêt : des arbres serrés, en entier.
+      // (Et juste au-dessus, quand le Tatami n'est pas bâti.)
+      const shut = z === 'dark' || (x < -39 && y >= 77 && y < 80);
+      if (!shut && (x % 3 || y % 3 || hash2(x, y, 5087) > 0.5)) return;
       const trees = this.snow[k] ? TREES.snowy : z === 'fire' || z === 'dark' ? TREES.dead : z === 'ground' ? PROPS.cactus : [...TREES.conifer, ...TREES.round];
+      this.block(k, shut);
       world.objects.push({ sprite: trees[Math.floor(hash2(x, y, 5099) * trees.length)], x: (x + HUB.x) * TILE + TILE / 2, y: (y + 1 + HUB.y) * TILE - 1, fades: true });
     });
+  }
+
+  /**
+   * Les bandes de forêt entre deux zones (14 décembre 2026, retour du joueur : « beaucoup de murs invisibles entre les
+   * différents biomes »). Hors des cases ouvertes, la carte est barrée d'un bloc, arbre ou pas : une bande de deux
+   * ou trois cases d'herbe et d'arbres espacés arrêtait net. On y passe entre les troncs : celles qu'on
+   * traverse en cinq cases au plus, et l'herbe nue au bord de la forêt.
+   */
+  private openGaps(): void {
+    const { world, W } = this;
+    const GAP = 6;
+    const was = world.inside.slice();
+    const ground = (k: number) => was[k] === 1;
+    const covered = new Uint8Array(W * this.H);
+    const trunks = new Set<number>();
+    for (const o of world.objects) {
+      const [, , w, h] = o.sprite.rect;
+      const [x0, y0] = [(o.x - w / 2) / TILE, (o.y - o.sprite.foot) / TILE];
+      for (let y = Math.max(0, Math.floor(y0)); y < Math.min(this.H, y0 + h / TILE); y++) {
+        for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, x0 + w / TILE); x++) {
+          const part = (Math.min(x + 1, x0 + w / TILE) - Math.max(x, x0)) * (Math.min(y + 1, y0 + h / TILE) - Math.max(y, y0));
+          if (part > 0.4) covered[y * W + x] = 1;
+        }
+      }
+      const half = o.sprite.trunk / 2;
+      const row = Math.floor(o.y / TILE - 0.05);
+      if (o.sprite.trunk > 0) for (let x = Math.floor(o.x / TILE - half + 0.1); x <= Math.floor(o.x / TILE + half - 0.1); x++) trunks.add(row * W + x);
+    }
+    const opened = new Uint8Array(W * this.H);
+    const open = (k: number) => {
+      opened[k] = world.inside[k] = world.reachable[k] = 1;
+      this.unblock(k);
+      if (trunks.has(k)) this.block(k, false);
+    };
+    const span = (k: number, d: number) => {
+      let n = 1;
+      for (const s of [d, -d]) {
+        let i = 1;
+        while (i <= GAP && !ground(k + s * i)) {
+          if (world.water[k + s * i]) return Infinity;
+          i++;
+        }
+        if (i > GAP) return Infinity;
+        n += i - 1;
+      }
+      return n;
+    };
+    // (Au sud du lac, et entre le camp et la montagne : sans quoi, sauté du Perchoir au nord, on tournait en rond.)
+    this.each(-HUB.x + GAP + 1, 3, W - HUB.x - GAP - 1, this.H - HUB.y - GAP - 1, (x, y, k) => {
+      if (was[k] || world.water[k] || (y < 43 && x < 36)) return;
+      if (Math.min(span(k, 1), span(k, W)) < GAP) open(k);
+    });
+    // L'herbe nue au bord de la forêt : de proche en proche, trois cases au plus.
+    for (let n = 0; n < 3; n++) {
+      const next: number[] = [];
+      this.each(-HUB.x + 3, 22, W - HUB.x - 3, this.H - HUB.y - 3, (_x, _y, k) => {
+        if (!world.inside[k] && !world.water[k] && !covered[k] && [1, -1, W, -W].some((d) => world.inside[k + d])) next.push(k);
+      });
+      for (const k of next) open(k);
+    }
+    // Une case ouverte seule entre des troncs et un rebord est un piège : on y saute, on n'en sort plus. Refermée.
+    const reach = walkable(world);
+    for (let k = 0; k < opened.length; k++) {
+      if (!opened[k] || reach[k] || world.blocked[k]) continue;
+      world.inside[k] = world.reachable[k] = 0;
+      this.block(k);
+    }
   }
 
   // ── Ce que chaque parcelle (Plot) emprunte ──
@@ -1158,7 +1311,7 @@ class Plot {
     this.keep(-39, 103, -36, 115);
     this.keep(-35, 103, -32, 105);
     this.keep(-31, 107, -28, 109);
-    for (const [r, y] of [106.4, 108.8, 111.2].entries()) for (const [n, x] of [-43.4, -40.6, -34.2, -31.4].entries()) this.put(GRAVES[(n + r) % 2], x, y);
+    for (const [r, y] of [105.95, 108.95, 111.95].entries()) for (const [n, x] of [-43.4, -40.6, -34.2, -31.4].entries()) this.put(GRAVES[(n + r) % 2], x, y);
     this.put(ALTAR_PROPS.statues[0], -39.5, 113.8);
     this.put(ALTAR_PROPS.statues[1], -34.5, 113.8);
     this.put(ALTAR_PROPS.tall, -37.5, 105.6);
@@ -1308,6 +1461,8 @@ class Plot {
     this.keep(8, 78, 14, 81);
     this.keep(26, 66, 30, 70);
     this.put(VALLEY_ART.plant, 18.5, 76);
+    // Ses quatre cheminées fument (la bouche de chacune, sur le dessin : toutes les deux cases).
+    for (let i = 0; i < 4; i++) this.api.world.chimneys!.push({ x: (18.5 + HUB.x) * TILE - 56 + i * 32, y: (76 + HUB.y) * TILE - 106, color: '#dfe4ee' });
     this.put(POWER_PLANT.turbine, 12, 72.4);
     this.put(POWER_PLANT.generator, 25.4, 73.4);
     this.put(POWER_PLANT.reactor, 28.6, 73.4);

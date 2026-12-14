@@ -2166,6 +2166,15 @@
   background: #fff;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+/* Ce qu'ils se disent entre eux (run/gossip.ts) : plus petit, un peu en retrait de ce qu'on nous dit à nous. */
+.shop-bubble.aside {
+  max-width: calc(19 * var(--u));
+  font-size: calc(1.05 * var(--u));
+  background: #fdf6e6;
+}
+.shop-bubble.aside::before {
+  background: #fdf6e6;
+}
 /* Fiche d'un mercenaire : illustration, rang et niveau, types, statistiques, attaques, prix. */
 .shop-prompt:has(.merc-card) {
   width: calc(42 * var(--u));
