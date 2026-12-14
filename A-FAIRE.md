@@ -8,7 +8,16 @@ par priorité : demander au joueur par où commencer.
 
 À juger en jeu au vallon arpenté (14 décembre 2026, README) : la place et la taille des urnes, la lave ralentie, le
 sanctuaire des Ténèbres, celui des Psy, le Nid du dragon et les dix-huit nids, posés d'après les planches du joueur.
-Restent les décors d'ASSETS-GEMINI.md (volcan, grange, centrale…), à découper de la même façon.
+
+À juger en jeu au vallon jusqu'à l'océan (14 décembre 2026, README) : la lave redessinée, la taille du volcan, l'étendue
+des dragons et des Ténèbres, les nids où l'on se niche. Restent les sols (ASSETS-GEMINI.md, section 3, à regénérer).
+
+**Pour plus tard, idée du joueur (14 décembre 2026)** : « sur chaque biome, tu as une interaction spéciale quand tu as un
+Pokémon qui rentre dedans […] tu peux lancer par exemple un mini-jeu […] différent par chaque biome ; le but c'est de
+montrer vraiment des interactions pour chaque biome, et de l'intérêt de les débloquer ». Un mini-jeu par habitat, lancé
+depuis son urne ou un objet à lui (le volcan, le pont, le cristal). À décider avec lui : le Pokémon doit-il être du type, et
+que gagne-t-on (nectars, matériaux, Baies) ? Commencer par deux ou trois : la glisse sur la Banquise, la pêche aux
+gemmes des dragons, le duel du Tatami.
 
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations
 (`run/gossip.ts`, `REST`, `MOST`) et leur ton ; la rareté des quatre dragons (une salle sur trois) ; la force

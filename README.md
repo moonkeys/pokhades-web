@@ -2118,6 +2118,33 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le vallon jusqu'à l'océan : volcan, nids et grands espaces (14 décembre 2026)
+
+Retour du joueur, avec une nouvelle fournée de décors. « C'est pas grave si le HUB n'est pas un espace rectangulaire. »
+
+- **La carte** (`CAMP_W` 152, `CAMP_H` 171, `CAMP_X` 66) : plus large des deux côtés, plus haute au sud. `CAMP_SHIFT` garde au camp
+  et au lac leur dessin : le bruit se lit aux anciennes coordonnées.
+- **L'océan** (`WorldMap.sea`, `Valley.ocean`, `COAST`) : la Banquise et une plage finissent sur la mer, qui ferme aussi l'est. On y nage ;
+  des rochers posés en vrac arrêtent au large. Rides d'écume près du bord, eau unie ensuite. Les vagues (`shorewaves.ts`)
+  sont cuites par blocs de huit cases, le long de la côte seulement.
+- **Ténèbres et Cimetière** : le plateau gagne l'ouest, le Cimetière prend six rangées à la Banquise, et une même allée de
+  pierre violette va de l'arche à l'urne des Spectre (`VALLEY_ART.paving`, les galets du jeu repeints).
+- **Les dragons** : un plateau deux fois plus grand, qui déborde à droite. Nid géant, crâne et trésor au fond, colonnes
+  entières et brisées autour, Dracolosse d'or à l'entrée.
+- **Le volcan** (`VOLCANO`) : 24 images du joueur. Endormi sans la Coulée de lave ; bâtie, il s'éveille (douze images), puis boucle.
+  `SpriteDef.anim` sert aussi à la fontaine et au bassin des Psy.
+- **La lave** (`lavaflow.ts`) : « le bruit est chelou, trop pixelisé ». Le bruit laisse la place à de grands plis aux bords nets,
+  aux couleurs du volcan. 96 images peintes une à une. Elle se jette dans la mer, avec de la vapeur.
+- **Le pont** (`STONE_BRIDGE`) : celui du joueur. Son garde-corps de devant passe par-dessus qui le traverse.
+- **Les décors** (`DECOR_ART`) : grange, tours de refroidissement et pylônes, fontaine à trois vasques, statue, portail, nid de brindilles.
+- **Dormir dans son nid** (`Camp`, `restingBody`) : on mesure le Pokémon couché sur sa planche. Son ventre touche le fond du nid, le
+  bord de devant (`over`) passe devant lui ; plus large que le creux, il va flâner. Les plus petits d'abord. Le second nid d'une zone reste
+  vide une fois sur deux.
+- **Se nicher** (`Camp.nestle`, `Camp.nesting`) : E devant un nid libre ; une direction, un dash ou E, et l'on se lève où l'on était.
+- **Psy** : le cristal et les éclats flottent (`SpriteDef.float`). On bute sur les coussins ; de petits Psy (`CUSHIONED`) y dorment.
+- Essayé sous `?debug` : le vallon complet et 14 à moitié bâtis sans piège ni urne hors d'atteinte ; huit nids, entrée et
+  sortie au clavier ; de jour et de nuit. `tsc` et `vite build` passent.
+
 ## Le vallon arpenté : on nage, on circule, chaque urne à sa place (14 décembre 2026)
 
 Seize remarques du joueur après une promenade dans le vallon habité.

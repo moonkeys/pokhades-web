@@ -59,6 +59,12 @@ export interface SpriteDef {
   cap?: readonly [x: number, y: number];
   /** Cascade de lave : elle coule (render/lavaflow.ts). */
   flow?: boolean;
+  /** Le rebord avant d'un nid : jamais translucide, même quand il couvre le joueur (il s'y niche). */
+  over?: boolean;
+  /** Il flotte : de combien de px il monte et descend, doucement. */
+  float?: number;
+  /** Décor animé : le coin de chaque image dans l'atlas, à `fps` ; la boucle reprend à `loop` (avant : une entrée, jouée une fois). */
+  anim?: { readonly steps: readonly (readonly [x: number, y: number])[]; readonly fps: number; readonly loop?: number };
 }
 
 const t = (c: number, r: number): Tile => [c, r];
@@ -327,7 +333,7 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
 ];
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 37;
+export const ATLAS_ROWS = 79;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -367,11 +373,11 @@ export const VALLEY_ART = {
   rails: { h: [t(70, 56), t(70, 57)], v: [t(67, 57), t(68, 57)] },
   /** Passerelles de planches : lattes en travers d'un passage nord-sud, d'un passage est-ouest. */
   planks: { ns: t(39, 57), ew: t(36, 57) },
-  /** Le pont de pierre : garde-corps du fond, tablier (2 × 5 cases), garde-corps de devant, son arche. */
-  bridge: { col: 47, rail: 55, deck: 56, front: 58, arch: 59, cols: 5 },
   /** Le dessus des falaises de roche : le sol de la montagne, et celui du volcan. */
   rock: t(8, 33),
   darkRock: t(65, 33),
+  /** Les galets clairs (LANE.paleCobble) repeints : en pierre violette pour les Ténèbres et le Cimetière, en pierre bleue pour les dragons. */
+  paving: { dark: [t(56, 176), t(57, 176), t(58, 176), t(59, 176)], dragon: [t(56, 177), t(57, 177), t(58, 177), t(59, 177)] },
   /** Cercles runiques de 3 × 3 cases, à plat, sous une urne. */
   circles: { dark: t(46, 174), psychic: t(49, 174), dragon: t(52, 174) },
   /** Les cailloux des grottes (CAVE.pebbles), en pierre brune : bleus, ils juraient sur le sable et la terre. */
@@ -411,10 +417,16 @@ const PLATES_TOP = 179 * TILE;
 export const PLATES = [
   { url: '/game/assets/valley/dark.png', x: 0, y: PLATES_TOP },
   { url: '/game/assets/valley/psychic.png', x: 416, y: PLATES_TOP },
-  { url: '/game/assets/valley/dragon.png', x: 736, y: PLATES_TOP },
-  { url: '/game/assets/valley/nests.png', x: 1344, y: PLATES_TOP },
+  { url: '/game/assets/valley/dragon.png', x: 1024, y: PLATES_TOP },
+  { url: '/game/assets/valley/nests.png', x: 0, y: PLATES_TOP + 128 },
+  { url: '/game/assets/valley/decor.png', x: 1120, y: PLATES_TOP + 128 },
+  { url: '/game/assets/valley/volcano.png', x: 0, y: PLATES_TOP + 328 },
+  // (Calée sur les cases : le pont se pose case par case.)
+  { url: '/game/assets/valley/bridge.png', x: 1552, y: PLATES_TOP + 336 },
 ] as const;
-const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES_TOP, w, h, foot, trunk), ...more });
+const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES[n].y, w, h, foot, trunk), ...more });
+/** Les images d'un décor animé, rangées côte à côte sur sa planche, tous les `step` px. */
+const strip = (n: number, x: number, step: number, count: number): [number, number][] => Array.from({ length: count }, (_, i) => [PLATES[n].x + x + i * step, PLATES[n].y]);
 /** Le sanctuaire des Ténèbres. (Son grain faisait 5 px juste : l'arche est au pixel près, le reste réduit de moitié.) */
 export const DARK_ART = {
   /** L'arche en croissant de lune. `foot` : le pied de ses piliers, on marche sur ses marches ; valley.ts barre les piliers. */
@@ -428,24 +440,94 @@ export const DARK_ART = {
 } as const;
 /** Le Sanctuaire psychique : le grand cristal sur son anneau, les colonnes à l'œil d'or et leurs sœurs brisées. */
 export const PSYCHIC_ART = {
-  ring: plate(1, 0, 78, 90, 88, 5, { depth: 30, glow: '190,110,255', glowAt: [39, 30, 58] }),
-  column: plate(1, 80, 28, 74, 72, 2),
-  broken: plate(1, 110, 28, 73, 71, 2),
+  /** L'anneau gravé seul : le cristal flotte au-dessus (14 décembre 2026 : « le cristal là qui flotte, tu peux le faire flotter un peu »). */
+  ring: plate(1, 0, 78, 90, 88, 5, { depth: 30 }),
+  crystal: plate(1, 80, 78, 90, 87, 0, { float: 2.6, glow: '190,110,255', glowAt: [39, 30, 58] }),
+  column: plate(1, 160, 28, 74, 72, 2),
+  broken: plate(1, 190, 28, 73, 71, 2),
+  /** Le chapiteau et les éclats d'une colonne brisée, en lévitation au-dessus d'elle. */
+  bits: plate(1, 220, 28, 73, 70, 0, { float: 1.4 }),
   /** La sphère armillaire, l'étoile mauve en son cœur. */
-  sphere: plate(1, 140, 50, 59, 57, 1, { glow: '200,130,255', glowAt: [25, 21, 26] }),
-  basin: plate(1, 192, 64, 47, 45, 4, { depth: 28, glow: '150,110,255', glowAt: [32, 18, 42] }),
-  cushion: plate(1, 258, 30, 21, 12, 0),
+  sphere: plate(1, 250, 50, 59, 57, 1, { glow: '200,130,255', glowAt: [25, 21, 26] }),
+  basin: plate(1, 302, 64, 47, 45, 4, { depth: 28, glow: '150,110,255', glowAt: [32, 18, 42], anim: { steps: strip(1, 302, 66, 4), fps: 5 } }),
+  /** Le coussin : un petit Psy y dort (`CUSHION_TOP` px au-dessus du sol), on s'y assoit, on ne marche pas dessus. */
+  cushion: plate(1, 566, 34, 24, 21, 2),
 } as const;
-/** Le Nid du dragon : `nest` a son pied au fond du creux, celui qui y dort passe devant. */
+export const CUSHION_TOP = 11;
+/**
+ * Le pont de pierre du joueur, sur la lave : à plat, de 12 × 6 cases dès `tile` (garde-corps du fond, deux rangées de
+ * tablier, garde-corps de devant, son arche) ; `front`, le garde-corps de devant seul, passe devant qui le traverse.
+ */
+export const STONE_BRIDGE = {
+  tile: t(PLATES[6].x / TILE, PLATES[6].y / TILE),
+  cols: 12,
+  rows: 6,
+  front: { ...sprite(PLATES[6].x, PLATES[6].y + 96, 192, 96, 64, 0), over: true } as SpriteDef,
+} as const;
+/** Le Nid du dragon. */
 export const DRAGON_ART = {
-  nest: plate(2, 0, 88, 72, 22, 0),
   /** Dracolosse en or patiné, tourné vers la gauche, puis vers la droite. */
-  statues: [plate(2, 90, 58, 75, 73, 2), plate(2, 150, 58, 75, 73, 2)],
-  skull: plate(2, 210, 66, 57, 53, 4, { depth: 20 }),
-  hoard: plate(2, 278, 66, 51, 47, 3, { depth: 20, glow: '255,210,90', glowAt: [33, 22, 38] }),
-  eggs: plate(2, 346, 44, 34, 31, 2),
+  statues: [plate(2, 240, 58, 75, 73, 2), plate(2, 300, 58, 75, 73, 2)],
+  skull: plate(2, 360, 66, 57, 53, 4, { depth: 20 }),
+  hoard: plate(2, 428, 66, 51, 47, 3, { depth: 20, glow: '255,210,90', glowAt: [33, 22, 38] }),
+  eggs: plate(2, 496, 44, 34, 31, 2),
   /** Le croc de roche, penché vers la gauche, puis vers la droite. */
-  fangs: [plate(2, 392, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [28, 38, 26] }), plate(2, 446, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [24, 38, 26] })],
+  fangs: [plate(2, 542, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [28, 38, 26] }), plate(2, 596, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [24, 38, 26] })],
+  /** Les colonnes du Sanctuaire, repeintes en pierre bleu nuit et or : « tu peux rajouter des colonnes aussi là, pour les dragons ». */
+  column: plate(2, 650, 28, 74, 72, 2),
+  broken: plate(2, 680, 28, 73, 71, 2),
+} as const;
+/** Les décors de sa planche du 14 décembre 2026 : la grange, la Centrale, la fontaine, le rapace, le portail du dojo. */
+export const DECOR_ART = {
+  barn: plate(4, 0, 108, 120, 118, 6, { depth: 44 }),
+  tower: plate(4, 110, 64, 92, 88, 4, { depth: 30 }),
+  pylon: plate(4, 176, 54, 100, 97, 3),
+  statue: plate(4, 232, 70, 77, 75, 2, { depth: 20 }),
+  /** `foot` : le pied de ses piliers ; on passe dessous (valley.ts barre les piliers). */
+  gate: plate(4, 304, 104, 89, 86, 0),
+  fountain: plate(4, 598, 88, 91, 88, 5, { depth: 44, anim: { steps: strip(4, 598, 90, 4), fps: 6 } }),
+} as const;
+/**
+ * Le volcan (24 images) : il s'éveille (1 à 12), puis coule sans fin ; un cycle sur trois, il gicle (20 à 22).
+ * Endormi tant que la Coulée de lave n'est pas bâtie.
+ */
+const cone = (i: number): [number, number] => [PLATES[5].x + (i % 8) * 192, PLATES[5].y + Math.floor(i / 8) * 152];
+const CALM = [12, 13, 14, 15, 16, 17, 18, 22, 23];
+/** (Au grain de sa planche, 190 px de large : le double d'une maison. À 150, il se perdait sur son île.) */
+const CONE = [190, 150, 138, 10] as const;
+export const VOLCANO = {
+  asleep: { ...sprite(...cone(0), ...CONE), depth: 78 } as SpriteDef,
+  awake: {
+    ...sprite(...cone(12), ...CONE),
+    depth: 78,
+    glow: '255,120,40',
+    glowAt: [95, 32, 80],
+    anim: { steps: [...Array.from({ length: 12 }, (_, i) => cone(i)), ...CALM.map(cone), ...CALM.map(cone), ...Array.from({ length: 12 }, (_, i) => cone(12 + i))], fps: 5, loop: 12 },
+  } as SpriteDef,
+} as const;
+
+/**
+ * Un nid : son fond, au sol, et son rebord avant, dessiné par-dessus celui qui y dort (14 décembre 2026, retour du joueur :
+ * « souvent, les Pokémon, ils dépassent un peu des nids, c'est un peu chelou […] ils sont sur le rebord »). `at` : le
+ * milieu du creux dans l'image (px), `r` : ses demi-axes.
+ */
+export interface Nest {
+  base: SpriteDef;
+  rim: SpriteDef | null;
+  at: readonly [x: number, y: number];
+  r: readonly [rx: number, ry: number];
+}
+/** (Le fond se trie par son haut : il passe sous tous ceux qui marchent dessus. Le rebord, juste devant le creux.) */
+const nest = (n: number, x: number, y: number, w: number, h: number, rim: readonly [x: number, y: number] | null, at: readonly [number, number], r: readonly [number, number]): Nest => ({
+  base: { ...sprite(PLATES[n].x + x, PLATES[n].y + y, w, h, 3, 0) },
+  rim: rim && { ...sprite(PLATES[n].x + rim[0], PLATES[n].y + rim[1], w, h, Math.round(at[1] + r[1] + 1), 0), over: true },
+  at,
+  r,
+});
+/** Le nid géant du dragon, et celui de branches du Perchoir. */
+export const GREAT_NESTS = {
+  dragon: nest(2, 0, 0, 118, 96, [120, 0], [58, 42], [32, 21]),
+  flying: nest(4, 410, 0, 92, 69, [504, 0], [45.9, 30.8], [25.6, 15.3]),
 } as const;
 
 /** Les machines de la Centrale du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS. */
@@ -462,13 +544,24 @@ export const POWER_PLANT = {
 
 /**
  * Le nid de chaque type (14 décembre 2026 : « il faut adapter chaque tatami pour chaque type », puis « les tatamis, ils
- * rendent un peu chelou dans l'intégration ») : la planche du joueur, 3 × 3 cases par nid, et dessous le même en 2 × 2
- * là où la place manque (SMALL_BED, en rangées). Dans l'ordre de sa planche.
+ * rendent un peu chelou dans l'intégration ») : la planche du joueur, 60 px de large, et 48 px là où la place manque.
+ * Pour chacun, dans l'ordre de sa planche : la hauteur de l'image, le milieu du creux, ses demi-axes, en grand puis en petit.
  */
+const HOLLOWS = [
+  [[40, 31, 15, 15.4, 9.2], [32, 24.8, 12, 12.3, 7.3]], [[45, 30.7, 20.6, 15.6, 8.8], [36, 24.6, 16.5, 12.5, 7.1]], [[47, 30.5, 24, 16.3, 9.4], [37, 24.4, 19.2, 13, 7.5]],
+  [[44, 31, 20.8, 14, 8.1], [35, 24.8, 16.6, 11.2, 6.4]], [[44, 30.1, 17.1, 16.1, 10.3], [35, 24.1, 13.7, 12.9, 8.2]], [[43, 30.4, 19.3, 13, 7.6], [34, 24.3, 15.4, 10.4, 6]],
+  [[44, 30, 17.3, 18.3, 11.5], [35, 24, 13.8, 14.7, 9.2]], [[47, 29.8, 23, 16.1, 8], [38, 23.8, 18.4, 12.8, 6.4]], [[44, 30.3, 19.1, 15.7, 8.5], [35, 24.3, 15.3, 12.6, 6.8]],
+  [[49, 30.3, 22.9, 18.4, 10.2], [39, 24.2, 18.3, 14.7, 8.2]], [[46, 30, 21.8, 15.1, 8.8], [37, 24, 17.5, 12.1, 7]], [[47, 30.1, 21.6, 14.1, 7.9], [37, 24.1, 17.3, 11.3, 6.3]],
+  [[44, 30, 20.1, 15.5, 8.7], [36, 24, 16.1, 12.4, 7]], [[47, 29.7, 23.4, 16.4, 9.5], [38, 23.7, 18.7, 13.1, 7.6]], [[47, 29.9, 22.8, 15.1, 8.8], [38, 23.9, 18.2, 12, 7]],
+  [[48, 31.1, 20.1, 15.6, 9.7], [38, 24.8, 16.1, 12.5, 7.8]], [[47, 30.2, 22.9, 16.7, 10], [38, 24.2, 18.3, 13.3, 8]], [[47, 30.8, 22.6, 15.5, 8.7], [38, 24.7, 18, 12.4, 7]],
+] as const;
 export const BEDS = Object.fromEntries(
-  (['fire', 'water', 'grass', 'electric', 'ice', 'rock', 'ground', 'poison', 'psychic', 'ghost', 'dark', 'steel', 'dragon', 'fairy', 'flying', 'bug', 'fighting', 'normal'] as const).map((type, i) => [type, t(84 + i * 3, 179)]),
-) as Record<keyof typeof URNS, Tile>;
-export const SMALL_BED = 3;
+  (['fire', 'water', 'grass', 'electric', 'ice', 'rock', 'ground', 'poison', 'psychic', 'ghost', 'dark', 'steel', 'dragon', 'fairy', 'flying', 'bug', 'fighting', 'normal'] as const).map((type, i) => [
+    type,
+    // (La toile du Spectre n'a pas de rebord : on dort dessus.)
+    HOLLOWS[i].map(([h, x, y, rx, ry], small) => nest(3, i * 62, small ? 104 : 0, small ? 48 : 60, h, type === 'ghost' ? null : [i * 62, small ? 149 : 52], [x, y], [rx, ry])),
+  ]),
+) as unknown as Record<keyof typeof URNS, readonly [big: Nest, small: Nest]>;
 
 /**
  * Les stalagmites des pièges à pics (combat/fury.ts), une par roche : la pointe au-dessus du corps

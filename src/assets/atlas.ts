@@ -104,6 +104,16 @@ function paintValley(g: CanvasRenderingContext2D): void {
     for (let i = 0; i < src.length; i += 4) img.data[i + 3] = rune(src[i], src[i + 1], src[i + 2]) ? 215 : 0;
     g.putImageData(img, x * TILE, y * TILE);
   }
+  // Le pavé des sanctuaires : les quatre cases du motif d'un seul tenant, sans quoi chacune prenait son propre contraste.
+  const [pc, pr] = LANE.paleCobble[0];
+  for (const [name, palette] of [['dark', ['#25222f', '#35323f', '#464354', '#575468']], ['dragon', ['#49536e', '#61708f', '#7b8aaa', '#97a5c2']]] as const) {
+    const [x, y] = VALLEY_ART.paving[name][0];
+    // (Deux cases libres à côté, le temps de repeindre.)
+    const spare = [(VALLEY_ART.paving.dark[0][0] + 4) * TILE, VALLEY_ART.paving.dark[0][1] * TILE] as const;
+    recolor([pc * TILE, pr * TILE, 2 * TILE, 2 * TILE], spare, palette);
+    for (let i = 0; i < 4; i++) g.drawImage(g.canvas, spare[0] + (i % 2) * TILE, spare[1] + Math.floor(i / 2) * TILE, TILE, TILE, (x + i) * TILE, y * TILE, TILE, TILE);
+    g.clearRect(...spare, 2 * TILE, 2 * TILE);
+  }
   CAVE.pebbles.forEach(({ rect }, k) => recolor(rect, [VALLEY_ART.pebbles[k].rect[0], VALLEY_ART.pebbles[k].rect[1]], ['#4e4038', '#75614f', '#9c856c', '#c4ad8e']));
 }
 

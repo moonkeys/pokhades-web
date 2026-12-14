@@ -1,7 +1,7 @@
 import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
-import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, DARK_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SMALL_BED, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
 import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
 
@@ -19,7 +19,10 @@ import type { Placer, Spot } from './placement';
 //     puis la lave, son pont et son volcan ;
 //   - à l'est, une montagne d'un seul tenant, par étages et par escaliers : la Mine au pied, l'Éboulis, le
 //     Nid du dragon, et le Perchoir enneigé au sommet ; le Sanctuaire sur son flanc ouest ;
-//   - au sud, la Dune sur son plateau de sable, et la Banquise d'un bord à l'autre.
+//   - au sud, la Dune sur son plateau de sable, et la Banquise d'un bord à l'autre ;
+//   - tout autour, au sud et à l'est, l'océan, fermé au large par une ceinture de rochers : « transition banquise, eau,
+//     et en fait ça donne de la mer, vraiment vers un océan ». La lave s'y jette. « C'est pas grave si le hub n'est pas
+//     un espace rectangulaire » : le pays a la forme de sa côte.
 //
 // Deux sortes de zones. Le relief (la montagne, la falaise, la lave, la dune, la banquise) est du paysage :
 // il est là dès que le vallon s'ouvre, avec ses escaliers, et bâtir l'habitat le peuple. On peut donc aller
@@ -47,9 +50,11 @@ const ZONES: Record<PokeType, Zone> = {
   psychic: { rect: [31, 31, 44.5, 49.5], relief: true, wave: 1, sign: [35.5, 49] },
   flying: { rect: [33, 5, 62, 31], relief: true, wave: 1, sign: [42.5, 32.8] },
   // (Le Nid du dragon prend cinq rangées à l'Éboulis : « la partie dragon, il faudra la faire plus grande ».)
-  dragon: { rect: [44.5, 31, 62, 48.5], relief: true, wave: 1, sign: [47.4, 52] },
-  rock: { rect: [44.5, 48.5, 62, 59.5], relief: true, wave: 1, sign: [45.6, 61.6] },
-  steel: { rect: [34, 49.5, 62, 70.5], relief: true, wave: 1, sign: [38.5, 62] },
+  // (Puis la montagne déborde à l'est, 14 décembre 2026 : « l'espace des dragons est tout petit […] que ça déborde sur la
+  // droite » ; sa terrasse passe de neuf cases de large à vingt-cinq.)
+  dragon: { rect: [44.5, 27, 84, 48.5], relief: true, wave: 1, sign: [58.6, 51.6] },
+  rock: { rect: [44.5, 48.5, 84, 59.5], relief: true, wave: 1, sign: [45.6, 61.6] },
+  steel: { rect: [34, 49.5, 84, 70.5], relief: true, wave: 1, sign: [38.5, 62] },
   normal: { rect: [-47, 46, -26, 57], sign: [-38.6, 60.6] },
   grass: { rect: [-23, 46, -1, 57], sign: [-10.4, 60.6] },
   fairy: { rect: [8, 46, 33, 62], sign: [18, 60.4] },
@@ -57,33 +62,37 @@ const ZONES: Record<PokeType, Zone> = {
   electric: { rect: [8, 66, 33, 84], sign: [9.4, 66.8] },
   fire: { rect: [8, 70.5, 62, 105.5], relief: true, wave: 1, sign: [12, 90] },
   ground: { rect: [11, 105.5, 62, 117], relief: true, wave: 1, sign: [20.4, 119.4] },
-  dark: { rect: [-50, 79, -39.5, 102], relief: true, wave: 0.8, sign: [-40, 102.6] },
+  // (Deux fois plus large, « qu'ils s'étalent un peu plus sur la gauche », et le Cimetière juste à son pied, dans le même
+  // axe : « qu'il se fasse une bonne jonction du coup avec le côté ténèbres et spectre ».)
+  dark: { rect: [-62, 78.5, -39.5, 102], relief: true, wave: 0.8, sign: [-44.4, 102.2] },
   water: { oval: [-30.5, 91, 8.8, 7.6], wave: 1, sign: [-19.4, 91] },
   bug: { rect: [-22, 61, 0, 98], wave: 1.4, sign: [-14, 60.8] },
-  ghost: { rect: [-47, 103, -28, 115], sign: [-34, 102.8] },
+  ghost: { rect: [-61, 99, -28, 123], sign: [-38, 103.9] },
   poison: { rect: [-24, 101, 0, 115], wave: 0.8, sign: [1.4, 105.6] },
-  ice: { rect: [-48, 116, 62, 136], relief: true, wave: 1, sign: [6.6, 119.4] },
+  ice: { rect: [-62, 116, 84, 138], relief: true, wave: 1, sign: [6.6, 119.4] },
 };
 const ORDER = Object.keys(ZONES) as PokeType[];
+/** Le sable clair de la plage : celui des îlots, dont les bords portent leur écume. */
+const BEACH: Tile = [BLOB.island.origin[0] + 1, BLOB.island.origin[1] + 1];
 
 /** Le milieu du décor de chaque zone, et le coin où flânent ses habitants (centre, demi-axes). */
 const SPOTS: Record<PokeType, { at: readonly [number, number]; floor: readonly [x: number, y: number, rx: number, ry: number] }> = {
   psychic: { at: [37.5, 42], floor: [37.5, 45.4, 4, 1] },
   flying: { at: [52, 18.5], floor: [51.5, 20.4, 4, 0.8] },
-  dragon: { at: [54, 36.5], floor: [53.4, 43, 5, 1.2] },
-  rock: { at: [53, 54], floor: [53.5, 54, 5, 1.2] },
+  dragon: { at: [61.5, 38], floor: [61.5, 44.4, 7, 1.2] },
+  rock: { at: [61, 54], floor: [60, 54, 8, 1.2] },
   steel: { at: [51, 64], floor: [45, 64.6, 6, 1.4] },
   normal: { at: [-36.5, 51.5], floor: [-38, 54, 5.5, 1.4] },
   grass: { at: [-12, 51.5], floor: [-12, 55.4, 8, 0.6] },
   fairy: { at: [20.5, 54], floor: [20.5, 58, 5, 0.8] },
   fighting: { at: [-36.5, 69], floor: [-36.5, 73.6, 7, 0.8] },
   electric: { at: [20, 75], floor: [19, 80, 6, 1] },
-  fire: { at: [51, 88], floor: [19, 94, 7, 2.4] },
+  fire: { at: [52, 88], floor: [19, 94, 7, 2.4] },
   ground: { at: [36, 111], floor: [34, 111.6, 9, 1.4] },
-  dark: { at: [-44.5, 90], floor: [-44.5, 93, 2, 1.2] },
+  dark: { at: [-50.5, 89], floor: [-50.5, 94.4, 5, 1.4] },
   water: { at: [-30.5, 91], floor: [-30.5, 97, 4.5, 0.6] },
   bug: { at: [-10.5, 78], floor: [-10.5, 78, 5, 3] },
-  ghost: { at: [-37.5, 109], floor: [-37.5, 112.6, 6, 0.7] },
+  ghost: { at: [-45, 112], floor: [-42, 112.6, 9, 0.8] },
   poison: { at: [-12, 108], floor: [-12, 106.4, 5, 0.6] },
   ice: { at: [4, 127], floor: [4, 121.6, 7, 0.9] },
 };
@@ -97,7 +106,7 @@ const DIRT: readonly (readonly (readonly [number, number])[])[] = [
   [[-20, 21], [-29, 24], [-36, 30], [-37, 37], [-33, 42], [-26.5, 45.4], [-24.4, 50], [-24.4, 58.8]],
   [[-41, 58.8], [-24.4, 58.8], [-10, 58.8], [2, 58.8]],
   [[-24.4, 58.8], [-24.4, 70], [-24.4, 80], [-21, 86], [-20.6, 94], [-25.6, 101], [-26, 108], [-26, 113.4]],
-  [[-43.4, 101.6], [-34, 101.6], [-25.6, 101]],
+  [[-50, 102.2], [-41, 102.6], [-33, 102.2], [-25.6, 101]],
   [[-36.4, 77.6], [-36.4, 79.2], [-30, 79.6], [-24.4, 79]],
   [[18, 21], [26, 23], [32.4, 27], [34.2, 33], [35.6, 37]],
   [[20.5, 43.6], [20.5, 52], [20.5, 63.4]],
@@ -122,9 +131,9 @@ export const VALLEY_LANDING = { x: 20, y: 47 } as const;
  */
 const STAIRS: readonly (readonly [level: number, x: number, y: number])[] = [
   [1, 41, 31], [2, 48, 29], [3, 51.5, 23],
-  [1, 48, 58], [2, 53, 47],
-  [1, -44, 100],
-  [1, 47, 97], [2, 51, 92],
+  [1, 51, 59], [2, 61.5, 48],
+  [1, -50, 100],
+  [1, 52, 96],
   [1, 17, 116], [1, 44, 116],
 ];
 /**
@@ -133,8 +142,8 @@ const STAIRS: readonly (readonly [level: number, x: number, y: number])[] = [
  * Vues de derrière : une seule rangée, qui monte vers le sud.
  */
 const NORTH_STEPS: readonly (readonly [x: number, y: number])[] = [[19, 107], [30, 107], [48, 107]];
-/** Les marches vers la Banquise : au bout de la route, à la porte sud du Cimetière, au bout du Marais (colonnes de gauche). */
-const SNOW_STEPS = [2, 4, -38, -8] as const;
+/** Les marches vers la Banquise : au bout de la route, à la porte sud du Cimetière, au bout du sentier et du Marais (colonnes de gauche). */
+const SNOW_STEPS = [2, 4, -51, -26, -8] as const;
 
 /** Bruit de valeur lisse (0 à 1) : le réseau de hash2, interpolé en douceur. */
 export function smoothNoise(x: number, y: number, salt: number): number {
@@ -165,6 +174,25 @@ export function smoothLane(pts: readonly (readonly [number, number])[]): [number
   return out;
 }
 
+/**
+ * La côte (14 décembre 2026) : l'océan à l'est de `x` et au sud de `y`, au coin arrondi ; au nord-est, une anse s'arrête à
+ * `north`. Rend la distance (en cases) de la case à la mer, vers l'intérieur des terres ; négative au large.
+ */
+const COAST = { x: 67.6, y: 135.4, north: 77, r: 10 } as const;
+function inland(x: number, y: number): number {
+  const a = COAST.x - x - 0.5 + wave(x / 1.3, y / 1.3, 131) * 1.5;
+  const b = COAST.y - y - 0.5 + wave(x / 1.6, y / 1.6, 137) * 1.9;
+  const { r } = COAST;
+  const d = a < r && b < r ? r - Math.hypot(r - a, r - b) : Math.min(a, b);
+  return Math.max(d, COAST.north - y - 0.5 + wave(x / 1.3, y / 1.3, 139));
+}
+/** Les glaces à la dérive et les îlots du large (centre, demi-axes) : on y monte à la nage. */
+const FLOES: readonly (readonly [number, number, number, number])[] = [[-38, 143, 3.4, 2], [-14, 145.4, 2.6, 1.7], [13, 142.6, 4.4, 2.3], [34, 146, 2.8, 1.8], [55, 143.6, 3.6, 2.1]];
+const floeAt = (x: number, y: number) => FLOES.some(([cx, cy, rx, ry]) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 1);
+const seaAt = (x: number, y: number) => inland(x, y) < 0 && !floeAt(x, y);
+/** La plage, entre le pied de la montagne, l'île du volcan, la Dune et la mer. */
+const beachAt = (x: number, y: number) => y >= 69 && y < 118 && x >= 58 && !seaAt(x, y) && zoneAt(x, y) === null;
+
 const inZone = (z: Zone, x: number, y: number, salt: number): boolean => {
   const w = z.wave ?? 0;
   const px = x + 0.5 + (w ? wave(x, y, salt) * w : 0);
@@ -179,7 +207,7 @@ function zoneAt(x: number, y: number): PokeType | null {
   const key = (y + 200) * 1024 + x + 200;
   let hit = zoneCache.get(key);
   if (hit === undefined) zoneCache.set(key, (hit = // (Les reliefs ondulent ensemble : chacun de son côté, ils laissaient des trous d'herbe entre deux.)
-    ORDER.find((t, i) => inZone(ZONES[t], x, y, 300 + (ZONES[t].relief ? 0 : i * 41))) ?? null));
+    inland(x, y) < 0 ? null : (ORDER.find((t, i) => inZone(ZONES[t], x, y, 300 + (ZONES[t].relief ? 0 : i * 41))) ?? null)));
   return hit;
 }
 
@@ -206,6 +234,8 @@ const onPaved = (x: number, y: number) => PAVED.some(([x0, y0, x1, y1]) => x >= 
 export const valleyZone = (mx: number, my: number): PokeType | null => zoneAt(Math.floor(mx) - HUB.x, Math.floor(my) - HUB.y);
 /** Est-on au vallon (passé le lac, ou sur la montagne de l'est) ? La caméra y prend du recul (main.ts). */
 export const inValley = (mx: number, my: number): boolean => my - HUB.y > 43.5 || valleyZone(mx, my) !== null;
+/** Le bord de la Banquise, d'un bout à l'autre, et son coude au pied du Cimetière : toujours ouvert. */
+const ledgeOpen = (x: number, y: number) => (x >= -28 && x < 14 && y >= 115 && y < 120) || (x >= -61 && x < -28 && y >= 121 && y < 127) || (x >= -31 && x < -25 && y >= 115 && y < 127);
 
 /** Cette case de la carte est-elle ouverte (generate, `open`) : une zone bâtie, un relief, une route ou son bas-côté ? */
 export function valleyOpen(habitats: readonly string[]): ((x: number, y: number) => boolean) | undefined {
@@ -216,8 +246,8 @@ export function valleyOpen(habitats: readonly string[]): ((x: number, y: number)
     // (Au bord du lac, les chemins rejoignent la berge ; au nord, le Perchoir commence plus haut que le lac.)
     const t = zoneAt(x, y);
     if (t && (ZONES[t].relief ? reliefOpen(t, x, y) : habitats.includes(t))) return true;
-    // (Et le bord de la Banquise, d'un bout à l'autre : sa marche de neige et sa paroi, snowEdge.)
-    if (y >= 115 && y < 120 && x >= -49 && x < 14) return true;
+    // (Et le bord de la Banquise, d'un bout à l'autre : sa marche de neige et sa paroi, snowEdge ; la mer, et sa plage.)
+    if (ledgeOpen(x, y) || inland(x, y) < 0 || beachAt(x, y)) return true;
     return (roadMap().get(cellKey(x, y)) ?? 9) < 2.4;
   };
 }
@@ -229,9 +259,12 @@ const flank = (y: number) => (y < 20 ? 37 + (20 - y) * 0.76 : y < 35 ? 37 : 45.5
 
 /** L'étage voulu d'une case, avant les terrasses (reliefOf recule ce qui serait trop raide). */
 function levelAt(x: number, y: number): number {
-  const px = x + 0.5 + wave(x, y, 71) * 0.9;
-  const py = y + 0.5 + wave(x, y, 83) * 0.7;
-  const east = 61;
+  // (Les deux sanctuaires et le volcan ont le bord plus net : à l'ondulation des autres, une dent de roche poussait à côté
+  // de chaque escalier.)
+  const calm = x < -38 || y > 78 ? 0.35 : x > 44 && y > 40 ? 0.6 : 1;
+  const px = x + 0.5 + wave(x, y, 71) * 0.9 * calm;
+  const py = y + 0.5 + wave(x, y, 83) * 0.7 * calm;
+  const east = py < 29.5 ? 61 : 79;
   // La montagne : trois terrasses au Perchoir, deux sous le Nid du dragon, une à l'Éboulis.
   // (Des ovales emboîtés, un peu carrés : en rectangles, la première version faisait une pyramide à degrés.)
   const oval = (cx: number, cy: number, rx: number, ry: number) => Math.abs((px - cx) / rx) ** 2.5 + Math.abs((py - cy) / ry) ** 2.5 < 1;
@@ -239,27 +272,29 @@ function levelAt(x: number, y: number): number {
     // (Trois terrasses larges au Perchoir, au lieu de quatre corniches : tout leur flanc ouest était hors d'atteinte,
     // et les Vol s'entassaient au sommet, « tous au même endroit ».)
     if (oval(51.6, 17.8, 6.6, 5)) return 3;
-    if (oval(50.6, 19.8, 9.8, 8.8) || oval(54.6, 39.2, 9, 8.6)) return 2;
+    if (oval(50.6, 19.8, 9.8, 8.8) || oval(61.5, 40.2, 14.6, 8.4)) return 2;
     // (Et un palier droit au sud-ouest : l'escalier du Sanctuaire ne se taille pas dans un rebord en biais.)
     if (px > 38 && px < 46 && py > 24 && py < 31) return 1;
-    if (oval(50.6, 21.6, 13.6, 12.6) || oval(56, 45.6, 11.4, 14)) return 1;
+    if (oval(50.6, 21.6, 13.6, 12.6) || oval(61.5, 44.8, 17, 14.8)) return 1;
   }
   // La Falaise, au-dessus du Cimetière : un seul plateau, d'un bout à l'autre (deux marches n'y laissaient rien loger).
-  if (oval(-45, 89.4, 5.9, 11)) return 1;
-  // Le volcan sur son île, et le bourrelet de son cratère.
+  if (oval(-50.5, 89.4, 10.6, 11)) return 1;
+  // Le socle du volcan, sur son île (le cône lui-même est un décor : VOLCANO).
   // (Plus petit que son île : on en fait le tour à pied, entre la roche et la lave.)
-  if (oval(51.8, 87.6, 8.6, 9)) return oval(52.6, 85, 4.8, 4) ? 3 : oval(52.4, 86.6, 6.8, 6.6) ? 2 : 1;
+  if (oval(52, 88, 10.4, 9)) return 1;
   // Le plateau de la Dune.
   if (px > 12.6 && px < 61 && y >= 107 && py > 106.4 + Math.max(0, 15 - px) && y < 116) return 1;
   return 0;
 }
 
 /** La rivière de lave : son tracé autour du volcan, et sa demi-largeur. */
-const LAVA = { line: [[62, 73.4], [52, 73.2], [44, 75], [38.4, 80], [34.6, 87], [34.2, 94], [37.6, 100], [46, 102.4], [56, 102.6], [62, 102.6]], r: 2.5 } as const;
+// (Ses deux bras se jettent dans la mer, à l'est : le volcan est une vraie île.)
+const LAVA = { line: [[74, 82], [67, 79], [60, 75.8], [51, 74.4], [43.6, 76], [38, 80.6], [34.6, 87], [34.2, 94], [37.6, 100], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
 /** Le pont de pierre : sa rangée de garde-corps, ses colonnes. */
-const BRIDGE = { x0: 29, x1: 41, y: 92 } as const;
+const BRIDGE = { x0: 29, x1: 29 + STONE_BRIDGE.cols, y: 92 } as const;
 /** Le bord de la banquise, en contrebas : la rangée du rebord (il serpente d'une case). */
-const snowEdge = (x: number) => (SNOW_STEPS.some((s) => Math.abs(x - s) < 5) ? 115 : 115 + (smoothNoise(x / 7, 3.3, 97) > 0.58 ? 1 : 0));
+// (Devant le Cimetière, il descend de six rangées : « la banquise en bas est très grande, on peut empiéter sur son espace ».)
+const snowEdge = (x: number) => (x < -28 ? 122 : SNOW_STEPS.some((s) => Math.abs(x - s) < 5) ? 115 : 115 + (smoothNoise(x / 7, 3.3, 97) > 0.58 ? 1 : 0));
 
 /**
  * L'ambiance de chaque zone (WorldMap.zones, renderer.ts) : une teinte posée en douceur sur son cadre, et ses
@@ -288,6 +323,14 @@ const ZONE_LOOK: Record<PokeType, Pick<AmbientZone, 'tint' | 'alpha' | 'particle
 };
 
 /**
+ * Où l'on dort : le bas du creux d'un nid (le ventre du dormeur s'y pose), sa demi-largeur en px, et sa hauteur au-dessus
+ * du sol pour un coussin. Les trop gros n'y tiennent pas ; libre, le joueur s'y niche ([E], run/camp.ts).
+ */
+export interface Bed extends Spot {
+  half: number;
+  top?: number;
+}
+/**
  * Un habitat bâti, où run/camp.ts loge ses habitants : `floor`, le coin où ils flânent (centre et demi-axes),
  * leurs couches (BEDS), leur mare, leurs mannequins, et leur urne à nectar.
  */
@@ -295,7 +338,7 @@ export interface ValleyHome {
   habitat: Habitat;
   at: Spot;
   floor: { x: number; y: number; rx: number; ry: number };
-  beds: Spot[];
+  beds: Bed[];
   pond: Spot | null;
   dummies: Spot[];
   urn: Spot | null;
@@ -342,6 +385,7 @@ class Valley {
   /** Les cases réservées : on y marche, mais rien ne s'y pose (couches, passerelles, rives). */
   private readonly kept = new Set<number>();
   private readonly snow: Uint8Array;
+  private readonly sea: Uint8Array;
   private readonly ring: readonly number[];
   private draws = 0;
   private salt = 0;
@@ -357,6 +401,7 @@ class Valley {
     this.mine = new Uint8Array(N);
     this.rim = new Uint8Array(N);
     this.snow = new Uint8Array(N);
+    this.sea = new Uint8Array(N);
     const W = this.W;
     this.ring = [1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1];
   }
@@ -417,16 +462,20 @@ class Valley {
     world.lanes ??= [];
     world.faces ??= [];
     this.clear();
+    this.ocean();
     this.soils();
     this.relief();
-    // Au pied est de la montagne, un passage toujours libre, du nord du Perchoir à la mine.
-    this.each(60, 2, 64, 62, (_x, _y, k) => {
-      if (this.mine[k] && !this.height(k) && !this.rim[k]) this.kept.add(k);
-    });
+    // Au pied est de la montagne, un passage toujours libre, du nord du Perchoir à la mine, en contournant les dragons.
+    for (const [x0, y0, x1, y1] of [[60, 2, 64, 31], [60, 26, 84, 31], [78, 26, 84, 66]] as const) {
+      this.each(x0, y0, x1, y1, (_x, _y, k) => {
+        if (this.mine[k] && !this.height(k) && !this.rim[k]) this.kept.add(k);
+      });
+    }
     this.lava();
     this.paths();
     this.snowfield();
     this.frozenWoods();
+    this.beach();
     const before = walkable(world);
     const built = HABITATS.filter((h) => this.habitats.includes(h.type));
     const homes = built.map((h) => {
@@ -468,15 +517,20 @@ class Valley {
     const under: { tile: Tile; x: number; y: number }[] = [];
     useGrid(this.W, this.H);
     cleanThin(this.snow, () => false);
+    const dry = this.sea.map((v) => (v ? 0 : 1));
     for (let i = 0; i < this.snow.length; i++) {
-      if (!this.snow[i]) continue;
       const [x, y] = [i % this.W, (i / this.W) | 0];
-      under.push({ tile: blobTile(this.snow, x, y, BLOB.snow), x, y });
+      // La mer (ses rides d'écume près du bord, unie au large), et sous chaque case de côte : la neige a des bords à jour ; ailleurs, le sable des îlots, qui porte déjà
+      // son liseré d'écume.
+      const shore = !this.sea[i] && [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < this.W && y + dy >= 0 && y + dy < this.H && this.sea[i + dx + dy * this.W]));
+      if (this.sea[i]) under.push({ tile: inland(x - HUB.x, y - HUB.y) + smoothNoise(x / 3, y / 3, 149) * 2 > -2.4 ? SEA.calm : SEA.flat, x, y });
+      else if (shore) under.push({ tile: this.snow[i] ? SEA.calm : blobTile(dry, x, y, BLOB.island), x, y });
+      if (this.snow[i]) under.push({ tile: blobTile(this.snow, x, y, BLOB.snow), x, y });
     }
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map(back), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -565,6 +619,62 @@ class Valley {
     world.flat = world.flat.filter((f) => !mine[f.y * this.W + f.x]);
   }
 
+  /**
+   * L'océan (seaAt), jusqu'au bord de la carte : on y nage partout, jusqu'à une ceinture de rochers au large (« et c'est
+   * bloqué autour par des rochers dans l'eau »). Quelques récifs entre les glaces.
+   */
+  private ocean(): void {
+    const { world, W, H, sea } = this;
+    useGrid(W, H);
+    for (let i = 0; i < sea.length; i++) sea[i] = seaAt((i % W) - HUB.x, ((i / W) | 0) - HUB.y) ? 1 : 0;
+    cleanThin(sea, () => false);
+    world.sea = sea;
+    world.pools ??= new Uint8Array(W * H);
+    const rim = (x: number, y: number) => Math.min(x, y, W - 1 - x, H - 1 - y) - 3.2 + wave(x, y, 151) * 1.3;
+    const belt: number[] = [];
+    for (let i = 0; i < sea.length; i++) {
+      if (!sea[i]) continue;
+      const [x, y] = [i % W, (i / W) | 0];
+      this.mine[i] = 0;
+      world.water[i] = world.pools[i] = 1;
+      world.tall[i] = world.path[i] = 0;
+      const d = rim(x, y);
+      world.inside[i] = world.reachable[i] = d >= 0 ? 1 : 0;
+      if (d >= 0) this.unblock(i);
+      else this.block(i);
+      if (d < 0 && [1, -1, W, -W].some((s) => sea[i + s] && rim((i + s) % W, ((i + s) / W) | 0) >= 0)) belt.push(i);
+    }
+    // (Plus rien de la forêt qui poussait là, ni les arbres du bord, qui dépassent de la carte.)
+    const on = (o: { x: number; y: number }) => {
+      const x = Math.min(W - 1, Math.max(0, Math.floor(o.x / TILE)));
+      const y = Math.min(H - 1, Math.max(0, Math.floor((o.y - 1) / TILE)));
+      return sea[y * W + x] === 1;
+    };
+    world.objects = world.objects.filter((o) => !on(o));
+    world.flat = world.flat.filter((f) => !sea[f.y * W + f.x]);
+    const [big, small] = PROPS.waterRocks;
+    const rock = (sp: SpriteDef, x: number, y: number) => world.objects.push({ sprite: sp, x: x * TILE + (sp === big ? TILE : TILE / 2), y: (y + 1) * TILE, fades: false });
+    let last = -9;
+    for (const i of belt) {
+      const [x, y] = [i % W, (i / W) | 0];
+      const roll = hash2(x, y, 157);
+      // (Jetés en vrac, à une case près : alignés, ils faisaient un mur.)
+      const [jx, jy] = [Math.floor(hash2(x, y, 158) * 3) - 1, Math.floor(hash2(x, y, 159) * 3) - 1];
+      if (roll < 0.36 && Math.abs(i - last) > 1 && (i - last) % W !== 0) {
+        rock(big, x + jx, y + jy);
+        last = i;
+      } else if (roll < 0.8) rock(small, x + jx, y + jy);
+    }
+    this.all((x, y, i) => {
+      if (!sea[i] || !world.inside[i] || hash2(x, y, 163) > 0.012 || inland(x, y) > -3) return;
+      const sp = hash2(x, y, 164) < 0.5 ? big : small;
+      const cells = sp === big ? [i, i + 1] : [i];
+      if (cells.some((c) => !sea[c] || !world.inside[c])) return;
+      rock(sp, x + HUB.x, y + HUB.y);
+      for (const c of cells) this.block(c, false);
+    });
+  }
+
   /** Le sol du relief : la roche de la montagne, celle du volcan et de la Falaise, la cendre, le sable. */
   private soils(): void {
     const { world, mine } = this;
@@ -580,9 +690,11 @@ class Valley {
     const ash = of(['fire']);
     const sand = of(['ground'], 1);
     const dark = of(['dark']);
+    // La plage : le sable clair des îlots, qui passe un peu sous la neige et sous la cendre d'à côté.
+    const shore = this.mask((x, y, k) => mine[k] === 1 && !dark[k] && !rock[k] && !sand[k] && !ash[k] && y >= 69 && y < 120 && x >= 58);
     // Les sols du relief se touchent sans herbe entre eux (lanes.edge), et la neige compte avec eux.
-    const edge = this.mask((x, y, k) => Boolean(rock[k] || ash[k] || sand[k] || dark[k] || onPaved(x, y) || (mine[k] && zoneAt(x, y) === 'ice')));
-    world.lanes!.push({ mask: rock, fill: [VALLEY_ART.rock], edge }, { mask: dark, fill: [VALLEY_ART.darkRock], edge }, { mask: ash, fill: GROUND.ash, edge }, { mask: sand, fill: LANE.sand, edge });
+    const edge = this.mask((x, y, k) => Boolean(rock[k] || ash[k] || sand[k] || dark[k] || shore[k] || this.sea[k] || onPaved(x, y) || (mine[k] && ['ice', 'ghost'].includes(zoneAt(x, y) ?? ''))));
+    world.lanes!.push({ mask: rock, fill: [VALLEY_ART.rock], edge }, { mask: dark, fill: [VALLEY_ART.darkRock], edge }, { mask: ash, fill: GROUND.ash, edge }, { mask: sand, fill: LANE.sand, edge }, { mask: shore, fill: [BEACH], edge });
     // La neige : le Perchoir (la Banquise et la forêt gelée ensuite, snowfield).
     this.all((x, y, k) => {
       if (mine[k] && zoneAt(x, y) === 'flying') this.snow[k] = 1;
@@ -681,10 +793,17 @@ class Valley {
     });
     // Le bord de la Banquise : le pays s'arrête à une marche de neige, en contrebas (le joueur : « accessible par un
     // escalier central »). Un rebord et sa paroi, sans étage : tout le sud aurait dû monter d'un cran.
-    const ledge = this.mask((x, y) => x < 14 && x >= -50 && y <= snowEdge(x));
+    const ledge = this.mask((x, y) => x < 14 && y <= snowEdge(x));
     cleanThin(ledge, () => false);
-    this.each(-50, 112, 12, 119, (x, y, k) => {
-      if (!ledge[k] || ledge[k + W]) return;
+    this.each(-HUB.x + 3, 112, 12, 126, (x, y, k) => {
+      if (!ledge[k] || !this.ring.some((d) => !ledge[k + d])) return;
+      if (ledge[k + W]) {
+        // (Le coude, entre le Cimetière et le Marais : un rebord sans paroi.)
+        if (!world.inside[k]) return;
+        rim[k] = 1;
+        this.decal(blobTile(ledge, x + HUB.x, y + HUB.y, BLOB.cliffSnow), x, y);
+        return;
+      }
       const step = SNOW_STEPS.some((s) => x === s || x === s + 1);
       const tile = blobTile(ledge, x + HUB.x, y + HUB.y, BLOB.cliffSnow);
       for (const n of [k, k + W]) if (world.inside[n]) rim[n] = 1;
@@ -739,46 +858,40 @@ class Valley {
     const { world, W, mine, rim } = this;
     const line = smoothLane(LAVA.line);
     const onBridge = (x: number, y: number) => x >= BRIDGE.x0 && x < BRIDGE.x1 && y > BRIDGE.y && y < BRIDGE.y + 3;
-    // (Elle sort de la carte à l'est : elle va jusqu'au bout des cases ouvertes.)
-    const river = this.mask((x, y, k) => Boolean(mine[k]) && !rim[k] && !world.cliff?.[k] && zoneAt(x, y) === 'fire' && (line.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < LAVA.r + wave(x, y, 53) * 0.5) || (x >= 54 && x < 57 && y > 95 && y < 102)));
-    const crater = this.mask((_x, _y, k) => !rim[k] && this.height(k) === 3 && world.cliff2?.[k] === 2 && Math.abs((k % W) - HUB.x - 52) < 7 && ((k / W) | 0) - HUB.y > 75);
+    // (Ses deux bras vont jusqu'à la mer, et s'y jettent.)
+    const { sea } = this;
+    const river = this.mask((x, y, k) => Boolean(mine[k]) && !rim[k] && !world.cliff?.[k] && (zoneAt(x, y) === 'fire' || beachAt(x, y)) && line.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < LAVA.r + wave(x, y, 53) * 0.5));
     useGrid(W, this.H);
     world.lava = new Uint8Array(W * this.H);
-    for (const m of [river, crater]) {
-      cleanThin(m, () => false);
-      this.all((x, y, k) => {
-        if (!m[k]) return;
-        world.lava![k] = 1;
-        // (Sans fond de lave dessous : il dépassait, en carrés rouges, au dos des berges arrondies.)
-        this.decal(blobTile(m, x + HUB.x, y + HUB.y, BLOB.lava), x, y);
-        if (onBridge(x, y)) this.kept.add(k);
-        else this.block(k);
-        world.tall[k] = 0;
-      });
-    }
-    // Le cratère fume, d'une fumée lourde et sombre.
-    world.chimneys!.push({ x: (52.6 + HUB.x) * TILE, y: (86.4 + HUB.y) * TILE, color: '#6b5a58', size: 2.1 });
-    // La coulée : du cratère à la rivière, par le flanc est, une cascade de lave par marche.
-    const falls = new Map<number, number>();
-    this.each(54, 84, 57, 100, (x, y, k) => {
-      if (x === 55 && world.faces!.some((f) => f.x === x + HUB.x && f.y === y + HUB.y)) falls.set(y, this.height(k));
+    cleanThin(river, () => false);
+    // (À l'embouchure, pas de berge : la mer compte comme de la lave pour ses bords.)
+    const flow = river.map((v, k) => (v || sea[k] ? 1 : 0));
+    this.all((x, y, k) => {
+      if (!river[k]) return;
+      world.lava![k] = 1;
+      // (Sans fond de lave dessous : il dépassait, en carrés rouges, au dos des berges arrondies.)
+      this.decal(blobTile(flow, x + HUB.x, y + HUB.y, BLOB.lava), x, y);
+      if (onBridge(x, y)) this.kept.add(k);
+      else this.block(k);
+      world.tall[k] = 0;
+      // Là où elle touche l'eau, la vapeur monte, et la roche se fige en récifs.
+      if (!sea[k + 1]) return;
+      if ((y & 1) === 0) world.chimneys!.push({ x: (x + 1.2 + HUB.x) * TILE, y: (y + 0.5 + HUB.y) * TILE, color: '#e8ecf2', size: 1.5 });
+      if (hash2(x, y, 167) < 0.6 && sea[k + 2]) {
+        world.objects.push({ sprite: PROPS.waterRocks[1], x: (x + 1.5 + Math.floor(hash2(x, y, 168) * 2) + HUB.x) * TILE, y: (y + 1 + HUB.y) * TILE, fades: false });
+      }
     });
-    // (Rien que sous ses cascades : au-dessus, sur les marches, on barrait la roche nue.)
-    const top = Math.min(...falls.keys()) - 2;
-    this.each(54, top, 57, 100, (_x, _y, k) => {
-      if (mine[k]) this.block(k);
-    });
-    for (const y of falls.keys()) this.put(VALLEY_ART.lavaFall, 55.5, y + 1.6, false);
-    // Le pont : garde-corps, tablier de deux rangées, garde-corps et son arche.
-    const b = VALLEY_ART.bridge;
+    this.put(STONE_BRIDGE.front, (BRIDGE.x0 + BRIDGE.x1) / 2, BRIDGE.y + 4, false);
+    // Le volcan du joueur (VOLCANO), sur son socle : endormi tant que la Coulée de lave n'est pas bâtie, il fume ; puis il
+    // s'éveille sous nos yeux.
+    const lit = this.habitats.includes('fire');
+    this.put(lit ? VOLCANO.awake : VOLCANO.asleep, 52, 90);
+    world.chimneys!.push({ x: (52 + HUB.x) * TILE, y: (82.8 + HUB.y) * TILE, color: lit ? '#6b5a58' : '#8d8682', size: lit ? 2.1 : 1.2 });
+    // Le pont du joueur (STONE_BRIDGE) : garde-corps, tablier de deux rangées, garde-corps et son arche, la lave dessous.
     for (let x = BRIDGE.x0; x < BRIDGE.x1; x++) {
-      const col = b.col + ((x - BRIDGE.x0) % b.cols);
-      const row = (r: number, y: number) => this.decal([col, r], x, y);
-      row(b.rail, BRIDGE.y);
-      row(b.deck, BRIDGE.y + 1);
-      row(b.deck + 1, BRIDGE.y + 2);
-      row(b.front, BRIDGE.y + 3);
-      if (river[this.k(x, BRIDGE.y + 4)]) row(b.arch, BRIDGE.y + 4);
+      const [c, r] = STONE_BRIDGE.tile;
+      for (let dy = 0; dy < STONE_BRIDGE.rows; dy++) this.decal([c + x - BRIDGE.x0, r + dy], x, BRIDGE.y + dy);
+      if (!river[this.k(x, BRIDGE.y + 4)]) this.block(this.k(x, BRIDGE.y + 4));
       for (const y of [BRIDGE.y, BRIDGE.y + 3]) this.block(this.k(x, y));
       for (const y of [BRIDGE.y + 1, BRIDGE.y + 2]) {
         this.unblock(this.k(x, y));
@@ -799,8 +912,8 @@ class Valley {
       // (Sur la roche, la neige et la cendre, pas de chemin de terre : on y marche partout.)
       const z = zoneAt(x, y);
       if (z && ZONES[z].relief) return;
-      // Le débarcadère descend à travers la Fontaine, pavée une fois bâtie.
-      if (z === 'fairy' && this.habitats.includes('fairy')) return;
+      // Le débarcadère descend à travers la Fontaine, pavée une fois bâtie ; le parvis du Cimetière est de cendre.
+      if ((z === 'fairy' || z === 'ghost') && this.habitats.includes(z)) return;
       world.path[k] = 1;
       world.tall[k] = 0;
       if (mine[k]) this.unblock(k);
@@ -813,7 +926,24 @@ class Valley {
   private snowfield(): void {
     const { mine } = this;
     this.all((x, y, k) => {
-      if (mine[k] && y >= 115 && (zoneAt(x, y) === 'ice' || (x < 12 && y > snowEdge(x)))) this.snow[k] = 1;
+      if (mine[k] && y >= 115 && (zoneAt(x, y) === 'ice' || floeAt(x, y) || (x < 12 && y > snowEdge(x)) || (x === -29 && y > 115))) this.snow[k] = 1;
+    });
+  }
+
+  /** La plage, à l'est : des palmiers, des rochers pâles, des galets. Elle est là d'office, elle n'est à personne. */
+  private beach(): void {
+    const { world, W, sea } = this;
+    this.salt = 9600;
+    this.draws = 0;
+    this.all((x, y, k) => {
+      if (!this.mine[k] || !beachAt(x, y) || world.blocked[k] || world.lava?.[k] || this.kept.has(k) || this.rim[k] || this.snow[k]) return;
+      // (Jamais au bord de l'eau ni de la lave : on prend son élan, on sort où l'on veut.)
+      const near = [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => sea[k + dx + dy * W] || world.lava?.[k + dx + dy * W] || world.blocked[k + dx + dy * W]));
+      const roll = this.rnd();
+      if (near || (x + y) % 2) return;
+      if (roll < 0.05) this.put(TREES.palm[Math.floor(this.rnd() * 2)], x + 0.5, y + 0.95);
+      else if (roll < 0.08) this.put(PROPS.paleStones[Math.floor(this.rnd() * 4)], x + 0.5, y + 0.95);
+      else if (roll < 0.13) this.put(VALLEY_ART.pebbles[Math.floor(this.rnd() * 2)], x + 0.5, y + 0.8, false);
     });
   }
 
@@ -827,8 +957,8 @@ class Valley {
     this.all((x, y, k) => {
       if (world.water[k] || world.path[k] || mine[k]) return;
       const w = wave(x / 1.4, y / 1.4, 61) * 2.4;
-      const south = y > 116.5 || (y > 112 + w && x > 8 && x < 12);
-      const peak = y > 3 + w && y < 36 + w && x > flank(y) - 1.4 + w * 0.5 && !(y < 17 && x < 44);
+      const south = y > (x < -27 ? 122.5 : 116.5) || (y > 112 + w && x > 8 && x < 12);
+      const peak = y > 3 + w && y < 36 + w && x > flank(y) - 1.4 + w * 0.5 && x < 72 - Math.max(0, y - 20) + w && !(y < 17 && x < 44);
       if (south || peak) snow[k] = 1;
     });
     world.flat = world.flat.filter((f) => !snow[f.y * W + f.x] || mine[f.y * W + f.x]);
@@ -1247,49 +1377,50 @@ class Plot {
    */
   private readonly edge = (x: number, y: number): boolean =>
     [-2, -1, 0, 1, 2].some((dy) => [-2, -1, 0, 1, 2].some((dx) => this.api.rim[this.api.k(x + dx, y + dy)] === 1 || zoneAt(x + dx, y + dy) !== this.type));
-  /** La couche de son type (BEDS), au plus près de (x, y). */
+  /** Le nid de son type (BEDS), au plus près de (x, y). */
   private bed(x: number, y: number): void {
-    const { home } = this;
-    const sleepAt = (s: Spot) => {
-      this.api.place.take({ x: s.x + HUB.x, y: s.y + HUB.y });
-      home.beds.push(s);
-    };
-    const den = BEDS[this.type];
+    const [big, small] = BEDS[this.type];
     // Au Combat, le nid se pose sur le tatami, dont les cases sont déjà réservées.
-    if (this.type === 'fighting') return this.lay(den, 3, Math.round(x - 1.5), Math.round(y - 1.5), sleepAt);
-    // Trois cases sur trois, ou deux sur deux (le même en petit) là où la place manque.
-    for (const size of [3, 2]) if (this.bedOf(den, size, x, y, sleepAt)) return;
+    if (this.type === 'fighting') return this.lay(small, 3, 3, Math.round(x - 1.5), Math.round(y - 1.5));
+    // Le grand, sur quatre cases, ou le petit, sur trois, là où la place manque.
+    if (!this.bedOf(big, 4, 3, x, y, 4)) this.bedOf(small, 3, 3, x, y, 8);
   }
-  private bedOf(den: Tile, size: number, x: number, y: number, sleepAt: (s: Spot) => void): boolean {
-    const [w, h] = [size, size];
+  private bedOf(den: Nest, w: number, h: number, x: number, y: number, far: number): boolean {
     const x0 = Math.round(x - w / 2);
     const y0 = Math.round(y - h / 2);
-    for (let r = 0; r < (size === 3 ? 4 : 8); r++) {
+    for (let r = 0; r < far; r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
           if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
           const [bx, by] = [x0 + ox, y0 + oy];
-          let ok = !this.taken(bx + w / 2, by + h / 2, 2);
+          let ok = !this.taken(bx + w / 2, by + h / 2, w / 2 + 0.4);
           for (let yy = 0; yy < h && ok; yy++) for (let xx = 0; xx < w && ok; xx++) ok = this.free(bx + xx, by + yy);
           if (!ok) continue;
-          this.lay(den, size, bx, by, sleepAt);
+          this.lay(den, w, h, bx, by);
           return true;
         }
       }
     }
     return false;
   }
-  /** Pose un nid de `size` cases de côté, son coin en (bx, by). */
-  private lay(den: Tile, size: number, bx: number, by: number, sleepAt: (s: Spot) => void): void {
+  /**
+   * Pose un nid sur `w` × `h` cases, leur coin en (bx, by) : son fond au sol, son rebord avant par-dessus celui qui y dort
+   * (`Nest`). On marche dessus (13 décembre 2026 : « il faudra pouvoir marcher dessus ») ; rien d'autre ne s'y pose.
+   */
+  private lay(den: Nest, w: number, h: number, bx: number, by: number): void {
     const { world, kept } = this.api;
-    this.api.each(bx, by, bx + size, by + size, (cx, cy, k) => {
+    this.api.each(bx, by, bx + w, by + h, (_x, _y, k) => {
       world.tall[k] = 0;
-      this.api.decal([den[0] + cx - bx, den[1] + cy - by + (size === 2 ? SMALL_BED : 0)], cx, cy);
-      // On marche dessus (13 décembre 2026 : « il faudra pouvoir marcher dessus ») ; rien d'autre ne s'y pose.
       kept.add(k);
     });
-    world.flat = world.flat.filter((f) => f.x - HUB.x < bx || f.x - HUB.x >= bx + size || f.y - HUB.y < by || f.y - HUB.y >= by + size);
-    sleepAt({ x: bx + size / 2, y: by + size - 0.9 });
+    world.flat = world.flat.filter((f) => f.x - HUB.x < bx || f.x - HUB.x >= bx + w || f.y - HUB.y < by || f.y - HUB.y >= by + h);
+    const [, , nw, nh] = den.base.rect;
+    const [cx, top] = [bx + w / 2, by + (h - nh / TILE) / 2];
+    this.put(den.base, cx, top + den.base.foot / TILE, false);
+    if (den.rim) this.put(den.rim, cx, top + den.rim.foot / TILE, false);
+    const s: Bed = { x: cx + (den.at[0] - nw / 2) / TILE, y: top + (den.at[1] + den.r[1] * (den.rim ? 0.8 : 0.5)) / TILE, half: den.r[0] };
+    this.api.place.take({ x: s.x + HUB.x, y: s.y + HUB.y });
+    this.home.beds.push(s);
   }
 
   // ── À l'ouest ──
@@ -1297,8 +1428,8 @@ class Plot {
   /** Pâturage : un pré clos de bois, la grange au toit rouge au fond, des meules, une barrière au sud. */
   private normal(): void {
     this.fence(-46, 47, -27, 56, FENCES.wood, (x, y) => y === 56 && x >= -39 && x <= -37);
-    this.put(VALLEY_ART.barn, -36.4, 50.4);
-    this.keep(-39, 51, -35, 57);
+    this.put(DECOR_ART.barn, -37, 51.4);
+    this.keep(-39, 52, -35, 57);
     for (const [x, y] of [[-43.5, 50.2], [-30, 49.8], [-30.6, 53.4]] as const) {
       // Les meules : la paille du tileset en ballots de trois cases.
       this.api.each(x - 1.5, y - 1.5, x + 1.5, y + 1.5, (cx, cy, k) => {
@@ -1308,8 +1439,8 @@ class Plot {
     }
     this.bed(-43.4, 54.2);
     this.bed(-33, 54);
-    this.put(CAMP_PROPS.barrels[0], -40.6, 50.4);
-    this.put(CAMP_PROPS.barrels[1], -32.4, 50.2);
+    this.put(CAMP_PROPS.barrels[0], -41.4, 51.4);
+    this.put(CAMP_PROPS.barrels[1], -32.6, 51.2);
     this.put(CAMP_PROPS.logs, -29.6, 55.4);
     // Au milieu du pré, entre la barrière et la grange, sur son rond de terre battue.
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) this.api.decal([CAMP_PROPS.dirt.col + dx, CAMP_PROPS.dirt.row + dy], -39 + dx, 53 + dy);
@@ -1348,8 +1479,10 @@ class Plot {
   private fighting(): void {
     const { home } = this;
     this.lane((x, y) => x >= -46 && x < -27 && y >= 62 && y < 76, LANE.sand, this.api.world.path.slice());
-    this.fence(-46, 62, -27, 75, FENCES.wood, (x, y) => y === 75 && x >= -38 && x <= -35);
-    this.put(VALLEY_ART.gate, -36, 76.6, false);
+    this.fence(-46, 62, -27, 75, FENCES.wood, (x, y) => y === 75 && x >= -39 && x <= -34);
+    this.put(DECOR_ART.gate, -36, 75.96, false);
+    // (Ses piliers et ses murets arrêtent ; on passe au milieu.)
+    for (const x of [-39, -38, -35, -34]) this.api.block(this.api.k(x, 75));
     this.put(DOJO_HALL, -36.4, 67);
     this.keep(-39, 67, -34, 77);
     // (Celui du milieu, plus court : le tatami d'honneur, devant la salle, porte l'urne.)
@@ -1378,45 +1511,74 @@ class Plot {
    */
   private dark(): void {
     const { arch, statues, spire, brazier, tree, altar } = DARK_ART;
-    const X = -44.5;
-    this.put(arch, X, 84.98, false);
+    const X = -50.5;
+    // L'allée, de l'escalier à l'arche, et le parvis de l'urne : des dalles sur la roche noire.
+    const all = this.api.mask(() => true);
+    this.lane((x, y) => (x >= -52 && x < -49 && y >= 86 && y < 100) || Math.hypot((x + 0.5 - X) / 4.6, (y + 0.5 - 89.5) / 3.4) < 1, VALLEY_ART.paving.dark, all);
+    this.put(arch, X, 85.98, false);
     // (Ses deux piliers seuls arrêtent : on passe dessous, et l'on marche sur ses marches.)
-    for (const x of [-48, -47, -46, -44, -43, -42]) this.api.block(this.api.k(x, 84));
-    this.keep(-48, 79, -41, 88);
-    this.circle('dark', -45, 88);
-    this.urnAt(X, 89, 2);
-    this.keep(-46, 88, -43, 100);
+    for (const x of [-54, -53, -52, -50, -49, -48]) this.api.block(this.api.k(x, 85));
+    this.keep(-54, 80, -47, 89);
+    this.circle('dark', -51, 89);
+    this.urnAt(X, 90, 2);
+    this.keep(-52, 88, -49, 100);
     for (const side of [-1, 1]) {
-      this.put(spire, X + side * 4.5, 86.9);
-      this.put(brazier, X + side * 2.5, 90.98);
-      this.put(statues[side < 0 ? 1 : 0], X + side * 2.5, 98.4);
+      this.put(spire, X + side * 5, 86.9);
+      this.put(spire, X + side * 8, 89.9);
+      this.put(brazier, X + side * 3.5, 91.98);
+      this.put(statues[side < 0 ? 1 : 0], X + side * 3, 98.4);
     }
-    this.put(altar, -41, 94.9);
-    // (On dort au pied de l'arbre, sous la lanterne.)
-    this.put(tree, -48.5, 95.4);
-    this.bed(-47.5, 94);
-    this.scatter(PROPS.mushrooms, 4, { blocks: false, gap: 1 });
+    // L'autel d'un côté de l'allée, l'arbre à la lanterne de l'autre ; un nid au pied de chacun.
+    this.put(altar, -43.5, 92.9);
+    this.put(tree, -57, 93.9);
+    this.bed(-56, 96);
+    this.bed(-44.6, 96);
+    this.scatter(TREES.dead, 4, { gap: 2.6, where: this.edge });
+    this.scatter(VALLEY_ART.crystals.slice(1), 4, { gap: 2, where: this.edge });
+    this.scatter(PROPS.mushrooms, 6, { blocks: false, gap: 1 });
   }
-  /** Cimetière : une grille de fer noir, des rangs de stèles, des gargouilles au portail, des arbres morts. */
+  /**
+   * Cimetière, au pied de la Falaise et dans son axe : en bas de l'escalier des Ténèbres, un parvis de cendre entre deux
+   * brasiers et deux aiguilles ; la grille de fer noir ; une allée de dalles entre les stèles, jusqu'aux marches de la
+   * Banquise ; au croisement, la grande gargouille et l'urne à ses pieds.
+   */
   private ghost(): void {
-    this.lane((x, y) => x >= -46 && x < -29 && y >= 104 && y < 115, GROUND.ash, this.api.world.path.slice());
-    const gate = (x: number, y: number) => (y === 114 && x >= -38 && x <= -37) || (y === 103 && x >= -35 && x <= -33) || (x === -29 && y >= 107 && y <= 108);
-    this.fence(-46, 103, -29, 114, VALLEY_ART.ironFence, gate);
-    this.keep(-39, 103, -36, 115);
-    this.keep(-35, 103, -32, 105);
-    this.keep(-31, 107, -28, 109);
-    for (const [r, y] of [105.95, 108.95].entries()) for (const [n, x] of [-43.4, -40.6, -34.2, -31.4].entries()) this.put(GRAVES[(n + r) % 2], x, y);
-    this.put(ALTAR_PROPS.statues[0], -39.5, 113.8);
-    this.put(ALTAR_PROPS.statues[1], -34.5, 113.8);
-    this.put(ALTAR_PROPS.tall, -37.5, 105.6);
-    // Le dernier rang de stèles laisse sa place aux deux nids de toile : entre les tombes, ils ne tenaient nulle part.
-    this.bed(-42, 111.5);
-    this.bed(-32.6, 111.5);
-    // Au pied de la grande gargouille, au bout de l'allée des stèles.
-    this.urnAt(-37.5, 107.9, 1.4);
-    this.scatter([...TREES.dead, ...TREES.hollow], 4, { gap: 2.4 });
-    this.scatter(VALLEY_ART.crystals.slice(1), 3, { gap: 1.8 });
-    this.scatter(PROPS.mushrooms, 4, { blocks: false, gap: 1 });
+    const X = -50;
+    const all = this.api.mask(() => true);
+    this.lane(() => true, GROUND.ash, all);
+    const avenue = (x: number, y: number) => x >= -52 && x < -48 && y >= 99 && y < 122;
+    const cross = (x: number, y: number) => y >= 111 && y < 114 && x >= -59 && x < -28;
+    this.lane((x, y) => avenue(x, y) || cross(x, y) || Math.hypot((x + 0.5 - X) / 4.4, (y + 0.5 - 112.5) / 3.2) < 1, VALLEY_ART.paving.dark, all);
+    this.api.each(-61, 101, -28, 123, (x, y, k) => {
+      if (avenue(x, y) || cross(x, y) || y < 104) this.api.kept.add(k);
+    });
+    this.fence(-60, 104, -30, 121, VALLEY_ART.ironFence, (x, y) => ((y === 104 || y === 121) && x >= -52 && x < -48) || (x === -30 && y >= 111 && y < 114));
+    const { spire, brazier } = DARK_ART;
+    for (const side of [-1, 1]) {
+      this.put(brazier, X + side * 4, 103.4);
+      this.put(spire, X + side * 8, 103.6);
+      this.put(ALTAR_PROPS.statues[side < 0 ? 0 : 1], X + side * 2.5, 105.9);
+      this.put(ALTAR_PROPS.statues[side < 0 ? 0 : 1], X + side * 2.5, 120.9);
+    }
+    this.put(ALTAR_PROPS.tall, -50.5, 111.9);
+    this.urnAt(-50.5, 113.4, 1.4);
+    // Quatre carrés de stèles, en rangs ; par endroits, la tombe manque : un arbre mort, un nid de toile.
+    let n = 0;
+    for (const y of [107.9, 110.4, 116.4, 119]) {
+      for (const x of [-58, -55, -45, -42, -39, -36, -33]) {
+        n++;
+        if ((y === 116.4 || y === 119) && (x === -58 || x === -55 || x === -36 || x === -33)) continue;
+        if (y === 107.9 && (x === -36 || x === -33)) continue;
+        if (hash2(x, Math.floor(y), 173) < 0.12) continue;
+        this.put(GRAVES[n % 2], x, y);
+      }
+    }
+    this.bed(-56, 117.6);
+    this.bed(-34.5, 117.6);
+    this.put(DARK_ART.tree, -34, 108.9);
+    this.scatter([...TREES.dead, ...TREES.hollow], 7, { gap: 2.4 });
+    this.scatter(VALLEY_ART.crystals.slice(1), 5, { gap: 1.8 });
+    this.scatter(PROPS.mushrooms, 7, { blocks: false, gap: 1 });
   }
 
   // ── Au milieu ──
@@ -1525,17 +1687,16 @@ class Plot {
 
   /** Fontaine : un square à la française, quatre parterres d'eau et de fleurs, des haies, des cerisiers. */
   private fairy(): void {
-    const { world, block } = this.api;
     const [cx, cy] = [20, 53];
     // Les deux allées en croix et le rond de la fontaine, pavés comme la grande route.
-    const ways = (x: number, y: number) => (x >= cx - 1 && x < cx + 2) || (y >= cy - 1 && y < cy + 2) || Math.hypot((x + 0.5 - cx - 0.5) / 5.6, (y + 0.5 - cy - 0.5) / 4.2) < 1;
+    const ways = (x: number, y: number) => (x >= cx - 1 && x < cx + 2) || (y >= cy - 1 && y < cy + 2) || Math.hypot((x + 0.5 - cx - 0.5) / 6.2, (y + 0.5 - cy - 0.5) / 4.6) < 1;
     const road = this.api.mask((x, y) => onPaved(x, y));
     this.lane(ways, LANE.paleCobble, road);
     this.api.each(8, 46, 33, 62, (x, y, i) => {
       if (ways(x, y)) this.api.kept.add(i);
     });
-    world.fountains.push({ x: cx - 1 + HUB.x, y: cy - 1 + HUB.y });
-    this.api.each(cx - 1, cy - 1, cx + 2, cy + 2, (_x, _y, i) => block(i));
+    // La grande fontaine du joueur, au milieu du rond.
+    this.put(DECOR_ART.fountain, cx + 0.5, cy + 1.98);
     // La haie du tour, ouverte au bout de chaque allée.
     const hedge: [number, number][] = [];
     const [x0, y0, x1, y1] = [9, 46, 31, 60];
@@ -1552,8 +1713,8 @@ class Plot {
     this.bed(16, 56.6);
     this.bed(25.4, 56.6);
     // Sur l'allée du portique, face à la fontaine, entre les deux bancs.
-    this.urnAt(20.5, 49.6, 1.2);
-    for (const [x, y] of [[17.5, 51], [23.5, 51]] as const) this.put(TOWN_DECOR.bench, x, y);
+    this.urnAt(20.5, 49, 1.2);
+    for (const [x, y] of [[15.5, 51.4], [25.5, 51.4]] as const) this.put(TOWN_DECOR.bench, x, y);
     this.scatter([CAMP_PROPS.garden.pink], 22, { gap: 0.9, blocks: false });
     this.flowers(34, FLOWERS.slice(3));
   }
@@ -1565,23 +1726,25 @@ class Plot {
     this.keep(8, 78, 14, 81);
     this.keep(26, 66, 30, 70);
     this.put(VALLEY_ART.plant, 18.5, 76);
+    // Les deux tours de refroidissement et leur panache, les pylônes aux deux bouts de la cour.
+    for (const x of [26, 30]) {
+      this.put(DECOR_ART.tower, x, 81.9);
+      this.api.world.chimneys!.push({ x: (Math.round(x - 2) + 2 + HUB.x) * TILE, y: (76.8 + HUB.y) * TILE, color: '#f2f5fa', size: 2 });
+    }
+    this.put(DECOR_ART.pylon, 11.5, 82.2);
+    this.put(DECOR_ART.pylon, 22.5, 73.4);
     // Ses quatre cheminées fument (la bouche de chacune, sur le dessin : toutes les deux cases).
     for (let i = 0; i < 4; i++) this.api.world.chimneys!.push({ x: (18.5 + HUB.x) * TILE - 56 + i * 32, y: (76 + HUB.y) * TILE - 106, color: '#dfe4ee' });
     this.put(POWER_PLANT.turbine, 12, 72.4);
     this.put(POWER_PLANT.generator, 25.4, 73.4);
     this.put(POWER_PLANT.reactor, 28.6, 73.4);
-    this.put(VALLEY_ART.vats, 27.4, 78.4);
-    this.put(VALLEY_ART.vats, 27.4, 81.6);
-    this.put(POWER_PLANT.tanks, 23.8, 76.4);
-    this.put(POWER_PLANT.tanks, 30.4, 77.4);
+    this.put(POWER_PLANT.tanks, 23.8, 77.4);
     this.put(CAMP_PROPS.pc, 11.6, 76.2);
-    for (const [x, y] of [[10.5, 69.9], [30.5, 69.9], [10.5, 82.4], [30.5, 82.6], [16, 82.4], [23.6, 82.4]] as const) this.put(LAMP, x, y);
-    this.put(TOWN_DECOR.crates, 24.6, 79.6);
-    this.put(CAMP_PROPS.barrels[0], 24.4, 81.6);
+    for (const [x, y] of [[10.5, 69.9], [30.5, 69.9], [10.5, 82.4], [30.5, 82.6], [18.5, 82.6]] as const) this.put(LAMP, x, y);
     this.put(TOWN_DECOR.gatePost, 8.6, 77.8);
     this.put(TOWN_DECOR.gatePost, 8.6, 81.9);
-    this.bed(13.5, 80.5);
-    this.bed(23, 80.5);
+    this.bed(15.5, 80.5);
+    this.bed(21.6, 80.5);
     home.floor = { x: 17, y: 78.4, rx: 5, ry: 0.8 };
     // Devant la porte de l'usine, au milieu de la cour.
     this.urnAt(18.5, 79.4);
@@ -1590,8 +1753,8 @@ class Plot {
   private fire(): void {
     this.bed(14, 97);
     this.bed(23, 90.6);
-    // En haut de l'escalier, devant le cratère.
-    this.urnAt(49.5, 90.9, 1);
+    // En haut de l'escalier, au pied du volcan.
+    this.urnAt(52.5, 93.4, 1.4);
     for (const y of [91.4, 97.2]) {
       this.put(CAMP_PROPS.torch, 28.4, y);
       this.put(CAMP_PROPS.torch, 41.6, y);
@@ -1617,15 +1780,21 @@ class Plot {
     this.keep(36, 45, 39, 50);
     // L'urne au cœur du cercle de runes ; derrière elle, le grand cristal en lévitation au-dessus de son anneau. La sphère
     // armillaire d'un côté, le bassin de l'autre ; les colonnes à l'œil d'or au fond, les brisées devant.
-    const { ring, column, broken, sphere, basin, cushion } = PSYCHIC_ART;
+    const { ring, crystal, column, broken, bits, sphere, basin, cushion } = PSYCHIC_ART;
     const X = 37.5;
     this.circle('psychic', 37, 42);
     this.urnAt(X, 43, 2);
     this.put(ring, X, 39.4);
+    this.put(crystal, X, 39, false);
     for (const side of [-1, 1]) {
       this.put(column, X + side * 4.5, 41.4);
       this.put(broken, X + side * 4.5, 48.9);
-      this.put(cushion, X + side * 2, 46.2, false);
+      this.put(bits, X + side * 4.5, 48.95, false);
+      // Les coussins : un petit Psy y dort (CUSHIONED, run/camp.ts), ou le joueur. (« On peut marcher dessus comme ça » : on
+      // en fait maintenant le tour.)
+      const [kx, ky] = [X + side * 2.5, 46.96];
+      this.put(cushion, kx, ky);
+      home.beds.push({ x: kx, y: ky + 0.02, half: 12, top: CUSHION_TOP });
     }
     this.put(sphere, 33.5, 44.9);
     this.put(basin, 42, 45.4);
@@ -1635,11 +1804,12 @@ class Plot {
   }
   /** Perchoir : le sommet enneigé, la statue ailée et l'urne à ses pieds, un nid sur chaque terrasse, des sapins. */
   private flying(): void {
-    this.put(CAMP_PROPS.statue, 51.5, 16.4);
+    this.put(DECOR_ART.statue, 51.5, 16.9);
     this.keep(49, 17, 54, 23);
     this.urnAt(51.5, 18.9);
     this.bed(39.5, 18);
-    this.bed(56, 25.4);
+    // (Le grand nid de branches, sur la terrasse du milieu.)
+    if (!this.bedOf(GREAT_NESTS.flying, 6, 5, 56, 25, 7)) this.bed(56, 25.4);
     this.bed(44, 27);
     this.bed(56, 18.4);
     this.scatter(TREES.snowy, 9, { gap: 2.4, where: this.edge });
@@ -1648,47 +1818,51 @@ class Plot {
   }
   /**
    * Nid du dragon (« la partie dragon, je pense qu'on peut faire un peu mieux en décor »), avec les décors peints par le
-   * joueur (DRAGON_ART) : on entre entre deux Dracolosse d'or ; l'urne sur son cercle doré ; au fond, le nid géant,
-   * un dragon dedans, entre deux crocs de roche, ses œufs à côté ; le trésor d'un côté, le crâne de l'autre. (La
-   * terrasse n'a que neuf cases de large : rien n'en déborde.)
+   * joueur (DRAGON_ART) : on entre entre deux Dracolosse d'or ; l'urne sur son cercle doré, sous une colonnade
+   * en demi-cercle ; au fond, le nid géant, un dragon dedans, entre deux crocs de roche ; le trésor d'un côté, le crâne de
+   * l'autre. (« Tout est posé, c'est hyper serré, ça n'a pas de sens » : la terrasse a triplé, chaque chose a sa place.)
    */
   private dragon(): void {
-    const { nest, statues, skull, hoard, eggs, fangs } = DRAGON_ART;
-    const X = 53.5;
-    this.put(nest, X, 34.4, false);
-    const lair = { x: X, y: 35 };
-    this.api.place.take({ x: lair.x + HUB.x, y: lair.y + HUB.y });
-    this.home.beds.push(lair);
-    this.keep(50, 33, 57, 38);
-    this.circle('dragon', 53, 40);
-    this.urnAt(X, 41, 2);
-    this.keep(52, 42, 55, 49);
+    const { statues, skull, hoard, eggs, fangs, column, broken } = DRAGON_ART;
+    const X = 61.5;
+    // Le parvis : des dalles sous la colonnade, du haut de l'escalier au nid.
+    this.lane((x, y) => (Math.abs(x + 0.5 - X) < 2 && y >= 41 && y < 49) || Math.hypot((x + 0.5 - X) / 6.4, (y + 0.5 - 42.6) / 3) < 1, VALLEY_ART.paving.dragon, this.api.mask(() => true));
+    this.lay(GREAT_NESTS.dragon, 8, 6, 57, 33);
+    this.circle('dragon', 61, 42);
+    this.urnAt(X, 43, 2);
+    this.keep(60, 44, 63, 49);
     for (const side of [-1, 1]) {
-      this.put(fangs[side < 0 ? 1 : 0], X + side * 3, 33.6);
-      this.put(statues[side < 0 ? 1 : 0], X + side * 3, 46.4);
+      this.put(fangs[side < 0 ? 1 : 0], X + side * 6.5, 37.9);
+      this.put(statues[side < 0 ? 1 : 0], X + side * 3, 46.6);
+      // La colonnade, en demi-cercle ouvert sur le sud, et ses ruines.
+      this.put(column, X + side * 6.5, 46.9);
+      this.put(side < 0 ? broken : column, X + side * 9.5, 45.9);
+      this.put(column, X + side * 12, 42.9);
+      this.put(side < 0 ? column : broken, X + side * 12.5, 38.9);
     }
-    this.put(skull, 50, 41.4);
-    this.put(hoard, 56.5, 41.4);
-    this.put(eggs, 50, 37.8);
-    // Le petit nid d'écailles et d'or, au pied du grand.
-    this.bed(57.4, 37);
+    this.put(skull, 52.5, 37.9);
+    this.put(hoard, 70.5, 37.9);
+    this.put(eggs, 57.4, 41.4);
+    this.bed(54, 40.6);
+    this.bed(69, 40.6);
     const { gems } = VALLEY_ART;
-    for (const [i, [x, y]] of ([[55.4, 42.6], [57.8, 42.4], [51.9, 38.6], [49, 43], [55.4, 38.6]] as const).entries()) this.put(gems[(i * 5) % gems.length], x, y, false);
-    this.scatter(CAVE.shards, 4, { gap: 1.4, where: this.edge });
-    this.scatter(VALLEY_ART.pebbles, 4, { blocks: false, gap: 1 });
+    for (const [i, [x, y]] of ([[68, 38.6], [72.8, 38.8], [66.4, 41.2], [72, 40.6], [57, 44.4], [66.2, 44.4]] as const).entries()) this.put(gems[(i * 5) % gems.length], x, y, false);
+    this.scatter(CAVE.shards, 8, { gap: 1.4, where: this.edge });
+    this.scatter([...PROPS.boulder, ...PROPS.rockSmall], 6, { gap: 2.2, where: this.edge });
+    this.scatter(VALLEY_ART.pebbles, 8, { blocks: false, gap: 1 });
   }
   /** Éboulis : des blocs, des stalagmites et des cailloux, dévalés du palier du dragon. */
   private rock(): void {
     // D'un escalier à l'autre, un passage large et net ; l'urne au fond du cirque, adossée à ses deux blocs.
-    for (const [px, py] of smoothLane([[48, 58], [49.5, 55], [52, 52], [53, 48]])) this.keep(px - 1.5, py - 1, px + 1.5, py + 1);
-    this.urnAt(56.5, 53.4);
-    this.put(PROPS.boulder[0], 55, 51.6);
-    this.put(PROPS.boulder[0], 58, 51.6);
-    this.bed(58, 56.6);
-    this.bed(48.6, 51);
-    this.scatter([...PROPS.boulder, CAVE.rocks[0], CAVE.rocks[2]], 4, { gap: 2.4, where: this.edge });
-    this.scatter((['grey', 'brown', 'moss'] as const).map((n) => stalagmiteSprite(n)), 4, { gap: 2, where: this.edge });
-    this.scatter([...PROPS.rockSmall, CAVE.rocks[1], ...PROPS.paleStones], 6, { gap: 1.6, where: this.edge });
+    for (const [px, py] of smoothLane([[51, 59], [53, 56], [58, 53], [61.5, 49]])) this.keep(px - 1.5, py - 1, px + 1.5, py + 1);
+    this.urnAt(68.5, 53.9);
+    this.put(PROPS.boulder[0], 67, 52.1);
+    this.put(PROPS.boulder[0], 70, 52.1);
+    this.bed(73, 54.6);
+    this.bed(64, 56);
+    this.scatter([...PROPS.boulder, CAVE.rocks[0], CAVE.rocks[2]], 8, { gap: 2.4, where: this.edge });
+    this.scatter((['grey', 'brown', 'moss'] as const).map((n) => stalagmiteSprite(n)), 8, { gap: 2, where: this.edge });
+    this.scatter([...PROPS.rockSmall, CAVE.rocks[1], ...PROPS.paleStones], 10, { gap: 1.6, where: this.edge });
     this.scatter(VALLEY_ART.pebbles, 10, { blocks: false, gap: 1 });
   }
   /** Mine de fer : la galerie au pied de la falaise, sa voie ferrée jusqu'à la route, le minerai en caisses. */
@@ -1765,9 +1939,10 @@ class Plot {
     this.urnAt(5.5, 127.9);
     this.put(PROPS.iceCrystals[1], 3.6, 127.4);
     this.put(PROPS.iceCrystals[1], 7.4, 127.4);
-    for (const [x, y] of [[-10, 121.6], [-5, 120.8], [20, 121], [33, 121.6]] as const) if (this.free(Math.floor(x), Math.floor(y))) this.put(CAMP_PROPS.tepee, x, y);
+    for (const [x, y] of [[-44, 128.4], [-39, 127.4], [-10, 121.6], [-5, 120.8], [20, 121], [33, 121.6]] as const) if (this.free(Math.floor(x), Math.floor(y))) this.put(CAMP_PROPS.tepee, x, y);
     this.bed(-15, 122.4);
     this.bed(26, 122);
+    this.bed(-50, 130.6);
     // La lisière de sapins enneigés du plan, sous le rebord : serrée, et ouverte devant chaque escalier.
     const gates = world.stairs.filter((s) => s.y > HUB.y + 113).map((s) => s.x - HUB.x + 1);
     for (let x = -46; x < 61; x += 2) {
@@ -1777,6 +1952,6 @@ class Plot {
     }
     this.scatter(PROPS.iceCrystals, 18, { gap: 1.6 });
     this.scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 16, { gap: 2 });
-    this.scatter(TREES.snowy, 34, { gap: 2, where: (x, y) => Math.abs(x - 5) > 18 || y > 133 });
+    this.scatter(TREES.snowy, 34, { gap: 2, where: (x, y) => (Math.abs(x - 5) > 18 || y > 133) && inland(x, y) > 1.6 });
   }
 }

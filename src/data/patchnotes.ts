@@ -40,6 +40,43 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-14-vallon-ocean',
+    date: '14 décembre 2026',
+    title: 'Le vallon descend jusqu’à l’océan',
+    sections: [
+      {
+        title: 'Un vallon plus grand',
+        items: [
+          'La Banquise s’ouvre sur un vrai océan : on y nage entre les blocs de glace, jusqu’aux rochers du large.',
+          'Le sanctuaire des Ténèbres s’étend, et son allée descend droit dans le Cimetière.',
+          'Les dragons ont tout un plateau, entouré de colonnes, pour leur nid et leur trésor.',
+        ],
+        images: [
+          { src: '/game/patchnotes/vallon-ocean.webp', caption: 'L’océan, au sud de la Banquise', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-dragon.webp', caption: 'Le plateau des dragons', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Un volcan qui se réveille',
+        items: [
+          'Bâtis la Coulée de lave : le volcan s’éveille et crache sa lave. Sans elle, il dort en fumant.',
+          'La lave est entièrement redessinée, se jette dans la mer, et un pont de pierre l’enjambe.',
+          'Nouveaux décors : la grange du Pâturage, les tours de la Centrale, la grande fontaine, la statue du Perchoir et le portail du Tatami.',
+        ],
+        images: [{ src: '/game/patchnotes/vallon-volcan.webp', caption: 'Le volcan et son pont', kind: 'shot' }],
+      },
+      {
+        title: 'Au creux du nid',
+        items: [
+          'Un nid est vide ? Approche-toi et appuie sur E pour t’y nicher. Bouge pour te lever.',
+          'Les Pokémon dorment enfin dans leur nid, plus sur le rebord : les trop grands vont flâner.',
+          'Le cristal psychique flotte pour de vrai, et les petits Psy, comme Abra, dorment sur les coussins.',
+        ],
+        images: [{ src: '/game/patchnotes/vallon-nid.webp', caption: 'Pikachu niché à la Centrale', kind: 'shot' }],
+      },
+    ],
+  },
+  {
     id: '2026-12-14-vallon-arpente',
     date: '14 décembre 2026',
     title: 'Le vallon se visite enfin partout',

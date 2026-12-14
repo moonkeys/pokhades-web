@@ -4,7 +4,7 @@ import { hash2 } from '../core/rng';
 import type { Actor } from '../entities/actor';
 import type { Options } from '../ui/options';
 import { blobTile, useGrid, type AmbientZone, type WorldMap, type WorldObject } from '../world/generate';
-import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type Tile } from '../world/tiles';
+import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import type { FieldFx } from './fieldfx';
 import { SLOWMO_TIME, type AimPlan, type Combat } from '../combat/combat';
 import type { RoomDirector } from '../run/room';
@@ -36,6 +36,9 @@ function rgba(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
+
+/** De combien de px ce décor flotte en ce moment (SpriteDef.float). */
+const floatOf = (o: WorldObject, time: number): number => (o.sprite.float ? (Math.sin(time * 1.5 + o.x * 0.7) + 1) * o.sprite.float : 0);
 
 interface Rect {
   x: number;
@@ -298,6 +301,17 @@ export class Renderer {
     }
   }
 
+  /** Quand on est arrivé sur cette carte : les décors animés (SpriteDef.anim) jouent leur entrée à partir de là. */
+  private animFrom = -1;
+  /** Le coin de l'image du moment d'un décor, animé ou non. */
+  private stepOf(sp: SpriteDef, time: number): readonly [number, number] {
+    if (!sp.anim) return [sp.rect[0], sp.rect[1]];
+    if (this.animFrom < 0 || time < this.animFrom) this.animFrom = time;
+    const { steps, fps, loop = 0 } = sp.anim;
+    const n = Math.floor((time - this.animFrom) * fps);
+    return steps[n < steps.length ? n : loop + ((n - loop) % (steps.length - loop))];
+  }
+
   /** L'eau que `bake` peint : toute, sauf celle déjà posée en décor sur son sol (WorldMap.pools). */
   private static bakedWater(world: WorldMap): Uint8Array {
     const { pools } = world;
@@ -436,6 +450,7 @@ export class Renderer {
     if (world.cliff) this.shadeElevation(g, world);
     // Les fleurs ne sont plus cuites : elles ondulent, cf. draw().
     this.ground = canvas;
+    this.animFrom = -1;
     this.shadowMask = this.buildShadowMask(world);
     this.waves.bake(world, canvas);
     this.lava.bake(world, canvas);
@@ -1321,9 +1336,10 @@ export class Renderer {
     for (const it of items) {
       if (it.obj) {
         const o = it.obj;
-        const [sx, sy, sw, sh] = o.sprite.rect;
+        const [sw, sh] = [o.sprite.rect[2], o.sprite.rect[3]];
+        const [sx, sy] = this.stepOf(o.sprite, time);
         const dx = o.x - sw / 2;
-        const dy = o.y - o.sprite.foot;
+        const dy = o.y - o.sprite.foot - floatOf(o, time);
         if (o.sprite.grass) {
           // Vent commun aux herbes ; la touffe qu'on traverse s'agite.
           const wind = Math.sin(time * 1.6 - (o.x / TILE) * 0.45 - (o.y / TILE) * 0.2) * 1.6;
@@ -1344,7 +1360,7 @@ export class Renderer {
         // Arbre devant le joueur qui le cache : translucide, comme l'« x-ray » du jeu 3D.
         // Pareil pour tout grand décor (hutte, maison, tipi, étal… au moins deux cases de haut),
         // même posé sans `fades` : derrière, le Pokémon disparaîtrait.
-        const hides = opts.treeFade && (o.fades || sh >= 2 * TILE) && playerBody && o.y > playerPlaced!.y && overlap(playerBody, { x: dx, y: dy, w: sw, h: sh * 0.85 });
+        const hides = opts.treeFade && !o.sprite.over && (o.fades || sh >= 2 * TILE) && playerBody && o.y > playerPlaced!.y && overlap(playerBody, { x: dx, y: dy, w: sw, h: sh * 0.85 });
         b.globalAlpha = hides ? 0.45 : 1;
         b.drawImage(this.tileset, sx, sy, sw, sh, Math.round((dx - camX) * k), Math.round((dy - camY) * k), sw * k, sh * k);
         // Chapeau de neige (Montagne glacée), du même cadre que l'arbre.
@@ -1646,7 +1662,7 @@ export class Renderer {
           const [, , sw, sh] = o.sprite.rect;
           const [ax, ay, ar] = o.sprite.glowAt ?? [sw / 2, sh / 2, Math.max(sw, sh) * 1.1];
           const gx = (o.x - sw / 2 + ax - camX) * k;
-          const gy = (o.y - o.sprite.foot + ay - camY) * k;
+          const gy = (o.y - o.sprite.foot - floatOf(o, time) + ay - camY) * k;
           const r = ar * k;
           if (gx < -r || gx > W + r || gy < -r || gy > H + r) continue;
           const pulse = 0.8 + 0.2 * Math.sin(time * 1.6 + o.x * 0.37);

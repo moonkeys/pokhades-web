@@ -1,7 +1,8 @@
-import { loadImage, loadInfo, loadSheet, PLAYER_ACTIONS } from '../assets/pmd';
+import { loadImage, loadInfo, loadSheet, PLAYER_ACTIONS, sizeMult } from '../assets/pmd';
 import { hash2, Rng } from '../core/rng';
 import { linesOf } from '../data/bestiary';
 import { fillLine, MUSINGS, PERSONAS, SLEEPY } from '../data/chatter';
+import { evolutionOf, preEvolutionOf } from '../data/evolutions';
 import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS } from '../data/species';
 import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
@@ -17,7 +18,7 @@ import { live, newHabit, newTrip, walkTo, type Habit, type Trip } from './habits
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
-import { buildValley, smoothLane, VALLEY_LANDING, valleyZone, type ValleyHome } from './valley';
+import { buildValley, smoothLane, VALLEY_LANDING, valleyZone, type Bed as Nest, type ValleyHome } from './valley';
 import { MH as PLAN_H, MW as PLAN_W, paintPlan, type Region } from '../ui/worldplan';
 
 // Le Repaire, le camp des rebelles entre deux runs (HubWorld.gd, redessiné) :
@@ -240,6 +241,43 @@ const POST_REACH = 2.4;
 const TALK_REACH = 2;
 /** Portée de l'urne d'un habitat (depuis le devant de l'urne). */
 const URN_REACH = 1.3;
+/** À cette distance (cases) d'un nid libre, on peut s'y nicher. */
+const NEST_REACH = 1.7;
+/** Les Psy assez petits (et assez rêveurs) pour un coussin du Sanctuaire : Abra, Ralts, Méditikka, Okéoké, Natu… */
+const CUSHIONED: ReadonlySet<number> = new Set([63, 96, 151, 177, 280, 307, 325, 343, 360, 433, 439, 481, 517, 574, 577, 605, 677, 789]);
+
+/** Le corps couché d'un Pokémon, relevé sur sa pose : sa largeur, et sa ligne la plus basse sous ses pieds debout (px). */
+const resting = new Map<string, { w: number; low: number }>();
+function restingBody(a: Actor): { w: number; low: number } {
+  const sheet = a.sheet;
+  const anim = sheet && a.pose ? sheet.actions.get(a.pose) : undefined;
+  if (!sheet || !anim) return { w: 0, low: 0 };
+  const row = anim.rows >= 8 ? a.dir : 0;
+  const key = `${a.speciesId} ${a.pose} ${row}`;
+  let body = resting.get(key);
+  if (!body) {
+    const c = document.createElement('canvas');
+    c.width = anim.fw;
+    c.height = anim.fh;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(anim.image, 0, row * anim.fh, anim.fw, anim.fh, 0, 0, anim.fw, anim.fh);
+    const d = g.getImageData(0, 0, anim.fw, anim.fh).data;
+    let [x0, x1, y1] = [anim.fw, 0, 0];
+    for (let i = 3; i < d.length; i += 4) {
+      if (d[i] < 128) continue;
+      const [x, y] = [((i - 3) / 4) % anim.fw, Math.floor((i - 3) / 4 / anim.fw)];
+      [x0, x1, y1] = [Math.min(x0, x), Math.max(x1, x), Math.max(y1, y)];
+    }
+    body = { w: Math.max(0, x1 - x0 + 1), low: y1 + 1 - anim.fh / 2 + sheet.fh / 2 - (sheet.footRow + 1) };
+    resting.set(key, body);
+  }
+  return body;
+}
+const restingWidth = (a: Actor): number => restingBody(a).w * drawnSize(a);
+/** De combien le lever (px) pour que son ventre, et non ses pieds debout, touche le sol où il est couché. */
+const restingLift = (a: Actor): number => restingBody(a).low * drawnSize(a);
+/** (La taille du jeu : une case de planche fait 1,75 case de décor, fois la carrure de l'espèce ; renderer.ts, baseSpriteScale.) */
+const drawnSize = (a: Actor): number => (a.sheet ? ((1.75 * TILE) / a.sheet.fw) * (a.info ? sizeMult(a.info) : 1) : 1);
 /** L'espèce du passeur du lac : Lokhlass. */
 const FERRYMAN = 131;
 /** Portée du passeur, depuis l'endroit où l'on se tient sur sa rive. */
@@ -421,6 +459,8 @@ interface Talker extends Chatty {
   /** Porteur d'eau : du puits (arrêt 0) à une maison et retour, le seau plein à l'aller. */
   /** Un habitant du vallon : ce que fait son type (run/habits.ts). */
   habit?: Habit;
+  /** Le nid où il dort. */
+  bed?: Nest;
   /** Le chemin vers celui qu'il va retrouver pour discuter (run/gossip.ts). */
   visit: Trip;
   errand?: { stops: Spot[]; i: number; wait: number; carry: boolean; path: Spot[] | null; stuckT: number };
@@ -474,6 +514,11 @@ export class Camp {
   barren: (type: PokeType) => boolean = () => false;
   /** L'urne dont on s'approche (indice dans `urns`), -1 sinon. */
   private atUrn = -1;
+  /** Les nids et les coussins du vallon, et celui, libre, devant lequel on se tient. */
+  private nests: Nest[] = [];
+  private atNest: Nest | null = null;
+  /** Où le joueur s'est niché, d'où il venait, et depuis quand. */
+  private nested: { bed: Nest; from: Spot; t: number } | null = null;
   /** E devant l'urne d'un habitat, avec son nectar en réserve : main.ts le pose. */
   onLure: ((type: PokeType) => void) | null = null;
   /** Les parcelles mûres du potager : la plante à récolter, qui flotte au-dessus. */
@@ -522,6 +567,34 @@ export class Camp {
   /** À dos de Lokhlass : main.ts ne fait plus marcher le Pokémon, c'est la traversée qui le porte. */
   get riding(): boolean {
     return !!this.crossing?.path;
+  }
+  /**
+   * Niché (14 décembre 2026, demande du joueur : « quand on voit un nid qui est vide, on peut aller dedans pour se nicher ») :
+   * le Pokémon dort, main.ts ne le fait plus marcher. Une direction, [E] ou un dash : il se lève. Rend vrai tant qu'il dort.
+   */
+  nesting(player: Actor, input: InputSample): boolean {
+    const n = this.nested;
+    if (!n) return false;
+    if (n.t > 0.35 && (Math.hypot(input.mx, input.my) > 0.3 || input.interact || input.dash)) {
+      this.nested = null;
+      player.pose = null;
+      player.action = null;
+      player.perch = 0;
+      player.x = player.prevX = n.from.x;
+      player.y = player.prevY = n.from.y;
+      player.playAction(['Hop'], 0);
+      this.leaveT = 0.4;
+      return true;
+    }
+    return true;
+  }
+  /** Se couche dans un nid, ou sur un coussin. */
+  private nestle(player: Actor, bed: Nest): void {
+    this.nested = { bed, from: { x: player.x, y: player.y }, t: 0 };
+    player.x = player.prevX = bed.x;
+    player.y = player.prevY = bed.y;
+    player.setPose(['Sleep', 'Laying', 'Sit']);
+    player.perch = restingLift(player) + (bed.top ?? 0);
   }
   /** Le voile de la traversée (de 0 à 1), que main.ts ajoute au sien. */
   fade = 0;
@@ -576,6 +649,9 @@ export class Camp {
     this.lure = null;
     this.urns = [];
     this.atUrn = -1;
+    this.nests = [];
+    this.atNest = null;
+    this.nested = null;
     this.beds = [];
     this.npcs.length = 0;
     this.layer.replaceChildren();
@@ -1569,10 +1645,16 @@ export class Camp {
     valleyHomes.forEach((home, h) => {
       const dwellers: { who: { id: number; shiny: boolean }; lines: string[] }[] = [];
       for (const [k, hm] of housed) if (hm === home) dwellers.push({ who: { id: unlocked[k], shiny: shiny.includes(k) }, lines: [home.habitat.line, ...(MUSINGS[home.habitat.type] ?? []).slice(1 + (dwellers.length % 2), 3 + (dwellers.length % 2)), ...persona(unlocked[k])] });
+      // Les plus petits d'abord dans les nids : une dernière évolution n'y tient pas (« ils sont sur le rebord »).
+      const size = (id: number) => (preEvolutionOf(id) === null ? (evolutionOf(id, 100) === null ? 1 : 0) : evolutionOf(id, 100) === null ? 3 : 2);
+      dwellers.sort((a, b) => size(a.who.id) - size(b.who.id));
+      const cushions = home.beds.filter((b) => b.top);
+      const dens = home.beds.filter((b) => !b.top);
+      this.nests.push(...home.beds);
       let beds = 0;
       let dummies = 0;
       /** Les places déjà prises par les Vol : les deux premiers nids, puis le coin de chacun. */
-      const taken: Spot[] = home.beds.slice(0, 2);
+      const taken: Spot[] = dens.slice(0, 2);
       dwellers.forEach(({ who, lines }, j) => {
         const key = h * 7 + j;
         const swims = AQUATIC.has(who.id);
@@ -1583,9 +1665,21 @@ export class Camp {
           t.wander = { home: { ...home.pond }, radius: 2.4, ry: 1.2, goal: { ...home.pond }, wait: 1 + hash2(key, 5, 919) * 2, water: true };
           return;
         }
-        if ((j === 0 || j === 2) && beds < home.beds.length) {
-          // Sur sa couche (BEDS), comme au dortoir sur sa paillasse.
-          this.talk(who, { ...home.beds[beds++] }, Math.floor(hash2(key, 9, 931) * 8), ['Sleep', 'Laying'], SLEEPY);
+        // (Le second nid d'une zone reste vide une fois sur deux : le joueur s'y niche.)
+        // Un petit Psy sur un coussin, les autres au creux d'un nid (« en limitation, certains, genre un Abra dessus »).
+        const cushion = CUSHIONED.has(who.id) ? cushions.pop() : undefined;
+        const bed = cushion ?? ((j === 0 || (j === 2 && hash2(key, 15, 937) < 0.5)) && beds < dens.length ? dens[beds++] : undefined);
+        if (bed) {
+          const t = this.talk(who, { x: bed.x, y: bed.y }, Math.floor(hash2(key, 9, 931) * 8), ['Sleep', 'Laying'], SLEEPY, false, bed.top ?? 0, (a) => {
+            // Trop large pour le creux, une fois sa planche chargée : il va flâner, et laisse le nid au joueur.
+            if (restingWidth(a) <= bed.half * 2 + 5) return void (a.perch = restingLift(a) + (bed.top ?? 0));
+            t.bed = undefined;
+            t.lines = [...lines];
+            a.perch = 0;
+            a.setPose(['Idle']);
+            roam(t, j, key, true);
+          });
+          t.bed = bed;
           return;
         }
         const dummy = home.dummies[dummies];
@@ -1598,6 +1692,10 @@ export class Camp {
           this.talk(who, { x: d.x + side * 1.4, y: d.y }, side > 0 ? 6 : 2, ['Idle'], lines, true).dummy = d;
           return;
         }
+        roam(this.talk(who, home.floor, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines), j, key);
+      });
+      /** Il vit dans sa zone, selon son type (run/habits.ts), à partir d'un endroit à lui. */
+      function roam(t: Talker, j: number, key: number, late = false): void {
         const f = home.floor;
         // (Jamais chez le voisin : une place de sa zone, quitte à ce qu'elle soit moins dégagée.)
         // (À un endroit où il peut marcher, si l'on en connaît : dans un recoin fermé, il n'en sortait plus.)
@@ -1613,11 +1711,13 @@ export class Camp {
           range = spots.filter((p) => Math.hypot(p.x - s.x, p.y - s.y) < 6 && heightAt(world, p.x, p.y).height === heightAt(world, s.x, s.y).height);
           taken.push({ x: s.x, y: s.y });
         }
-        const t = this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines);
+        t.actor.x = t.actor.prevX = s.x;
+        t.actor.y = t.actor.prevY = s.y;
         t.mobile = true;
         if (home.haunts.length) t.habit = newHabit(home.habitat.type, range, 1 + hash2(key, 13, 929) * 4);
         else t.wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
-      });
+        if (late) t.visit = newTrip();
+      }
       // Les mannequins que personne ne frappe restent plantés là (sans eux, il n'y avait que des carrés de
       // terre battue).
       for (const d of home.dummies.slice(dummies)) {
@@ -1632,18 +1732,18 @@ export class Camp {
    * `perch` : hauteur du décor sur lequel il se couche, s'il finit endormi (cf. spawn).
    */
   /** `who` : une espèce, ou un libéré du Repaire et son drapeau chromatique (meta/shiny.ts). */
-  private talk(who: number | { id: number; shiny: boolean }, at: Spot, dir: number, pose: string[], lines: readonly string[], fighter = false, perch = 0): Talker {
+  private talk(who: number | { id: number; shiny: boolean }, at: Spot, dir: number, pose: string[], lines: readonly string[], fighter = false, perch = 0, ready?: (a: Actor) => void): Talker {
     const bubble = document.createElement('div');
     bubble.className = 'room-label shop-bubble';
     this.layer.append(bubble);
     const { id, shiny } = typeof who === 'number' ? { id: who, shiny: false } : who;
-    const t: Talker = { actor: this.spawn(id, at, dir, pose, fighter, perch, shiny), lines: [...lines], talk: 0, bubble, bubbleT: 0, types: typesOf(id), mobile: false, visit: newTrip() };
+    const t: Talker = { actor: this.spawn(id, at, dir, pose, fighter, perch, shiny, ready), lines: [...lines], talk: 0, bubble, bubbleT: 0, types: typesOf(id), mobile: false, visit: newTrip() };
     this.talkers.push(t);
     return t;
   }
 
   /** La pose se choisit planche chargée (la première qu'elle a) ; couché, il monte sur son décor de `perch` px. */
-  private spawn(id: number, at: Spot, dir: number, pose: string[], fighter = false, perch = 0, shiny = false): Actor {
+  private spawn(id: number, at: Spot, dir: number, pose: string[], fighter = false, perch = 0, shiny = false, ready?: (a: Actor) => void): Actor {
     const actor = new Actor(id, at.x, at.y);
     actor.dir = dir;
     actor.shiny = shiny;
@@ -1652,6 +1752,7 @@ export class Camp {
       actor.sheet = sh;
       actor.setPose(pose);
       if (actor.pose === 'Sleep' || actor.pose === 'Laying') actor.perch = perch;
+      ready?.(actor);
     });
     this.npcs.push(actor);
     return actor;
@@ -1746,6 +1847,22 @@ export class Camp {
       near = null;
       this.atBoard = false;
     }
+    // Un nid libre : on s'y niche, s'il n'y a personne à qui parler plus près.
+    this.atNest = null;
+    if (this.nested) {
+      this.nested.t += dt;
+      player.tickTimers(dt);
+      near = null;
+    } else if (this.atUrn < 0 && this.atFerry < 0 && !this.atGate && !this.atTemple && !this.atBoard) {
+      let least = near ? Math.min(NEST_REACH, dist(near)) : NEST_REACH;
+      for (const b of this.nests) {
+        const d = Math.hypot(player.x - b.x, (player.y - b.y + 0.2) * 1.2);
+        if (d >= least || this.talkers.some((t) => t.bed === b)) continue;
+        least = d;
+        this.atNest = b;
+      }
+      if (this.atNest) near = null;
+    }
     this.near = near;
     // Les gardiens se tournent vers qui vient leur parler.
     for (const p of this.posts) {
@@ -1829,6 +1946,7 @@ export class Camp {
       this.prompt.hidden = true;
       return;
     }
+    if (input.interact && this.atNest && this.leaveT <= 0) return void this.nestle(player, this.atNest);
     if (!input.interact || !near) return;
     if ('station' in near) this.open(near.station, near.arg);
     else {
@@ -2080,7 +2198,7 @@ export class Camp {
 
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;

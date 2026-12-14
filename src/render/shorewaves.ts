@@ -1,4 +1,5 @@
 import type { WorldMap } from '../world/generate';
+import { TILE } from '../world/tiles';
 
 // Vagues qui s'échouent sur le rivage (Plage, îlots de l'Océan). On travaille
 // au pixel du tileset, pas à la case : la ligne d'eau des tuiles de rivage
@@ -33,70 +34,88 @@ export class ShoreWaves {
   private img: ImageData | null = null;
   private readonly canvas = document.createElement('canvas');
 
-  /** Relève la ligne d'eau sur le sol cuit. Rien hors des biomes côtiers. */
+  /** Relève la ligne d'eau sur le sol cuit. Rien hors des biomes côtiers et de l'océan du vallon (WorldMap.sea). */
   bake(world: WorldMap, ground: HTMLCanvasElement): void {
     this.xs = new Int16Array(0);
     this.ys = new Int16Array(0);
     this.ds = new Float32Array(0);
     this.phases = new Float32Array(0);
-    if (!world.biome.coast) return;
-    const W = ground.width;
-    const H = ground.height;
-    const px = ground.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
-    // Eau : le bleu domine nettement le rouge. Le sable pâle, l'écume du
-    // tileset et l'herbe n'y répondent pas.
-    const water = new Uint8Array(W * H);
-    for (let i = 0; i < W * H; i++) water[i] = px[i * 4 + 2] > px[i * 4] + 25 ? 1 : 0;
-
-    // Distance (chanfrein 3-4, ÷3 ≈ pixels) au pixel de l'autre camp le plus proche.
-    const INF = 1e4;
-    const dist = (inside: number) => {
-      const d = new Float32Array(W * H);
-      for (let i = 0; i < W * H; i++) d[i] = water[i] === inside ? INF : 0;
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const i = y * W + x;
-          if (d[i] === 0) continue;
-          let v = d[i];
-          if (x > 0) v = Math.min(v, d[i - 1] + 3);
-          if (y > 0) {
-            v = Math.min(v, d[i - W] + 3);
-            if (x > 0) v = Math.min(v, d[i - W - 1] + 4);
-            if (x < W - 1) v = Math.min(v, d[i - W + 1] + 4);
-          }
-          d[i] = v;
-        }
-      }
-      for (let y = H - 1; y >= 0; y--) {
-        for (let x = W - 1; x >= 0; x--) {
-          const i = y * W + x;
-          if (d[i] === 0) continue;
-          let v = d[i];
-          if (x < W - 1) v = Math.min(v, d[i + 1] + 3);
-          if (y < H - 1) {
-            v = Math.min(v, d[i + W] + 3);
-            if (x < W - 1) v = Math.min(v, d[i + W + 1] + 4);
-            if (x > 0) v = Math.min(v, d[i + W - 1] + 4);
-          }
-          d[i] = v;
-        }
-      }
-      return d;
-    };
-    const toWater = dist(0);
-    const toLand = dist(1);
-
+    const { sea } = world;
+    if (!world.biome.coast && !sea) return;
+    const g = ground.getContext('2d', { willReadFrequently: true })!;
     const xs: number[] = [];
     const ys: number[] = [];
     const ds: number[] = [];
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = y * W + x;
-        const d = water[i] ? -toLand[i] / 3 : toWater[i] / 3 - 1;
-        if (d < -SEA_BAND || d > LAND_BAND) continue;
-        xs.push(x);
-        ys.push(y);
-        ds.push(d);
+    /** Relève la bande littorale de ce rectangle (px), sans ses `pad` px de bord (ils ne servent qu'à mesurer). */
+    const scan = (x0: number, y0: number, w: number, h: number, pad: number) => {
+      const px = g.getImageData(x0, y0, w, h).data;
+      // Eau : le bleu domine nettement le rouge. Le sable pâle, l'écume du
+      // tileset et l'herbe n'y répondent pas. (Au vallon, les mares et la glace non plus : seulement l'océan.)
+      const water = new Uint8Array(w * h);
+      const atSea = (x: number, y: number) => {
+        const [cx, cy] = [Math.floor((x0 + x) / TILE), Math.floor((y0 + y) / TILE)];
+        return [0, -1, 1].some((dy) => [0, -1, 1].some((dx) => sea![Math.min(world.h - 1, Math.max(0, cy + dy)) * world.w + Math.min(world.w - 1, Math.max(0, cx + dx))]));
+      };
+      for (let i = 0; i < w * h; i++) water[i] = px[i * 4 + 2] > px[i * 4] + (sea ? 60 : 25) && px[i * 4] < (sea ? 140 : 256) ? 1 : 0;
+      // Distance (chanfrein 3-4, ÷3 ≈ pixels) au pixel de l'autre camp le plus proche.
+      const INF = 1e4;
+      const dist = (inside: number) => {
+        const d = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) d[i] = water[i] === inside ? INF : 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = y * w + x;
+            if (d[i] === 0) continue;
+            let v = d[i];
+            if (x > 0) v = Math.min(v, d[i - 1] + 3);
+            if (y > 0) {
+              v = Math.min(v, d[i - w] + 3);
+              if (x > 0) v = Math.min(v, d[i - w - 1] + 4);
+              if (x < w - 1) v = Math.min(v, d[i - w + 1] + 4);
+            }
+            d[i] = v;
+          }
+        }
+        for (let y = h - 1; y >= 0; y--) {
+          for (let x = w - 1; x >= 0; x--) {
+            const i = y * w + x;
+            if (d[i] === 0) continue;
+            let v = d[i];
+            if (x < w - 1) v = Math.min(v, d[i + 1] + 3);
+            if (y < h - 1) {
+              v = Math.min(v, d[i + w] + 3);
+              if (x < w - 1) v = Math.min(v, d[i + w + 1] + 4);
+              if (x > 0) v = Math.min(v, d[i + w - 1] + 4);
+            }
+            d[i] = v;
+          }
+        }
+        return d;
+      };
+      const toWater = dist(0);
+      const toLand = dist(1);
+      for (let y = pad; y < h - pad; y++) {
+        for (let x = pad; x < w - pad; x++) {
+          const i = y * w + x;
+          const d = water[i] ? -toLand[i] / 3 : toWater[i] / 3 - 1;
+          if (d < -SEA_BAND || d > LAND_BAND || (sea && !atSea(x, y))) continue;
+          xs.push(x0 + x);
+          ys.push(y0 + y);
+          ds.push(d);
+        }
+      }
+    };
+    if (!sea) scan(0, 0, ground.width, ground.height, 0);
+    else {
+      // L'océan du vallon : des carrés de huit cases, et seulement ceux où passe la côte (la carte entière, c'était
+      // six millions de pixels à mesurer en arrivant au camp).
+      const N = 8;
+      for (let by = 1; by < world.h - N; by += N) {
+        for (let bx = 1; bx < world.w - N; bx += N) {
+          let [wet, dry] = [false, false];
+          for (let y = by - 1; y <= by + N; y++) for (let x = bx - 1; x <= bx + N; x++) sea[y * world.w + x] ? (wet = true) : (dry = true);
+          if (wet && dry) scan((bx - 1) * TILE, (by - 1) * TILE, (N + 2) * TILE, (N + 2) * TILE, TILE);
+        }
       }
     }
     this.xs = Int16Array.from(xs);

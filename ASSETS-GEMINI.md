@@ -129,18 +129,10 @@ le thème et la liste.
 > paille tressée et lanières rouges ; foin doré.
 > Gros pixels nets, aucun flou, aucun dégradé, 10 à 14 couleurs par nid, lumière en haut à gauche. Image de 2000 × 1500.
 
-## 1. Ce qui se voit le plus
+## 1. Ce qui se voit le plus (reçu et posé le 14 décembre 2026)
 
-| Fichier | Quoi | Taille (px) | Où |
-|---|---|---|---|
-| `volcan.png` | Cône de volcan sombre, cratère rougeoyant ouvert, deux coulées sur le flanc avant (sans fumée : le jeu l'anime) | 160 × 128 | Coulée de lave |
-| `grange.png` | Grange rouge, toit gris arrondi, grandes portes à croisillons blancs | 96 × 96 | Pâturage |
-| `tour-froide.png` | Tour de refroidissement en béton clair, évasée, sans vapeur | 48 × 64 | Centrale |
-| `pylone.png` | Pylône haute tension en treillis d'acier, sans câbles | 48 × 96 | Centrale |
-| `nid-dragon.png` | Nid géant en paille et branches, creux au milieu (un Pokémon y dort) | 64 × 48 | Nid du dragon |
-| `fontaine.png` | Grande fontaine ronde en pierre, bassin large, deux vasques, eau claire | 80 × 80 | Fontaine |
-| `statue-ailee.png` | Statue de rapace ailes levées, pierre grise, sur un socle à deux marches | 64 × 80 | Perchoir |
-| `portail-dojo.png` | Portail de dojo, toit de tuiles bleu nuit, deux piliers de bois, passage ouvert au milieu | 80 × 64 | Tatami |
+Le volcan et ses 24 images, la grange, la tour de refroidissement, le pylône, le nid de brindilles, la fontaine, la statue
+ailée et le portail du dojo sont dans le jeu (`decor.png`, `volcano.png`). Le pont de pierre aussi (`bridge.png`).
 
 ## 2. Ce qui donne leur caractère aux zones
 
@@ -162,18 +154,71 @@ le thème et la liste.
 | `arbre-mort.png` | Arbre mort noir et tordu, sans feuille | 48 × 64 | Falaise, Cimetière |
 | `iceberg.png` | Gros bloc de glace bleu clair à facettes | 64 × 64 | Banquise |
 
-## 3. Les sols et les raccords
+## 3. Les sols (à regénérer)
 
-Plus difficiles pour Gemini : un sol doit se répéter sans couture. À tenter en dernier, avec « texture
-carrée qui se répète sans raccord visible, vue du dessus » à la place de « un seul objet ».
+La première fournée (14 décembre 2026) : **le pont est parfait, il est dans le jeu.** Les quatre autres ne peuvent pas se
+poser tels quels :
 
-| Fichier | Quoi | Taille (px) | Où |
-|---|---|---|---|
-| `sol-dune.png` | Sable à rides ondulées | 64 × 64 | Dune |
-| `sol-bitume.png` | Bitume gris foncé, très peu de grain | 32 × 32 | Route de la Centrale |
-| `sol-volcan.png` | Roche volcanique craquelée, gris violacé | 64 × 64 | Coulée de lave |
-| `passage-pieton.png` | Passage piéton blanc sur bitume | 80 × 32 | Route |
-| `pont-pierre.png` | Pont de pierre horizontal, deux parapets, une arche dessous (un vrai objet, celui-ci) | 192 × 80 | Par-dessus la lave |
+- **sable et roche** : le dessin ne se raccorde pas d'un bord à l'autre (une couture à chaque répétition), l'image n'est pas
+  carrée (450 × 400), et le motif est trop gros : une dune y fait trois fois Pikachu ;
+- **bitume** : bon, mais son grain n'est pas celui des autres ;
+- **passage piéton** : les bandes s'écartent vers le bas, comme vues en perspective. Le jeu est vu de haut, tout droit.
+
+Demande **une image par sol**, en joignant une capture du jeu. Après l'avoir reçue, une vérification rapide : mets
+quatre copies côte à côte en carré ; si tu vois une croix au milieu, demande « corrige la couture ».
+
+### La consigne commune, à coller en tête de chaque sol
+
+> Texture de sol en pixel art pour un jeu vu du dessus, style Pokémon Émeraude / Platine (GBA-DS), même palette douce et
+> même grain de pixel que la capture jointe.
+> FORMAT : image carrée de 1024 × 1024 pixels, entièrement remplie par la texture, sans marge, sans cadre, sans fond autour.
+> GRILLE : le dessin fait exactement 64 × 64 gros pixels ; chaque gros pixel est un carré uni de 16 × 16 pixels, aligné sur la grille.
+> RACCORD : texture sans couture. Le bord gauche continue exactement le bord droit, le haut continue exactement le bas : tout
+> trait qui sort d'un côté rentre de l'autre à la même hauteur, dans la même couleur.
+> VUE : strictement du dessus, à plat. Aucune perspective, aucun horizon, aucun relief haut, aucune ombre portée.
+> DISCRÉTION : c'est un fond, des personnages marchent dessus. Contraste faible, détails petits et répartis également, aucun
+> élément plus gros ou plus clair que les autres (il se répéterait en damier), lumière égale partout, sans coin sombre.
+> COULEURS : 5 teintes unies au maximum, celles indiquées. Aucun dégradé, aucun flou, aucun tramage, aucun anticrénelage.
+> Pas d'objet, pas de plante, pas de texte.
+
+### `sol-dune.png` : le sable de la Dune
+
+> [consigne commune]
+> SUJET : sable fin à petites rides de vent. Environ 8 rides dans la hauteur de l'image, presque horizontales, légèrement
+> ondulées, chacune large de 2 gros pixels : une ligne claire au-dessus, une ligne un peu plus foncée au-dessous. Entre elles, du
+> sable uni et quelques grains isolés de 1 gros pixel. Certaines rides s'interrompent et reprennent plus loin.
+> TEINTES : #F4E2AE (crête), #EBD394 (sable, les trois quarts de l'image), #DFC07C (creux), #CFAB66 (grains).
+
+### `sol-volcan.png` : la roche du volcan
+
+> [consigne commune]
+> SUJET : croûte de roche volcanique froide, craquelée en plaques irrégulières de 10 à 16 gros pixels de large, emboîtées comme un
+> dallage naturel. Fissures fines de 1 gros pixel, jamais plus de 2. Un liseré clair d'un gros pixel sur le bord haut de
+> chaque plaque. Aucune lave, aucune braise, aucune fissure rouge.
+> TEINTES : #8A7F86 (liseré), #776C74 (plaques, les deux tiers de l'image), #6A6068 (taches), #51484F (fissures).
+
+### `sol-bitume.png` : la route de la Centrale
+
+> [consigne commune]
+> SUJET : bitume lisse et propre, presque uni, piqué de grains isolés de 1 gros pixel, espacés d'au moins 5 gros pixels. Pas de
+> fissure, pas de marquage.
+> TEINTES : #5E646B (fond, 95 % de l'image), #6A7077 et #535960 (grains).
+
+### `passage-pieton.png` : le passage piéton
+
+Celui-ci n'est pas une texture : remplace les lignes FORMAT, GRILLE et RACCORD par celles-ci.
+
+> FORMAT : image de 1280 × 512 pixels, entièrement remplie, sans marge.
+> GRILLE : le dessin fait exactement 80 × 32 gros pixels, chacun un carré uni de 16 × 16 pixels.
+> SUJET : morceau de route vu exactement du dessus, sur le même bitume. Cinq bandes blanches : des RECTANGLES parfaits, verticaux et
+> parallèles, tous identiques, 8 gros pixels de large et 24 de haut, espacés de 8, centrés. Aucune bande en trapèze, aucune
+> bande penchée, aucun effet de perspective. Pas de ligne le long des bords. Deux ou trois pixels usés par bande, pas plus.
+> TEINTES : #5E646B (bitume), #E8E8E2 (bandes), #CFCFC8 (usure).
+
+### En bonus, si les quatre passent bien
+
+Même consigne commune, une image chacun : `sol-neige.png` (neige tassée, creux bleutés très pâles : #F4F8FB, #E6EEF4, #D3E0EA) et
+`sol-tenebres.png` (terre noire violacée, veines mauves éteintes : #3B3444, #332D3C, #4A4156, #5E4B73).
 
 ## Déjà réglé, inutile de les générer
 

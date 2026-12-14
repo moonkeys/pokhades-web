@@ -4644,7 +4644,8 @@ async function boot(): Promise<void> {
     if (mode === 'run' && endT < 0 && !dialogue.open) stats.time += dt;
     const raw = input.sample();
     // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
-    const sample = mode === 'camp' && camp.riding ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : raw;
+    // (Niché dans un nid du vallon, Camp.nesting : il dort, une direction le réveille.)
+    const sample = mode === 'camp' && (camp.riding || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
