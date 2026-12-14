@@ -114,6 +114,10 @@ export const BLOB = {
   caveRock: { origin: t(7, 32), inner: t(7, 35) },
   /** Le même massif, coiffé de neige : falaises et plateaux de la Montagne glacée. */
   cliffSnow: { origin: t(4, 32), inner: t(4, 35) },
+  /** Falaise de sable pâle : le bord de la Dune du vallon (run/valley.ts). */
+  cliffSand: { origin: t(16, 32), inner: t(16, 35) },
+  /** Falaise de roche sombre, violacée à sa base : le volcan et la Falaise du vallon. */
+  cliffDark: { origin: t(64, 32), inner: t(64, 35) },
   /** Gravier gris aux bords déchiquetés (transparent autour) : le sentier de la Montagne glacée. */
   gravel: { origin: t(31, 15), inner: t(31, 18) },
   /**
@@ -317,7 +321,67 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   // le réacteur au bouton rouge, la turbine, les bonbonnes). POWER_PLANT. (Les cases barrées de la
   // planche d'usine viennent avec, sans servir.)
   { sheet: 'factory', from: t(0, 18), size: [8, 7], to: t(124, 16) },
+  // Le vallon dessiné par le joueur (14 décembre 2026, run/valley.ts) : la centrale à quatre cheminées
+  // d'Outside.png et ses cuves, la haie taillée, le bac fleuri. Dans les rangées ajoutées sous l'atlas
+  // (ATLAS_ROWS) : les cases vides du tileset commençaient à manquer. VALLEY_ART.
+  { sheet: 'outside', from: t(0, 472), size: [8, 6], to: t(0, 150) },
+  { sheet: 'outside', from: t(1, 478), size: [5, 1], to: t(1, 156) },
+  { sheet: 'outside', from: t(0, 144), size: [3, 2], to: t(9, 150) },
+  { sheet: 'outside', from: t(4, 83), size: [1, 3], to: t(13, 150) },
+  { sheet: 'outside', from: t(5, 83), size: [2, 2], to: t(14, 150) },
+  { sheet: 'outside', from: t(5, 85), size: [3, 1], to: t(14, 152) },
+  { sheet: 'outside', from: t(5, 137), size: [3, 2], to: t(18, 150) },
 ];
+
+/** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
+export const ATLAS_ROWS = 24;
+
+/**
+ * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
+ * relevés sur le tileset, et ceux que l'atlas recolore (paintValley, assets/atlas.ts) : le tileset n'a
+ * ni cerisier, ni grille de fer, ni cristal violet.
+ */
+export const VALLEY_ART = {
+  /** La centrale à quatre cheminées (8 × 7 cases), et trois cuves. */
+  plant: { ...gridSprite(0, 150, 8, 7, 8), depth: 52 } as SpriteDef,
+  vats: { ...gridSprite(9, 150, 3, 2, 3), depth: 14 } as SpriteDef,
+  /** La haie taillée : montant (haut, milieu, bas), quatre coins, traverse (gauche, milieu, droite). */
+  hedge: {
+    v: [t(13, 150), t(13, 151), t(13, 152)],
+    tl: t(14, 150),
+    tr: t(15, 150),
+    bl: t(14, 151),
+    br: t(15, 151),
+    h: [t(14, 152), t(15, 152), t(16, 152)],
+  },
+  flowerBed: gridSprite(18, 150, 3, 2, 3),
+  /** Deux cerisiers en fleur, peints par l'atlas d'après deux feuillus du tileset. */
+  cherry: [sprite(0, 2528, 36, 45, 41), sprite(64, 2528, 56, 65, 60, 2)],
+  /** Les champignons géants du Marais, violets (le tileset ne les a qu'en gris) : deux tailles. */
+  mushrooms: [sprite(208, 2528, 16, 32, 31), sprite(224, 2528, 32, 64, 62, 2)],
+  /** La clôture de bois repeinte en fer noir (le Cimetière) et en acier (la Centrale). */
+  ironFence: { origin: t(9, 153) },
+  steelFence: { origin: t(12, 153) },
+  /** Les cristaux violets du Sanctuaire. */
+  crystals: [{ ...sprite(144, 2528, 30, 29, 28, 2), glow: '190,130,255' }, { ...sprite(176, 2528, 16, 32, 31), glow: '190,130,255' }] as SpriteDef[],
+  /** La grange au toit rouge du Pâturage. */
+  barn: { ...sprite(861, 1390, 97, 112, 82, 5), depth: 36 } as SpriteDef,
+  /** Colonnes antiques du tileset : haute brisée, haute intacte, deux courtes. */
+  columns: [sprite(865, 895, 29, 65, 62), sprite(865, 960, 30, 65, 62), sprite(912, 960, 29, 48, 46), sprite(945, 960, 29, 48, 46)],
+  /** La coulée de lave, comme une cascade. */
+  lavaFall: sprite(949, 409, 40, 66, 65, 0),
+  /** Le portique de bois nu (l'arche du départ, sans son lierre) : l'entrée du dojo. */
+  gate: sprite(1104, 1006, 62, 50, 49, 0),
+  /** Voie ferrée : traverse horizontale (deux rangées) et verticale (deux colonnes). */
+  rails: { h: [t(70, 56), t(70, 57)], v: [t(67, 57), t(68, 57)] },
+  /** Passerelles de planches : lattes en travers d'un passage nord-sud, d'un passage est-ouest. */
+  planks: { ns: t(39, 57), ew: t(36, 57) },
+  /** Le pont de pierre : garde-corps du fond, tablier (2 × 5 cases), garde-corps de devant, son arche. */
+  bridge: { col: 47, rail: 55, deck: 56, front: 58, arch: 59, cols: 5 },
+  /** Le dessus des falaises de roche : le sol de la montagne, et celui du volcan. */
+  rock: t(8, 33),
+  darkRock: t(65, 33),
+} as const;
 
 /** Les machines de la Centrale du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS. */
 export const POWER_PLANT = {

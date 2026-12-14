@@ -1183,6 +1183,12 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   grandes ?) ; la place du Lokhlass contre le ponton ; si le passeur rend
   les sentiers inutiles. Fait le 9 décembre 2026 : le plan du Repaire, au
   panneau du plan (onglet, Tab). Pas fait : un vrai pont sur le lac.
+- Le vallon dessiné par le joueur (14 décembre 2026, README) : refait d'après
+  son image, sur une carte de 118 × 158 cases. À juger en jeu : la longueur
+  des marches (Lokhlass dépose devant la Fontaine ; faut-il un raccourci vers
+  la neige ?) ; les zones trop vides ou trop chargées. Pas fait : les décors
+  de ASSETS-GEMINI.md (volcan, grange, pylônes, portail du dojo…), à poser
+  quand le joueur les aura générés.
 - L'esquive parfaite, pour de bon (13 décembre 2026, README) : sortir d'une
   attaque au dernier moment compte (0,3 s), la riposte est un seul coup
   critique à placer en 3 s, et elle se voit. À juger en jeu : la fenêtre, trop

@@ -40,6 +40,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-14-vallon',
+    date: '14 décembre 2026',
+    title: 'Un tout nouveau vallon',
+    sections: [
+      {
+        title: 'Au sud du lac',
+        items: [
+          'Le vallon est redessiné de fond en comble, sur une carte une fois et demie plus grande. Une route pavée le traverse, du lac jusqu’à la neige.',
+          'À l’est, une seule grande montagne, à monter par ses escaliers : la Mine de fer au pied, l’Éboulis, le Nid du dragon, et tout en haut le Perchoir enneigé.',
+          'Le volcan a son île, cernée de lave : on y passe par un pont de pierre.',
+          'La Fontaine devient un square fleuri, la Centrale une vraie usine, le Tatami une cour de dojo, le Marais se traverse sur ses passerelles.',
+          'La Banquise s’étend sur tout le sud, avec son lac gelé et ses sapins.',
+        ],
+        images: [{ src: '/game/patchnotes/vallon-plan.webp', caption: 'Le Repaire et son vallon, tous les habitats bâtis', kind: 'shot' }],
+      },
+      {
+        title: 'À savoir',
+        items: ['Tes habitats bâtis sont toujours là, à leur nouvelle place. Le plan de Charpenti est à jour.', 'Montagne, volcan, dune et neige se visitent dès ton premier habitat, même sans les bâtir.'],
+      },
+    ],
+  },
+  {
     id: '2026-12-13-esquive',
     date: '13 décembre 2026',
     title: 'L’esquive parfaite',

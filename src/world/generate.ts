@@ -21,7 +21,11 @@ export const MAP_H = 40;
  * plus large, et chaque zone plus grande »). Tout se mesure depuis le milieu de la carte (le feu,
  * le lac) : le camp reste au centre, la forêt s'épaissit des deux côtés.
  */
-export const CAMP_W = 104;
+// (14 décembre 2026, le plan dessiné par le joueur : une montagne à l'est, plus large que tout le reste.
+// Les quatorze colonnes gagnées le sont à droite : le feu ne bouge pas, il garde sa colonne, CAMP_X.)
+export const CAMP_W = 118;
+/** La colonne du feu de camp, et du milieu du lac : celle de toujours (le milieu de la carte quand elle en faisait 104). */
+export const CAMP_X = 52;
 /** Une poche ouverte dans la forêt du Repaire (centre et demi-axes, en cases). */
 export interface Pocket {
   x: number;
@@ -37,7 +41,8 @@ export interface Pocket {
  * le bas de la carte (le lac, son île, sa berge) se mesure depuis CAMP_LAKE, qui garde ses cases
  * d'avant : le camp ne bouge pas d'un pouce.
  */
-export const CAMP_H = 108;
+// (158 rangées depuis le 14 décembre 2026 : le plan du joueur descend jusqu'à une banquise, tout au sud.)
+export const CAMP_H = 158;
 /**
  * Le lac du Repaire : la rangée de son centre et celle du centre de son île (H − 14 et H − 9,5 quand
  * la carte faisait 66 rangées). `shoreEnd` : la berge s'arrête au-dessus de cette rangée ; plus bas,
@@ -171,7 +176,8 @@ export interface WorldMap {
    * dans le gazon au lieu d'y couper net comme un revêtement. `fill` : une
    * tuile, ou quatre (motif 2 × 2, ligne par ligne).
    */
-  lanes?: { mask: Uint8Array; fill: readonly Tile[] }[];
+  // (`edge` : ce qui compte comme le même sol pour ses bords. Deux sols du vallon se touchent sans herbe entre eux.)
+  lanes?: { mask: Uint8Array; fill: readonly Tile[]; edge?: Uint8Array }[];
   /**
    * Parois de falaise (le vallon des habitats, run/camp.ts) : sous le rebord sud d'un plateau posé en
    * décor, la bande « paroi » de sa tuile de rebord (`tile`), répétée pour monter la falaise d'une
@@ -504,7 +510,7 @@ function carvePath(mask: Uint8Array, a: Pt, b: Pt, radius: number, rng: Rng, see
 export function generate(
   biome: Biome,
   seed: number,
-  options: { store?: boolean; camp?: boolean; arena?: boolean; cave?: boolean; glade?: boolean; eastGlade?: boolean; atelier?: boolean; layout?: LayoutId; pockets?: readonly Pocket[]; entry?: Side } = {},
+  options: { store?: boolean; camp?: boolean; arena?: boolean; cave?: boolean; glade?: boolean; eastGlade?: boolean; atelier?: boolean; layout?: LayoutId; pockets?: readonly Pocket[]; open?: (x: number, y: number) => boolean; entry?: Side } = {},
 ): WorldMap {
   /**
    * Arène de champion (ajout, retour de test : « les boss, je veux de vraies arènes, toujours
@@ -538,10 +544,13 @@ export function generate(
   const roomy = options.camp ? 1.8 : 1;
   /** Centre de la place : au milieu de la carte, sauf au Repaire, remonté pour laisser le lac au sud. */
   const cy0 = options.camp ? 19 : H / 2;
+  const cx0 = options.camp ? CAMP_X : W / 2;
+  /** Le vallon des habitats (run/valley.ts) : des cases ouvertes d'office dans la forêt du Repaire. */
+  const open = (options.camp && options.open) || (() => false);
   /** Clairière de la boutique : ovale au bord bruité, au centre de la carte. */
   // (`k` > 1 : une clairière élargie, pour l'anneau d'eau ou de lave et le pied des montagnes.)
   const [orx, ory] = arena ? [16, 12.5] : [13, 9];
-  const inOpen = (x: number, y: number, k = 1) => Math.hypot((x + 0.5 - W / 2) / (orx * k * roomy), (y + 0.5 - cy0) / (ory * k * roomy)) + (fbm(x * 0.14, y * 0.14, s + 401) - 0.5) * (arena ? 0.2 : 0.35) < 1;
+  const inOpen = (x: number, y: number, k = 1) => Math.hypot((x + 0.5 - cx0) / (orx * k * roomy), (y + 0.5 - cy0) / (ory * k * roomy)) + (fbm(x * 0.14, y * 0.14, s + 401) - 0.5) * (arena ? 0.2 : 0.35) < 1;
   /**
    * Le Repaire compact (retour de test : « plus petit au tout départ, que le cercle… on verra
    * mieux l'évolution ») : la place autour du feu, et une poche par poste (camp.ts,
@@ -556,7 +565,7 @@ export function generate(
       return d + (fbm(x * 0.2, y * 0.2, s + 409) - 0.5) * 0.3 < 1;
     });
   const inClearing = (x: number, y: number, k = 1) =>
-    pockets ? Math.hypot((x + 0.5 - W / 2) / 13, (y + 0.5 - cy0) / 10.5) + (fbm(x * 0.14, y * 0.14, s + 401) - 0.5) * 0.3 < 1 || inPocket(x, y) : inOpen(x, y, k);
+    pockets ? Math.hypot((x + 0.5 - cx0) / 13, (y + 0.5 - cy0) / 10.5) + (fbm(x * 0.14, y * 0.14, s + 401) - 0.5) * 0.3 < 1 || inPocket(x, y) : inOpen(x, y, k);
   /** Boutique du Lac ou du Volcan : un anneau d'eau, ou de lave, entre la clairière et la lisière. */
   // L'anneau d'eau (ou de lave) autour de la boutique et de l'arène. Retour de test du 17 novembre
   // 2026 (« la Prairie n'est pas censée avoir d'eau du tout ») : dans une arène, seulement au Lac,
@@ -570,13 +579,13 @@ export function generate(
    * nage qu'avec la CS Surf (les acteurs décident, cf. main.ts).
    */
   // (L'île est loin de la rive : depuis le feu, on ne la voit pas ; il faut descendre au bord du lac.)
-  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - W / 2) / 31, (y + 0.5 - CAMP_LAKE.y) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
+  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - cx0) / 31, (y + 0.5 - CAMP_LAKE.y) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
   /** La berge : une bande de terre autour du lac, qui le relie à la clairière du camp. */
   // (Repaire compact : la berge se resserre au milieu, la forêt reprend ses côtés.)
   const inShore = (x: number, y: number) =>
     Boolean(options.camp) &&
     y < CAMP_LAKE.shoreEnd &&
-    Math.hypot((x + 0.5 - W / 2) / (options.pockets ? 24 : 34), (y + 0.5 - CAMP_LAKE.y) / 17.5) + (fbm(x * 0.12, y * 0.12, s + 437) - 0.5) * 0.3 < 1;
+    Math.hypot((x + 0.5 - cx0) / (options.pockets ? 24 : 34), (y + 0.5 - CAMP_LAKE.y) / 17.5) + (fbm(x * 0.12, y * 0.12, s + 437) - 0.5) * 0.3 < 1;
   /** Le Repaire défriché : la clairière de l'ouest (CAMP_GLADE), autour du feu (`hub`, connu plus bas). */
   const glade = Boolean(options.camp && options.glade);
   const eastGlade = Boolean(options.camp && options.eastGlade);
@@ -594,7 +603,7 @@ export function generate(
   };
   const inGlade = (x: number, y: number) =>
     (glade && inOval(x, y, CAMP_GLADE, 443)) || (eastGlade && inOval(x, y, CAMP_EAST_GLADE, 449)) || (atelierGlade && (inOval(x, y, CAMP_ATELIER_GLADE, 457) || inCorridor(x, y)));
-  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - W / 2) / 11.5, (y + 0.5 - CAMP_LAKE.islandY) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
+  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - cx0) / 11.5, (y + 0.5 - CAMP_LAKE.islandY) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
 
   // 1) Zone jouable : la lisière a une épaisseur bruitée de 1,8 à 4,4 cases
   // (elle était de 2,5 à 6 : « ça fait trop forêt » sur les côtés). La
@@ -609,7 +618,7 @@ export function generate(
     for (let x = 0; x < W; x++) {
       const edge = 1.8 + 2.6 * fbm(x * 0.13, y * 0.13, s + 11);
       const d = shape ? shapeDepth(shape, x, y) : Math.min(x, y, W - 1 - x, H - 1 - y);
-      inside[idx(x, y)] = d >= edge ? 1 : 0;
+      inside[idx(x, y)] = d >= (open(x, y) ? 2 : edge) ? 1 : 0;
       // Dans la forme, mais dans le cœur : c'est le lac (ou la lave), jusqu'à la rive.
       if (wetCore && !inside[idx(x, y)] && coreDepth(wetCore, x, y) < edge && shapeDepth({ ...shape!, core: null }, x, y) >= edge) {
         inside[idx(x, y)] = 1;
@@ -719,7 +728,7 @@ export function generate(
     : plan
     ? plan.center
     : store
-      ? { x: W / 2, y: cy0 }
+      ? { x: cx0, y: cy0 }
       : biome.coast === 'beach'
       ? beachHub
       : lake
@@ -730,7 +739,7 @@ export function generate(
     const radius = biome.path?.radius ?? 1.5;
     // (Au Repaire, pas d'allée d'entrée : le lac occupe le sud, on arrive près du feu.)
     if (!options.camp) carvePath(path, { x: W / 2 + rng.range(-3, 3), y: H - 0.5 }, hub, radius, rng, s);
-    carvePath(path, hub, { x: W / 2 + (arena ? 0 : rng.range(-6, 6)), y: 0.5 }, radius, rng, s);
+    carvePath(path, hub, { x: cx0 + (arena ? 0 : rng.range(-6, 6)), y: 0.5 }, radius, rng, s);
     // L'arène s'ouvre aussi à l'ouest et à l'est : les routes vers les biomes voisins.
     if (arena) for (const x of [0.5, W - 0.5]) carvePath(path, hub, { x, y: hub.y }, radius, rng, s);
     // L'allée de la clairière défrichée : son propre tirage, pour que le reste du camp ne bouge pas.
@@ -782,7 +791,7 @@ export function generate(
     // Hors de la clairière (et des allées), plus rien de jouable : la lisière l'entoure.
     // L'eau qui la borde reste à nous (on y nage comme ailleurs) : l'anneau du Lac, la
     // mer autour de l'île. Celui du Volcan aussi, mais la lave bloque d'elle-même.
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!inClearing(x, y) && !inRing(x, y) && !inBay(x, y) && !inShore(x, y) && !inGlade(x, y)) inside[idx(x, y)] = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!inClearing(x, y) && !inRing(x, y) && !inBay(x, y) && !inShore(x, y) && !inGlade(x, y) && !open(x, y)) inside[idx(x, y)] = 0;
     // Les allées passent la mer sur une langue de sable.
     if (coastSea && coastSand) for (let i = 0; i < N; i++) if (path[i]) [coastSea[i], coastSand[i]] = [0, 1];
   }

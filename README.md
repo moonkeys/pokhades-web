@@ -2118,6 +2118,37 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le vallon dessiné par le joueur (14 décembre 2026)
+
+Le joueur : « tu peux me donner juste le plan global sans les nouveaux habitats du hub central je vais
+faire des annotations dessus pour te dire ce que j veux vraiment », puis une image du Repaire entier et
+sa légende, zone par zone. Le vallon d'avant (des zones tirées d'un bruit) laisse la place à ce plan.
+
+- **Un fichier à lui** (`run/valley.ts`, sorti de `run/camp.ts`, qui perd 1 500 lignes) : le plan est
+  relevé case par case, compté depuis le feu. `ZONES` (la place de chaque habitat), `DIRT` et `PAVED`
+  (les routes), `levelAt` (les étages), `STAIRS`, `LAVA`, `BRIDGE` ; puis `Valley` pose le paysage et
+  `Plot` le décor de chaque habitat bâti.
+- **La carte** passe de 104 × 108 à 118 × 158 cases (`CAMP_W`, `CAMP_H`). Les colonnes sont gagnées à
+  droite : le feu garde la sienne (`CAMP_X`), le camp, le lac et l'île ne bougent pas.
+- **Deux sortes de zones** : le relief (montagne, falaise, volcan, dune, banquise) est là dès le premier
+  habitat, avec ses escaliers ; les autres zones sont de la forêt qu'on défriche en bâtissant. Les étages
+  ne dépendent donc plus de ce qui est bâti à côté. `generate` ouvre ces cases par `open` (`valleyOpen`),
+  plus par des poches rondes.
+- **La montagne** : des ovales emboîtés, jusqu'à quatre étages au Perchoir ; quatre volées du Sanctuaire au
+  sommet, deux de la Mine au Nid du dragon. La Banquise est une marche plus bas : un rebord et trois
+  escaliers sans changement d'étage (`rise: 0`).
+- **Les sols se touchent** (`WorldMap.lanes[].edge`) : roche, cendre, sable, neige et pavé comptent
+  comme un même sol pour leurs bords, sans liseré d'herbe entre eux.
+- **Décors** (`VALLEY_ART`) : usine à quatre cheminées, cuves, haies et bac d'Essentials, dans 24 rangées
+  ajoutées sous l'atlas (`ATLAS_ROWS`) ; cerisiers, champignons violets, cristaux violets, grille de fer et
+  clôture d'acier repeints à partir du tileset (`paintValley`, `assets/atlas.ts`).
+- **Le plan de Charpenti** suit (`VALLEY_PLAN`, `meta/habitats.ts`) : chaque habitat à sa place.
+- **Ce qui manque** pour ressembler tout à fait à l'image est dans [ASSETS-GEMINI.md](ASSETS-GEMINI.md),
+  que le joueur fera générer.
+- Essayé sous `?debug` : l'image du Repaire entier comparée au plan (`debug/valley.ts`, `picture`) ; les
+  quinze escaliers montés et descendus au clavier, la route du lac à la neige, le pont ; 60 vallons à
+  moitié bâtis sans une urne hors d'atteinte. `tsc` et `vite build` passent.
+
 ## L'esquive parfaite, pour de bon (13 décembre 2026)
 
 Retour de partie : « les esquives, les dashs, je trouve pas très intéressant ». L'esquive parfaite existait

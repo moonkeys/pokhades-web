@@ -17,7 +17,7 @@ import { BIOME_MATERIAL, CRAFTED_TMS, GARDEN, MATERIALS, NECTARS, NECTAR_ROOMS, 
 import { BIOME_GRUNTS, GRUNT_THEMES } from '../data/grunts';
 import { BIOMES } from '../world/biomes';
 import { MISSIONS, available, busy, collect, mission, missionSlots, open as missionOpen, recall, rewardText, send, type Mission, type MissionId } from '../meta/missions';
-import { HABITATS, VALLEY_ORDER, HABITAT_LEVELS, habitatCost, habitatsFor, typesOf } from '../meta/habitats';
+import { HABITATS, VALLEY_PLAN, HABITAT_LEVELS, habitatCost, habitatsFor, typesOf } from '../meta/habitats';
 import { NICK_MAX, capacity, isBaseForm, isShiny, type Candidate, ownsShiny, recruitThreshold, welcomeMon, level, monName, ownedSpecies, ownsSpecies, roster as rosterIds, speciesOf, startLevel, type Save } from '../meta/save';
 import { oddsText } from '../meta/shiny';
 import { natureText, applyTraits } from '../meta/mons';
@@ -1610,7 +1610,7 @@ export class CampScreen {
     const save = ctx.save;
     const owned = save.habitats;
     const quote = owned.length
-      ? `Le vallon, au sud du lac, prend forme : on y descend par les sentiers, de part et d’autre de l’eau. Le froid à l’ouest, la lave à l’est, et entre les deux, la prairie, le marais, le désert. Chaque habitat donne +${HABITAT_LEVELS} niveaux de départ aux Pokémon de son type ; un Pokémon à deux types gagne les deux, si ses deux habitats sont bâtis.`
+      ? `Le vallon, au sud du lac, prend forme : on y descend par les sentiers, de part et d’autre de l’eau. Une montagne à l’est, un volcan à son pied, des prés et des bois à l’ouest, et la neige tout au sud. Chaque habitat donne +${HABITAT_LEVELS} niveaux de départ aux Pokémon de son type ; un Pokémon à deux types gagne les deux, si ses deux habitats sont bâtis.`
       : `Au sud du lac, derrière la forêt, il y a un vallon. Bâtissons-y un habitat par type : les libérés du type s’y installeront, et l’équipe partira plus forte. +${HABITAT_LEVELS} niveaux de départ aux Pokémon du type ; deux habitats pour un Pokémon à deux types, et c’est +${HABITAT_LEVELS * 2}.`;
     el('p', 'cs-quote', main, quote);
     this.valleyPlan(main, owned);
@@ -1649,9 +1649,8 @@ export class CampScreen {
   }
 
   /**
-   * Le plan du vallon (9 décembre 2026, « les habitats sur le plan du camp ») : la grille de six sur
-   * trois, à peu près comme au sud du lac (run/camp.ts, VALLEY_SEEDS : les zones y sont libres), le froid à l'ouest, la lave à
-   * l'est ; les habitats bâtis à la couleur de leur type, les autres en pointillé.
+   * Le plan du vallon (9 décembre 2026, « les habitats sur le plan du camp ») : chacun à sa
+   * place, comme au sud du lac (VALLEY_PLAN, meta/habitats.ts) ; les habitats bâtis à la couleur de leur type, les autres en pointillé.
    */
   private valleyPlan(main: HTMLElement, owned: readonly string[]): void {
     const plan = el('div', 'cs-valley', main);
@@ -1660,16 +1659,14 @@ export class CampScreen {
     el('span', '', head, `${owned.length} / ${HABITATS.length} bâtis`);
     el('div', 'cs-valley-lake', plan, owned.length ? 'Le lac · Lokhlass y fait traverser jusqu’au vallon' : 'Le lac');
     const grid = el('div', 'cs-valley-grid', plan);
-    // (Dans l'ordre de leurs places au vallon, VALLEY_ORDER, pas dans celui du bâtisseur.)
-    for (const h of VALLEY_ORDER.map((type) => HABITATS.find((x) => x.type === type)!)) {
+    grid.style.gridTemplateAreas = VALLEY_PLAN.map((row) => `"${row}"`).join(' ');
+    for (const h of HABITATS) {
       const done = owned.includes(h.type);
       const cell = el('div', `cs-valley-cell${done ? ' built' : ''}`, grid, h.name);
+      cell.style.gridArea = h.type;
       cell.style.setProperty('--c', typeColor(h.type));
       cell.title = `${h.name} (${TYPE_FR[h.type] ?? h.type}) : ${done ? 'bâti' : 'à bâtir'}`;
     }
-    const axis = el('div', 'cs-valley-axis', plan);
-    el('span', '', axis, '← le froid');
-    el('span', '', axis, 'la lave →');
   }
 
   /**

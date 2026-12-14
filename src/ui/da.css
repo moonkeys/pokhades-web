@@ -2420,8 +2420,7 @@
   margin-bottom: calc(0.5 * var(--u));
   font-size: calc(1.2 * var(--u));
 }
-.cs-valley-head span,
-.cs-valley-axis {
+.cs-valley-head span {
   opacity: 0.75;
   font-size: calc(1 * var(--u));
 }
@@ -2440,6 +2439,8 @@
   gap: calc(0.35 * var(--u));
 }
 .cs-valley-cell {
+  display: grid;
+  place-items: center;
   padding: calc(0.45 * var(--u)) calc(0.2 * var(--u));
   border: 1px dashed rgba(228, 220, 203, 0.35);
   border-radius: calc(0.4 * var(--u));
@@ -2453,11 +2454,6 @@
   background: color-mix(in srgb, var(--c) 45%, transparent);
   color: #fff;
   opacity: 1;
-}
-.cs-valley-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: calc(0.3 * var(--u));
 }
 /* Dans le volet du gardien : à droite, le tampon mordait sur les illustrations. */
 .cs-purse {

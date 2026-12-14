@@ -1,4 +1,4 @@
-import { ARENA_BALL, BLOB, EXTRA, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, SEA, TILE, TOWER, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PROPS, SEA, TILE, TOWER, TREES, VALLEY_ART, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 
 // Atlas de travail : le tileset Pokémon, complété des tuiles extraites
@@ -8,7 +8,7 @@ import { loadImage } from './pmd';
 export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasElement> {
   const atlas = document.createElement('canvas');
   atlas.width = tileset.width;
-  atlas.height = tileset.height;
+  atlas.height = tileset.height + ATLAS_ROWS * TILE;
   const g = atlas.getContext('2d')!;
   g.imageSmoothingEnabled = false;
   g.drawImage(tileset, 0, 0);
@@ -52,7 +52,44 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
   if (gym) composeBall(g);
   paintVoid(g);
   paintTower(g, !!grave);
+  paintValley(g);
   return atlas;
+}
+
+/**
+ * Les décors du vallon que ni le tileset ni Essentials n'ont (VALLEY_ART, 14 décembre 2026, le plan du
+ * joueur) : des cerisiers en fleur, une grille de fer noir, une clôture d'acier, des cristaux violets.
+ * Comme les étages de la tour, ce sont des dessins du tileset dont seule la couleur change.
+ */
+function paintValley(g: CanvasRenderingContext2D): void {
+  const recolor = (from: readonly [number, number, number, number], to: readonly [number, number], palette: readonly string[], only: (r: number, gr: number, b: number) => boolean = () => true) => {
+    const img = g.getImageData(...from);
+    const d = img.data;
+    // (Les ombres portées, translucides ou d'un gris bleuté, restent telles quelles.)
+    const keep = new Uint8ClampedArray(d);
+    const picked = (i: number) => d[i + 3] === 255 && only(keep[i], keep[i + 1], keep[i + 2]);
+    const lums: number[] = [];
+    for (let i = 0; i < d.length; i += 4) if (picked(i)) lums.push(lum(d, i));
+    lums.sort((a, b) => a - b);
+    gradientMap(img, palette.map(hexRgb), lums[Math.floor(lums.length * 0.02)] ?? 0, lums[Math.floor(lums.length * 0.98)] ?? 255);
+    for (let i = 0; i < d.length; i += 4) if (!(keep[i + 3] === 255 && only(keep[i], keep[i + 1], keep[i + 2]))) d.set(keep.subarray(i, i + 4), i);
+    g.putImageData(img, to[0], to[1]);
+  };
+  // Le feuillage seul (le vert y domine) : le tronc garde son bois.
+  const leaf = (r: number, gr: number, b: number) => gr > r * 0.92 && gr > b;
+  const pink = ['#8a3a5e', '#c9648f', '#ee9abb', '#ffc6da', '#ffe8f0'];
+  [TREES.round[0], TREES.bigRound[0]].forEach((tree, k) => recolor(tree.rect, [VALLEY_ART.cherry[k].rect[0], VALLEY_ART.cherry[k].rect[1]], pink, leaf));
+  const [fc, fr] = FENCES.wood.origin;
+  const at = (b: { origin: Tile }) => [b.origin[0] * TILE, b.origin[1] * TILE] as const;
+  recolor([fc * TILE, fr * TILE, 3 * TILE, 3 * TILE], at(VALLEY_ART.ironFence), ['#15131c', '#2c2a38', '#4a4859', '#6f6d80']);
+  recolor([fc * TILE, fr * TILE, 3 * TILE, 3 * TILE], at(VALLEY_ART.steelFence), ['#3a4250', '#6d7888', '#a3aebb', '#dde5ec']);
+  // Les champignons géants du Marais ; le grand est le même, doublé.
+  const shroom = VALLEY_ART.mushrooms.map((m) => m.rect);
+  recolor(PROPS.tallMushroom[0].rect, [shroom[0][0], shroom[0][1]], ['#2c1840', '#5d3383', '#9a5fc4', '#d6a6ea', '#f8eafc']);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(g.canvas, ...shroom[0], ...shroom[1]);
+  const violet = ['#35195e', '#6a3bb0', '#a474ec', '#d9b8ff', '#f6ecff'];
+  [CAVE.crystal.rect, PROPS.iceCrystals[1].rect].forEach((rect, k) => recolor(rect, [VALLEY_ART.crystals[k].rect[0], VALLEY_ART.crystals[k].rect[1]], violet));
 }
 
 /**

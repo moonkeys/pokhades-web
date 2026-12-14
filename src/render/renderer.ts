@@ -267,7 +267,7 @@ export class Renderer {
     // Les allées du Repaire : leur sol, puis leur liseré d'herbe (hors de l'eau).
     for (const lane of world.lanes ?? []) {
       // Le bord se calcule avec le chemin de terre : l'allée s'y raccorde sans liseré d'herbe.
-      const edge = lane.mask.map((v, i) => (v || world.path[i] ? 1 : 0));
+      const edge = lane.mask.map((v, i) => (v || world.path[i] || lane.edge?.[i] ? 1 : 0));
       for (let y = 0; y < world.h; y++) {
         for (let x = 0; x < world.w; x++) {
           const i = y * world.w + x;
