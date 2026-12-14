@@ -40,6 +40,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-14-vallon-vivant',
+    date: '14 décembre 2026',
+    title: 'Le vallon prend vie',
+    sections: [
+      {
+        title: 'Au vallon',
+        items: [
+          'La lave bout, fait des bulles et éclaire la nuit ; ses cascades coulent du cratère à la rivière.',
+          'Chaque Pokémon vit chez son premier type. Le second ne compte que si l’habitat du premier n’est pas bâti, ou si l’autre est vide.',
+          'Chaque type a sa propre couche : duvet au Perchoir, pierre chaude à la Coulée de lave, mousse au Sous-bois…',
+          'Le Nid du dragon est plus grand, et les sols se fondent mieux les uns dans les autres.',
+        ],
+      },
+      {
+        title: 'Pour circuler',
+        items: ['Un dash traverse les clôtures et les haies, et saute les corniches vers le bas.', 'La caméra prend du recul quand tu arrives au vallon.'],
+      },
+    ],
+  },
+  {
     id: '2026-12-14-vallon',
     date: '14 décembre 2026',
     title: 'Un tout nouveau vallon',

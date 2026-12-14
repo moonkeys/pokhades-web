@@ -2118,6 +2118,33 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le vallon prend vie (14 décembre 2026)
+
+Retour de partie sur le vallon redessiné : la lave est figée, les Pokémon « ne sont pas vraiment triés par
+habitat », les sols se raccordent mal, « on ne peut pas traverser les barrières », le Nid du dragon est petit.
+
+- **Chacun chez son type** (`homeType`, `meta/habitats.ts`) : un libéré va à l'habitat de son *premier*
+  type (les Normal/Vol au Perchoir). Son second type ne sert que si l'habitat du premier n'est pas bâti, ou
+  si l'autre serait vide. Avant, l'un ou l'autre suffisait, dans l'ordre de la liste. Et personne n'est plus
+  posé chez le voisin (`freeSpot` reçoit un filtre, `valleyZone`).
+- **La lave** (`render/lavaflow.ts`) : au moment de cuire le sol, on relève les pixels rouges ; à l'écran, un
+  bruit périodique de 24 images, aux couleurs du tileset, les remplace et dérive. Des bulles, des flammèches,
+  une lueur, et la nuit elle éclaire. Les cascades (`SpriteDef.flow`) défilent par motif de 16 px, l'écume
+  reste au pied. Le biome Volcan en profite. Moins d'une milliseconde par image.
+- **La caméra recule** au vallon (`Renderer.setWide`, `inValley`) : un cran d'échelle entière de moins, donc
+  des pixels nets, en 0,9 s ; à mi-chemin sur une petite fenêtre. `projector` suit l'échelle du moment.
+- **Une couche par type** (`BEDS`, `paintBeds`) : dix-sept, nées de la paille ou d'un tapis du jeu, recolorées,
+  avec un petit décor ; le Combat garde son tatami. Deux cases sur deux là où trois ne tiennent pas.
+- **Les sols** (`Renderer.blendSoils`) : entre deux sols du relief, ou un sol et le chemin, la limite ondule
+  pixel par pixel, soulignée d'un trait d'ombre. Plus de carrés rouges au dos des berges de lave, ni de
+  carrés clairs au coin des rebords (`shadeElevation` suit le dessin de la tuile).
+- **Le dash** traverse clôtures, grilles et haies, et saute une corniche vers le bas (`WorldMap.ledge`),
+  jamais vers le haut : la montagne se monte toujours par ses escaliers.
+- **Le Nid du dragon** gagne cinq rangées sur l'Éboulis. À savoir : le seul dragon à libérer dans les biomes
+  est Boumata (Feu/Dragon), il y loge donc seul.
+- Essayé sous `?debug` : 2 395 dashs au hasard dans le vallon sans un blocage, 74 vallons à moitié bâtis sans
+  une urne hors d'atteinte, chaque habitant dans sa zone après une minute. `tsc` et `vite build` passent.
+
 ## Le vallon dessiné par le joueur (14 décembre 2026)
 
 Le joueur : « tu peux me donner juste le plan global sans les nouveaux habitats du hub central je vais

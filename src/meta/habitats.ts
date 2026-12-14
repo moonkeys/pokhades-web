@@ -89,6 +89,15 @@ const TYPE_TABLE: Record<string, readonly string[]> = TYPES;
 /** Les types d'une espèce (ou d'une forme), d'après sa fiche ; vide si le projet ne l'a pas. */
 export const typesOf = (species: number): readonly string[] => TYPE_TABLE[species] ?? [];
 
+/**
+ * Le type dont l'habitat est le sien (run/camp.ts) : son premier type, sauf les Normal/Vol (Roucool, Étourmi…),
+ * que personne ne cherche au pâturage : ils vont au Perchoir, presque vide sans eux.
+ */
+export const homeType = (species: number): string | undefined => {
+  const t = typesOf(species);
+  return t[0] === 'normal' && t[1] === 'flying' ? 'flying' : t[0];
+};
+
 /** Les habitats bâtis qui profitent à cette espèce (un, deux, ou aucun). */
 export const habitatsFor = (habitats: readonly string[], species: number): PokeType[] =>
   typesOf(species).filter((t): t is PokeType => habitats.includes(t));

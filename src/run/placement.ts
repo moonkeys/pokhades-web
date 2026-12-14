@@ -94,12 +94,13 @@ export class Placer {
    * `viewReach` : jusqu'où chercher une case visible avant d'accepter la plus
    * proche, même cachée (un gardien reste à son poste).
    */
-  freeSpot(x: number, y: number, viewReach = 9): Spot {
+  /** (`where` : seulement les cases qu'elle accepte, la zone d'un habitat par exemple.) */
+  freeSpot(x: number, y: number, viewReach = 9, where: (x: number, y: number) => boolean = () => true): Spot {
     for (const view of [true, false]) {
       for (let r = 0; r < (view ? viewReach : 9); r++) {
         for (let dy = -r; dy <= r; dy++) {
           for (let dx = -r; dx <= r; dx++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !this.ok(x + dx, y + dy, view)) continue;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !where(x + dx, y + dy) || !this.ok(x + dx, y + dy, view)) continue;
             const at = { x: x + dx + 0.5, y: y + dy + 0.9 };
             this.taken.push(at);
             return at;

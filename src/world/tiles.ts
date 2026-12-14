@@ -55,6 +55,8 @@ export interface SpriteDef {
    * dessine à part, à côté de chaque modèle.
    */
   cap?: readonly [x: number, y: number];
+  /** Cascade de lave : elle coule (render/lavaflow.ts). */
+  flow?: boolean;
 }
 
 const t = (c: number, r: number): Tile => [c, r];
@@ -369,7 +371,7 @@ export const VALLEY_ART = {
   /** Colonnes antiques du tileset : haute brisée, haute intacte, deux courtes. */
   columns: [sprite(865, 895, 29, 65, 62), sprite(865, 960, 30, 65, 62), sprite(912, 960, 29, 48, 46), sprite(945, 960, 29, 48, 46)],
   /** La coulée de lave, comme une cascade. */
-  lavaFall: sprite(949, 409, 40, 66, 65, 0),
+  lavaFall: { ...sprite(949, 409, 40, 66, 65, 0), flow: true } as SpriteDef,
   /** Le portique de bois nu (l'arche du départ, sans son lierre) : l'entrée du dojo. */
   gate: sprite(1104, 1006, 62, 50, 49, 0),
   /** Voie ferrée : traverse horizontale (deux rangées) et verticale (deux colonnes). */
@@ -395,7 +397,18 @@ export const POWER_PLANT = {
   tanks: gridSprite(127, 20, 1, 3, 1),
 } as const;
 
-/** Les couches des habitats du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS : coin haut-gauche, 3 × 3 cases. */
+/**
+ * La couche de chaque type (14 décembre 2026, retour du joueur : « il faut adapter chaque tatami pour chaque
+ * type de Pokémon »), 3 × 3 cases, composée par l'atlas (paintBeds, assets/atlas.ts). Le Combat garde son tatami.
+ */
+const bedAt = (i: number): Tile => t(i * 3, 164);
+export const BEDS = {
+  normal: bedAt(0), flying: bedAt(1), dragon: bedAt(2), bug: bedAt(3), grass: bedAt(4), poison: bedAt(5),
+  ghost: bedAt(6), dark: bedAt(7), rock: bedAt(8), ground: bedAt(9), ice: bedAt(10), fire: bedAt(11),
+  water: bedAt(12), electric: bedAt(13), steel: bedAt(14), psychic: bedAt(15), fairy: bedAt(16),
+} as const;
+
+/** Les tapis d'Essentials dont naissent certaines couches (BEDS), recopiées par ESSENTIALS_BLOCKS : coin haut-gauche, 3 × 3 cases. */
 export const DEN_RUGS = {
   /** Le tapis orange rayé : une natte sur le sable chaud (Dune). */
   orange: t(126, 6),

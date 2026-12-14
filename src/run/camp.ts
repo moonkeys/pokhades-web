@@ -9,13 +9,13 @@ import type { BuildingId } from '../meta/catalog';
 import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS, nectarFor } from '../meta/crafting';
 import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
-import { HABITATS, typesOf, type PokeType } from '../meta/habitats';
+import { HABITATS, homeType, typesOf, type PokeType } from '../meta/habitats';
 import { CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_X, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
 import { BAR, CAMP_PROPS, CAMPFIRE, EXTRA, FENCES, LAMP, LANE, PLAZA_TILES, PROPS, TILE, TOWN_DECOR, TREES, type SpriteDef, type Tile } from '../world/tiles';
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
-import { buildValley, smoothLane, VALLEY_LANDING, type ValleyHome } from './valley';
+import { buildValley, smoothLane, VALLEY_LANDING, valleyZone, type ValleyHome } from './valley';
 import { MH as PLAN_H, MW as PLAN_W, paintPlan, type Region } from '../ui/worldplan';
 
 // Le Repaire, le camp des rebelles entre deux runs (HubWorld.gd, redessiné) :
@@ -1357,17 +1357,29 @@ export class Camp {
     const cap = DWELLERS + built.reduce((n, b) => n + (DWELLERS_PER[b] ?? 0), 0);
     // (`unlocked` ne compte déjà ni l'équipe ni ceux en mission : main.ts, campDwellers. Une
     // espèce peut y figurer plusieurs fois, un individu chacun.)
-    // Les habitats du vallon d'abord (8 décembre 2026) : chacun loge deux libérés de son type au plus,
+    // Les habitats du vallon d'abord (8 décembre 2026) : chacun loge HABITAT_DWELLERS libérés de son type au plus,
     // les derniers venus d'abord, pris à part du compte. Un nageur (AQUATIC) ne va qu'à la mare.
     const housed = new Map<number, ValleyHome>();
-    for (const home of valleyHomes) {
+    // Chacun chez son type principal (homeType ; 14 décembre 2026, retour du joueur : « tu trouves des Pokémon du
+    // mauvais type dans leur habitat ») : on prenait n'importe lequel de ses deux types, et un Glace/Insecte
+    // dormait au Sous-bois. Son second type ne sert que si l'habitat du premier n'est pas bâti, ou si l'autre
+    // habitat serait vide sans lui (le Nid du dragon : le seul dragon à libérer est Boumata, Feu et Dragon).
+    const homeOf = (id: number) => {
+      const main = homeType(id);
+      return [main, ...typesOf(id).filter((ty) => ty !== main)].map((ty) => valleyHomes.find((h) => h.habitat.type === ty)).find((h) => h);
+    };
+    const fits = (k: number, home: ValleyHome) => !housed.has(k) && (!AQUATIC.has(unlocked[k]) || Boolean(home.pond));
+    const settle = (home: ValleyHome, yes: (id: number) => boolean) => {
       let n = 0;
       for (let k = unlocked.length - 1; k >= 0 && n < HABITAT_DWELLERS; k--) {
-        if (housed.has(k) || !typesOf(unlocked[k]).includes(home.habitat.type) || (AQUATIC.has(unlocked[k]) && !home.pond)) continue;
+        if (!fits(k, home) || !yes(unlocked[k])) continue;
         housed.set(k, home);
         n++;
       }
-    }
+    };
+    // Les habitats que personne n'attend se servent d'abord, parmi ceux dont c'est le second type.
+    for (const home of valleyHomes) if (!unlocked.some((id, k) => homeOf(id) === home && fits(k, home))) settle(home, (id) => typesOf(id).includes(home.habitat.type));
+    for (const home of valleyHomes) settle(home, (id) => homeOf(id) === home);
     // Les autres : ceux qu'aucun habitat bâti n'attend (un nageur garde le lac, même si la Mare est pleine).
     const homeless = (k: number) => AQUATIC.has(unlocked[k]) || !typesOf(unlocked[k]).some((ty) => valleyHomes.some((h) => h.habitat.type === ty));
     const ranks = unlocked.map((_, k) => k).filter((k) => !housed.has(k) && homeless(k));
@@ -1512,7 +1524,7 @@ export class Camp {
     // Les habitants du vallon : ses libérés du type, et eux seuls (12 décembre 2026, retour du joueur :
     // « que des Pokémon débloqués qui aillent dans ces zones » ; il y avait d'abord des sauvages de
     // passage, puis des navettes entre voisins). Un habitat sans libéré de son type reste vide :
-    // le nectar de son urne en attire un (Save.habitatLures). Le premier dort sur sa couche (DENS),
+    // le nectar de son urne en attire un (Save.habitatLures). Le premier dort sur sa couche (BEDS),
     // le troisième aussi ; les nageurs barbotent dans la mare, au Tatami on frappe un mannequin, les
     // autres flânent dans leur zone. Ils parlent de leur habitat d'abord.
     valleyHomes.forEach((home, h) => {
@@ -1531,7 +1543,7 @@ export class Camp {
           return;
         }
         if ((j === 0 || j === 2) && beds < home.beds.length) {
-          // Sur sa couche (DENS), comme au dortoir sur sa paillasse.
+          // Sur sa couche (BEDS), comme au dortoir sur sa paillasse.
           this.talk(who, { ...home.beds[beds++] }, Math.floor(hash2(key, 9, 931) * 8), ['Sleep', 'Laying'], SLEEPY);
           return;
         }
@@ -1546,7 +1558,8 @@ export class Camp {
           return;
         }
         const f = home.floor;
-        const s = place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 4);
+        // (Jamais chez le voisin : une place de sa zone, quitte à ce qu'elle soit moins dégagée.)
+        const s = place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 6, (x, y) => valleyZone(x, y) === home.habitat.type);
         this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines).wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
       });
       // Les mannequins que personne ne frappe restent plantés là (sans eux, il n'y avait que des carrés de

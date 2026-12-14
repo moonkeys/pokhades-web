@@ -13,6 +13,7 @@ import { drawStar, typeColor, type Projector } from './combatfx';
 import type { Footprints } from './footprints';
 import { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
+import { drawLavaFall, LavaFlow } from './lavaflow';
 import { ArenaTerrain } from './arenaterrain';
 
 // Rendu Canvas 2D au pixel près :
@@ -60,6 +61,8 @@ export class Renderer {
   private zoneWorld: WorldMap | null = null;
   private zoneTime = -1;
   private readonly waves = new ShoreWaves();
+  /** La lave du vallon et du Volcan, qui bout et qui coule. */
+  private readonly lava = new LavaFlow();
   /** Le dehors de l'arène du gardien, en vraies tuiles (lave, eau, glace, roche) : render/arenaterrain.ts. */
   private readonly arenaTerrain: ArenaTerrain;
   /** Pixels du sol à l'ombre d'un bâtiment ou d'un arbre (1 octet par px de décor). */
@@ -130,6 +133,38 @@ export class Renderer {
     return c;
   }
 
+  /** L'échelle entière de la fenêtre (resize), et le recul de la caméra : 0 de près, 1 au plus large (setWide). */
+  private baseScale = 1;
+  private wide = 0;
+
+  /**
+   * Recule la caméra (14 décembre 2026, retour du joueur : « quand on arrive dans les zones des habitats, la
+   * caméra dézoome un peu ») : un cran d'échelle de moins, donc des pixels toujours nets à l'arrivée ; entre
+   * les deux, on y va en douceur. Sur une petite fenêtre (échelle 2), un cran ferait deux fois plus large :
+   * on s'arrête à mi-chemin ; à l'échelle 1, rien à reculer.
+   */
+  setWide(on: boolean, dt: number): void {
+    const was = this.wide;
+    const step = dt / 0.9;
+    this.wide = on ? Math.min(1, was + step) : Math.max(0, was - step);
+    if (this.wide !== was) this.applyScale();
+  }
+  private applyScale(): void {
+    const from = this.baseScale;
+    const to = from >= 3 ? from - 1 : from === 2 ? 1.5 : 1;
+    const u = this.wide * this.wide * (3 - 2 * this.wide);
+    this.scale = from + (to - from) * u;
+    const dpr = window.devicePixelRatio || 1;
+    const viewH = Math.max(90, Math.ceil(Math.floor(innerHeight * dpr) / (this.scale * this.k)));
+    const viewW = Math.max(160, Math.ceil(Math.floor(innerWidth * dpr) / (this.scale * this.k)));
+    if (viewH === this.viewH && viewW === this.viewW) return;
+    this.viewH = viewH;
+    this.viewW = viewW;
+    this.buf.width = viewW * this.k;
+    this.buf.height = viewH * this.k;
+    this.bctx.imageSmoothingEnabled = false;
+  }
+
   resize(opts: Options): void {
     const dpr = window.devicePixelRatio || 1;
     const pw = Math.floor(innerWidth * dpr);
@@ -142,7 +177,7 @@ export class Renderer {
     // cases de large : on la plafonne pour garder au moins 224 px de monde en largeur.
     const byHeight = Math.round(ph / (opts.viewHeight * this.k));
     const byWidth = Math.floor(pw / (224 * this.k));
-    this.scale = Math.max(1, Math.min(byHeight, byWidth));
+    this.scale = this.baseScale = Math.max(1, Math.min(byHeight, byWidth));
     // Plancher : une fenêtre momentanément à 0 px (onglet replié, panneau
     // redimensionné) donnerait un tampon vide, que drawImage refuse net.
     this.viewH = Math.max(90, Math.ceil(ph / (this.scale * this.k)));
@@ -156,6 +191,7 @@ export class Renderer {
     // Redimensionner un canvas remet son contexte à zéro : on recoupe le lissage.
     this.sctx.imageSmoothingEnabled = false;
     this.bctx.imageSmoothingEnabled = false;
+    if (this.wide) this.applyScale();
   }
 
   /**
@@ -187,6 +223,75 @@ export class Renderer {
       if (o.sprite.cap) g.drawImage(this.tileset, o.sprite.cap[0], o.sprite.cap[1], sw, sh, dx, dy, sw * k, sh * k);
     }
     return c;
+  }
+
+  /**
+   * Fond les sols du vallon l'un dans l'autre (14 décembre 2026, retour du joueur : « les transitions entre tous les
+   * sols, ils sont pas encore très crédibles »). Deux sols qui se touchent sans herbe entre eux (lanes.edge, le
+   * chemin de terre) se coupaient au carré, au bord d'une case. Ici, la limite ondule pixel par pixel : chaque pixel
+   * prend le sol d'un point un peu déplacé par un bruit, et un trait d'ombre souligne la couture.
+   */
+  private blendSoils(g: CanvasRenderingContext2D, world: WorldMap, path?: Blob): void {
+    const lanes = world.lanes ?? [];
+    if (!lanes.some((l) => l.edge)) return;
+    const { w, h } = world;
+    const tile = ([c, r]: Tile) => {
+      const c2 = document.createElement('canvas');
+      c2.width = c2.height = TILE;
+      const t = c2.getContext('2d', { willReadFrequently: true })!;
+      t.drawImage(this.tileset, c * TILE, r * TILE, TILE, TILE, 0, 0, TILE, TILE);
+      return t.getImageData(0, 0, TILE, TILE).data;
+    };
+    const fills = lanes.map((l) => l.fill.map(tile));
+    if (path) fills.push([tile(path.fill ?? [path.origin[0] + 1, path.origin[1] + 1])]);
+    const DIRT = lanes.length;
+    const owner = new Int16Array(w * h).fill(-1);
+    lanes.forEach((l, n) => l.mask.forEach((v, i) => v && !world.water[i] && (owner[i] = n)));
+    if (path) world.path.forEach((v, i) => v && !world.water[i] && (owner[i] = DIRT));
+    // Un sol du relief peut se mêler à tout autre ; deux allées du camp gardent leur bord droit.
+    const mixes = (a: number, b: number) => a >= 0 && b >= 0 && a !== b && Boolean(lanes[a]?.edge || lanes[b]?.edge);
+    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : owner[y * w + x]);
+    const noise = (x: number, y: number, cell: number, salt: number) => {
+      const [ix, iy] = [Math.floor(x / cell), Math.floor(y / cell)];
+      const [fx, fy] = [x / cell - ix, y / cell - iy];
+      const top = hash2(ix, iy, salt) * (1 - fx) + hash2(ix + 1, iy, salt) * fx;
+      const low = hash2(ix, iy + 1, salt) * (1 - fx) + hash2(ix + 1, iy + 1, salt) * fx;
+      return top * (1 - fy) + low * fy - 0.5;
+    };
+    const shift = (x: number, y: number, salt: number) => noise(x, y, 11, salt) * 26 + noise(x, y, 4, salt + 7) * 9;
+    /** Le sol d'un pixel, la limite une fois ondulée ; `own` là où l'on tomberait sur de l'herbe. */
+    const soil = (x: number, y: number, own: number) => {
+      const o = at(Math.floor((x + shift(x, y, 811)) / TILE), Math.floor((y + shift(x, y, 823)) / TILE));
+      return mixes(o, own) ? o : own;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const own = at(x, y);
+        if (own < 0) continue;
+        let seam = false;
+        for (let dy = -1; dy <= 1 && !seam; dy++) for (let dx = -1; dx <= 1 && !seam; dx++) seam = mixes(at(x + dx, y + dy), own);
+        if (!seam) continue;
+        const img = g.getImageData(x * TILE, y * TILE, TILE, TILE);
+        const d = img.data;
+        for (let py = 0; py < TILE; py++) {
+          for (let px = 0; px < TILE; px++) {
+            const [gx, gy] = [x * TILE + px, y * TILE + py];
+            const o = soil(gx, gy, own);
+            const i = (py * TILE + px) * 4;
+            // (Le liseré d'herbe du bord reste tel quel : on ne mêle que les pixels du sol lui-même.)
+            const mine = fills[own][fills[own].length === 4 ? (y % 2) * 2 + (x % 2) : 0];
+            if (mine[i + 3] > 200 && (d[i] !== mine[i] || d[i + 1] !== mine[i + 1] || d[i + 2] !== mine[i + 2])) continue;
+            if (o !== own) {
+              const set = fills[o];
+              const src = set[set.length === 4 ? (y % 2) * 2 + (x % 2) : 0];
+              if (src[i + 3] > 200) for (let c = 0; c < 3; c++) d[i + c] = src[i + c];
+            }
+            if (soil(gx, gy + 1, own) !== o || soil(gx + 1, gy, own) !== o) for (let c = 0; c < 3; c++) d[i + c] = Math.round(d[i + c] * 0.84);
+          }
+        }
+        g.putImageData(img, x * TILE, y * TILE);
+      }
+    }
   }
 
   /** Cuit le sol de la carte (une fois) et, au Volcan, la carte des halos de lave. */
@@ -277,6 +382,7 @@ export class Renderer {
         }
       }
     }
+    this.blendSoils(g, world, biome.path?.blob);
     if (world.paving.length) this.drawPaving(g, world, put);
     for (const d of world.decals) put(d.tile, d.x, d.y);
     // Parois des plateaux posés en décor (les falaises du vallon, run/camp.ts) : comme au second étage
@@ -321,6 +427,7 @@ export class Renderer {
     this.ground = canvas;
     this.shadowMask = this.buildShadowMask(world);
     this.waves.bake(world, canvas);
+    this.lava.bake(world, canvas);
 
     this.glowMap = null;
     if (biome.ambiance.lavaGlow && biome.water) {
@@ -642,14 +749,78 @@ export class Renderer {
       const i = Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x));
       return (world.cliff?.[i] ?? 0) + (world.cliff2?.[i] ?? 0);
     };
+    // Au vallon, les rebords sont des décors aux coins arrondis : le sol du bas qui dépasse dans leur case ne doit
+    // pas prendre le jour de l'étage (14 décembre 2026 : des carrés clairs bordaient toute la montagne). On le
+    // trouve en partant des côtés bas de la case, à travers les pixels vides de la tuile.
+    const rims = new Map<number, Tile>();
+    if (world.faces) for (const d of world.decals) if (world.ledge?.[d.y * w + d.x]) rims.set(d.y * w + d.x, d.tile);
+    const solid = new Map<string, Uint8Array>();
+    const opaque = ([c, r]: Tile) => {
+      const key = `${c},${r}`;
+      let m = solid.get(key);
+      if (!m) {
+        const c2 = document.createElement('canvas');
+        c2.width = c2.height = TILE;
+        const t = c2.getContext('2d')!;
+        t.drawImage(this.tileset, c * TILE, r * TILE, TILE, TILE, 0, 0, TILE, TILE);
+        const d = t.getImageData(0, 0, TILE, TILE).data;
+        m = new Uint8Array(TILE * TILE).map((_, i) => (d[i * 4 + 3] > 100 ? 1 : 0));
+        solid.set(key, m);
+      }
+      return m;
+    };
+    const lower = (x: number, y: number, lv: number): { mask: Uint8Array; level: number } | null => {
+      const tile = rims.get(y * w + x);
+      if (!tile) return null;
+      const full = opaque(tile);
+      const mask = new Uint8Array(TILE * TILE);
+      const todo: number[] = [];
+      let under = lv;
+      const seed = (px: number, py: number, l: number) => {
+        const p = py * TILE + px;
+        if (full[p]) return;
+        under = Math.min(under, l);
+        if (!mask[p]) todo.push(p);
+        mask[p] = 1;
+      };
+      const sides = [level(x, y - 1), level(x, y + 1), level(x - 1, y), level(x + 1, y)];
+      for (let n = 0; n < TILE; n++) {
+        if (sides[0] < lv) seed(n, 0, sides[0]);
+        if (sides[1] < lv) seed(n, TILE - 1, sides[1]);
+        if (sides[2] < lv) seed(0, n, sides[2]);
+        if (sides[3] < lv) seed(TILE - 1, n, sides[3]);
+      }
+      while (todo.length) {
+        const p = todo.pop()!;
+        const [px, py] = [p % TILE, Math.floor(p / TILE)];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const [nx, ny] = [px + dx, py + dy];
+          const n = ny * TILE + nx;
+          if (nx < 0 || ny < 0 || nx >= TILE || ny >= TILE || mask[n] || full[n]) continue;
+          mask[n] = 1;
+          todo.push(n);
+        }
+      }
+      return under < lv ? { mask, level: under } : null;
+    };
     g.save();
     g.globalCompositeOperation = 'screen';
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const lv = level(x, y);
         if (!lv || !world.inside[y * w + x]) continue;
-        g.fillStyle = `rgba(255,248,225,${0.07 * lv})`;
-        g.fillRect(x * TILE, y * TILE, TILE, TILE);
+        const out = lower(x, y, lv);
+        if (!out) {
+          g.fillStyle = `rgba(255,248,225,${0.07 * lv})`;
+          g.fillRect(x * TILE, y * TILE, TILE, TILE);
+          continue;
+        }
+        for (let p = 0; p < TILE * TILE; p++) {
+          const l = out.mask[p] ? out.level : lv;
+          if (!l) continue;
+          g.fillStyle = `rgba(255,248,225,${0.07 * l})`;
+          g.fillRect(x * TILE + (p % TILE), y * TILE + Math.floor(p / TILE), 1, 1);
+        }
       }
     }
     g.globalCompositeOperation = 'source-over';
@@ -860,7 +1031,7 @@ export class Renderer {
   /** Projection monde (cases) → px CSS de la page, pour les éléments HTML posés sur le jeu. */
   projector(): Projector {
     const rect = this.screen.getBoundingClientRect();
-    const css = rect.width / this.buf.width;
+    const css = (rect.width / this.screen.width) * this.scale;
     return {
       perTile: TILE * this.k * css,
       toCss: (x, y) => ({
@@ -993,6 +1164,9 @@ export class Renderer {
     }
     b.drawImage(ground, camX, camY, this.viewW, this.viewH, 0, 0, this.viewW * k, this.viewH * k);
     this.waves.draw(b, camX, camY, this.viewW, this.viewH, k, time);
+    this.lava.draw(b, camX, camY, this.viewW, this.viewH, k, time);
+    // Les cascades de lave à l'écran, pour les rallumer une fois la nuit posée.
+    const falls: (() => void)[] = [];
 
     // Reflets sur l'eau (pas sur la lave) : quelques pixels qui scintillent.
     if (world.biome.water && !world.biome.ambiance.lavaGlow) {
@@ -1148,6 +1322,12 @@ export class Renderer {
           b.globalAlpha = behind ? 0.5 : 1;
           this.drawSwayingRect(sx, sy, sw, sh, dx, dy, wind + shake, 2);
           b.globalAlpha = 1;
+          continue;
+        }
+        if (o.sprite.flow) {
+          const fall = [Math.round((dx - camX) * k), Math.round((dy - camY) * k)] as const;
+          drawLavaFall(b, this.tileset, o.sprite.rect, ...fall, k, time);
+          falls.push(() => drawLavaFall(b, this.tileset, o.sprite!.rect, ...fall, k, time));
           continue;
         }
         // Arbre devant le joueur qui le cache : translucide, comme l'« x-ray » du jeu 3D.
@@ -1433,6 +1613,14 @@ export class Renderer {
 
     // Lampadaires : ils s'allument quand la nuit tombe (curseur clair → sombre).
     const night = Math.min(1, Math.max(0, (Math.max(d, amb.night ?? 0) - 0.3) / 0.3));
+    this.lava.glow(b, camX, camY, k, night);
+    if (night > 0 && falls.length) {
+      b.save();
+      b.globalCompositeOperation = 'lighter';
+      b.globalAlpha = night * 0.24;
+      for (const again of falls) again();
+      b.restore();
+    }
     if (night > 0) {
       b.globalCompositeOperation = 'lighter';
       for (const o of world.objects) {
@@ -1570,7 +1758,7 @@ export class Renderer {
       }
     }
 
-    this.sctx.drawImage(this.buf, 0, 0, this.screen.width, this.screen.height);
+    this.sctx.drawImage(this.buf, 0, 0, this.buf.width * this.scale, this.buf.height * this.scale);
   }
 }
 

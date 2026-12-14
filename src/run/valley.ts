@@ -2,7 +2,7 @@ import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import type { ParticleKind } from '../world/biomes';
 import { blobTile, CAMP_X, cleanThin, useGrid, type WorldMap } from '../world/generate';
-import { ALTAR_FLOOR, ALTAR_PROPS, BLOB, CAMP_PROPS, CAVE, DEN_RUGS, DOJO_HALL, DOJO_MAT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_FLOOR, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, DOJO_HALL, DOJO_MAT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import type { Placer, Spot } from './placement';
 
 // ── Le vallon des habitats, d'après le plan du joueur (14 décembre 2026) ─────────────────────────────
@@ -46,8 +46,9 @@ interface Zone {
 const ZONES: Record<PokeType, Zone> = {
   psychic: { rect: [31, 31, 44.5, 49.5], relief: true, wave: 1, sign: [35.5, 49] },
   flying: { rect: [33, 5, 62, 31], relief: true, wave: 1, sign: [42.5, 32.8] },
-  dragon: { rect: [44.5, 31, 62, 43], relief: true, wave: 1, sign: [51, 45.8] },
-  rock: { rect: [44.5, 43, 62, 57.5], relief: true, wave: 1, sign: [45.6, 59.6] },
+  // (Le Nid du dragon prend cinq rangées à l'Éboulis : « la partie dragon, il faudra la faire plus grande ».)
+  dragon: { rect: [44.5, 31, 62, 48.5], relief: true, wave: 1, sign: [47.4, 52] },
+  rock: { rect: [44.5, 48.5, 62, 59.5], relief: true, wave: 1, sign: [45.6, 61.6] },
   steel: { rect: [34, 49.5, 62, 70.5], relief: true, wave: 1, sign: [38.5, 62] },
   normal: { rect: [-47, 46, -26, 57], sign: [-38.6, 60.6] },
   grass: { rect: [-23, 46, -1, 57], sign: [-10.4, 60.6] },
@@ -69,9 +70,9 @@ const ORDER = Object.keys(ZONES) as PokeType[];
 const SPOTS: Record<PokeType, { at: readonly [number, number]; floor: readonly [x: number, y: number, rx: number, ry: number] }> = {
   psychic: { at: [37.5, 42], floor: [37.5, 45.4, 4, 1] },
   flying: { at: [52, 18.5], floor: [52, 20, 4, 0.8] },
-  dragon: { at: [54, 36.5], floor: [53, 38.8, 4, 0.8] },
-  rock: { at: [53, 49.5], floor: [52.5, 51, 5.5, 1.6] },
-  steel: { at: [51, 62], floor: [45, 64.6, 6, 1.4] },
+  dragon: { at: [54, 36.5], floor: [53.4, 40.6, 5.4, 2] },
+  rock: { at: [53, 54], floor: [53.5, 54, 5, 1.2] },
+  steel: { at: [51, 64], floor: [45, 64.6, 6, 1.4] },
   normal: { at: [-36.5, 51.5], floor: [-38, 54, 5.5, 1.4] },
   grass: { at: [-12, 51.5], floor: [-12, 55.4, 8, 0.6] },
   fairy: { at: [20.5, 54], floor: [20.5, 58, 5, 0.8] },
@@ -121,7 +122,7 @@ export const VALLEY_LANDING = { x: 20, y: 47 } as const;
  */
 const STAIRS: readonly (readonly [level: number, x: number, y: number])[] = [
   [1, 40, 34], [2, 43, 30], [3, 47, 26], [4, 51, 22],
-  [1, 48, 56], [2, 53, 42],
+  [1, 48, 58], [2, 53, 47],
   [1, -44, 99], [2, -46, 92],
   [1, 47, 97], [2, 51, 91],
   [1, 17, 116], [1, 44, 116],
@@ -195,6 +196,11 @@ function roadMap(): Map<number, number> {
 }
 const onPaved = (x: number, y: number) => PAVED.some(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1);
 
+/** L'habitat à qui revient une case de la carte (null : une route, la forêt, le camp). */
+export const valleyZone = (mx: number, my: number): PokeType | null => zoneAt(Math.floor(mx) - HUB.x, Math.floor(my) - HUB.y);
+/** Est-on au vallon (passé le lac, ou sur la montagne de l'est) ? La caméra y prend du recul (main.ts). */
+export const inValley = (mx: number, my: number): boolean => my - HUB.y > 43.5 || valleyZone(mx, my) !== null;
+
 /** Cette case de la carte est-elle ouverte (generate, `open`) : une zone bâtie, un relief, une route ou son bas-côté ? */
 export function valleyOpen(habitats: readonly string[]): ((x: number, y: number) => boolean) | undefined {
   if (!habitats.length) return undefined;
@@ -226,13 +232,14 @@ function levelAt(x: number, y: number): number {
   if (px < east) {
     if (oval(52, 18.6, 5.4, 4.6)) return 4;
     if (oval(51.6, 20, 8.6, 7.2)) return 3;
-    if (oval(51.4, 21.2, 12, 9.8) || oval(55, 36.8, 8, 6.8)) return 2;
-    if (oval(51.2, 22.4, 15.4, 12.6) || oval(56, 44.5, 11, 13)) return 1;
+    if (oval(51.4, 21.2, 12, 9.8) || oval(54.6, 39.2, 9, 8.6)) return 2;
+    if (oval(51.2, 22.4, 15.4, 12.6) || oval(56, 45.6, 11.4, 14)) return 1;
   }
   // La Falaise, deux marches au-dessus du Cimetière.
   if (oval(-45, 89, 5.6, 10.4)) return oval(-45.4, 86.6, 4.2, 6.6) ? 2 : 1;
   // Le volcan sur son île, et le bourrelet de son cratère.
-  if (oval(51.8, 87.4, 9.2, 9.8)) return oval(52.6, 85, 4.8, 4) ? 3 : oval(52.4, 85.8, 7, 6.4) ? 2 : 1;
+  // (Plus petit que son île : on en fait le tour à pied, entre la roche et la lave.)
+  if (oval(51.8, 87.6, 8.6, 9)) return oval(52.6, 85, 4.8, 4) ? 3 : oval(52.4, 86, 6.6, 6) ? 2 : 1;
   // Le plateau de la Dune.
   if (px > 12.6 && px < 61 && y >= 107 && py > 106.4 + Math.max(0, 15 - px) && y < 116) return 1;
   return 0;
@@ -272,36 +279,8 @@ const ZONE_LOOK: Record<PokeType, { tint?: string; alpha?: number; particles?: P
 };
 
 /**
- * La couche des habitants de chaque habitat (12 décembre 2026, retour du joueur : « pas que des paillasses
- * partout ») : un carré posé au sol (la paille, un tapis d'Essentials), un décor au pied duquel on dort, ou une
- * place sur ce qui est déjà là (le tatami).
- */
-type Den = { tiles: Tile } | { sprite: readonly SpriteDef[] } | { spot: true };
-const HAY: Den = { tiles: [CAMP_PROPS.hay.col, CAMP_PROPS.hay.row] };
-const DENS: Record<PokeType, Den> = {
-  flying: HAY,
-  normal: HAY,
-  dragon: HAY,
-  water: { tiles: DEN_RUGS.towel },
-  bug: { sprite: PROPS.log },
-  grass: { sprite: TOWN_DECOR.bushes },
-  steel: { tiles: DEN_RUGS.steel },
-  fighting: { spot: true },
-  ice: { sprite: [CAMP_PROPS.tepee] },
-  poison: { sprite: VALLEY_ART.mushrooms.slice(1) },
-  ground: { tiles: DEN_RUGS.orange },
-  electric: { tiles: DEN_RUGS.circuit },
-  fire: { tiles: DEN_RUGS.ember },
-  psychic: { tiles: DEN_RUGS.blue },
-  fairy: { tiles: DEN_RUGS.pink },
-  ghost: { sprite: TREES.hollow },
-  rock: { sprite: PROPS.boulder },
-  dark: { sprite: TREES.dark },
-};
-
-/**
  * Un habitat bâti, où run/camp.ts loge ses habitants : `floor`, le coin où ils flânent (centre et demi-axes),
- * leurs couches, leur mare, leurs mannequins, et leur urne à nectar.
+ * leurs couches (BEDS), leur mare, leurs mannequins, et leur urne à nectar.
  */
 export interface ValleyHome {
   habitat: Habitat;
@@ -614,8 +593,10 @@ class Valley {
       if (step) [k, k + W].forEach((n) => cut.add(n));
       else world.faces!.push({ tile, x: x + HUB.x, y: y + 1 + HUB.y });
     });
+    world.ledge = new Uint8Array(W * H);
     for (let k = 0; k < rim.length; k++) {
       if (!rim[k]) continue;
+      world.ledge[k] = 1;
       if (cut.has(k)) this.unblock(k);
       else this.block(k);
       world.tall[k] = 0;
@@ -656,11 +637,13 @@ class Valley {
     const river = this.mask((x, y, k) => Boolean(mine[k]) && !rim[k] && !world.cliff?.[k] && zoneAt(x, y) === 'fire' && (line.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < LAVA.r + wave(x, y, 53) * 0.5) || (x >= 54 && x < 57 && y > 95 && y < 102)));
     const crater = this.mask((_x, _y, k) => !rim[k] && this.height(k) === 3 && world.cliff2?.[k] === 2 && Math.abs((k % W) - HUB.x - 52) < 7 && ((k / W) | 0) - HUB.y > 75);
     useGrid(W, this.H);
+    world.lava = new Uint8Array(W * this.H);
     for (const m of [river, crater]) {
       cleanThin(m, () => false);
       this.all((x, y, k) => {
         if (!m[k]) return;
-        this.decal(BLOB_LAVA_FILL, x, y);
+        world.lava![k] = 1;
+        // (Sans fond de lave dessous : il dépassait, en carrés rouges, au dos des berges arrondies.)
         this.decal(blobTile(m, x + HUB.x, y + HUB.y, BLOB.lava), x, y);
         if (onBridge(x, y)) this.kept.add(k);
         else this.block(k);
@@ -873,8 +856,6 @@ class Valley {
   }
 }
 
-/** La lave unie, sous les berges de son jeu de bordures. */
-const BLOB_LAVA_FILL: Tile = [BLOB.lava.origin[0] + 1, BLOB.lava.origin[1] + 1];
 /** La roche d'un rebord, d'après l'endroit. */
 function rockOf(x: number, y: number): Blob {
   const z = zoneAt(x, y);
@@ -1026,7 +1007,8 @@ class Plot {
     const { world } = this.api;
     if (!world.inside[k] || world.water[k] || world.path[k] || this.api.rim[k]) return;
     world.objects.push({ sprite: { rect: [tile[0] * TILE, tile[1] * TILE, TILE, TILE], foot: TILE - 1, trunk: 1 }, x: (x + HUB.x) * TILE + TILE / 2, y: (y + 1 + HUB.y) * TILE - 1, fades: false });
-    this.api.block(k);
+    // (Un dash passe au travers : « quand on dash, on doit pouvoir traverser les barrières ».)
+    this.api.block(k, false);
   }
   /** Une haie taillée sur ces cases : chaque case prend la pièce que veulent ses voisines. */
   private hedge(cells: readonly (readonly [number, number])[]): void {
@@ -1038,22 +1020,26 @@ class Plot {
       this.post(tile, x, y);
     }
   }
-  /** Une couche (DENS), au plus près de (x, y). */
+  /** La couche de son type (BEDS), au plus près de (x, y). */
   private bed(x: number, y: number): void {
     const { home } = this;
-    const { world, kept } = this.api;
-    const den = DENS[this.type];
     const sleepAt = (s: Spot) => {
       this.api.place.take({ x: s.x + HUB.x, y: s.y + HUB.y });
       home.beds.push(s);
     };
-    if ('spot' in den) return sleepAt({ x, y });
-    const sp = 'sprite' in den ? den.sprite[home.beds.length % den.sprite.length] : null;
-    const w = sp ? Math.max(1, sp.trunk) : 3;
-    const h = sp ? 2 : 3;
+    // Au Combat, on dort sur le tatami, déjà posé.
+    if (this.type === 'fighting') return sleepAt({ x, y });
+    const den = BEDS[this.type];
+    // Trois cases sur trois, ou deux sur deux (les quatre coins de la même) là où la place manque.
+    for (const size of [3, 2]) if (this.bedOf(den, size, x, y, sleepAt)) return;
+  }
+  private bedOf(den: Tile, size: number, x: number, y: number, sleepAt: (s: Spot) => void): boolean {
+    const { world, kept } = this.api;
+    const [w, h] = [size, size];
     const x0 = Math.round(x - w / 2);
     const y0 = Math.round(y - h / 2);
-    for (let r = 0; r < 6; r++) {
+    const part = (n: number) => (size === 2 ? n * 2 : n);
+    for (let r = 0; r < (size === 3 ? 4 : 8); r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
           if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
@@ -1063,18 +1049,17 @@ class Plot {
           if (!ok) continue;
           this.api.each(bx, by, bx + w, by + h, (cx, cy, k) => {
             world.tall[k] = 0;
-            if (!sp) {
-              this.api.decal([(den as { tiles: Tile }).tiles[0] + cx - bx, (den as { tiles: Tile }).tiles[1] + cy - by], cx, cy);
-              // On marche dessus (13 décembre 2026 : « il faudra pouvoir marcher dessus ») ; rien d'autre ne s'y pose.
-              kept.add(k);
-            }
+            this.api.decal([den[0] + part(cx - bx), den[1] + part(cy - by)], cx, cy);
+            // On marche dessus (13 décembre 2026 : « il faudra pouvoir marcher dessus ») ; rien d'autre ne s'y pose.
+            kept.add(k);
           });
           world.flat = world.flat.filter((f) => f.x - HUB.x < bx || f.x - HUB.x >= bx + w || f.y - HUB.y < by || f.y - HUB.y >= by + h);
-          if (sp) this.put(sp, bx + w / 2, by + 0.9);
-          return sleepAt(sp ? { x: bx + w / 2, y: by + 1.9 } : { x: bx + w / 2, y: by + h - 0.9 });
+          sleepAt({ x: bx + w / 2, y: by + h - 0.9 });
+          return true;
         }
       }
     }
+    return false;
   }
 
   // ── À l'ouest ──
@@ -1109,8 +1094,9 @@ class Plot {
     const blooms = CAMP_PROPS.garden;
     for (const [x0, x1] of [[-21, -15], [-9, -3]] as const) {
       for (let x = x0; x <= x1; x++) this.put(TOWN_DECOR.sunflowerField, x + 0.5, 48.9, false);
-      // Trois planches de deux rangs : la terre du potager, puis ses fleurs, une sorte par planche.
-      for (const [n, y] of [49, 51, 53].entries()) {
+      // Deux planches de deux rangs : la terre du potager, puis ses fleurs, une sorte par planche. (La troisième
+      // a laissé sa place aux couches : personne n'avait où dormir au Jardin.)
+      for (const [n, y] of [49, 51].entries()) {
         this.api.each(x0, y, x1 + 1, y + 2, (x, cy, k) => {
           const col = x === x0 ? 0 : x === x1 ? 2 : 1;
           this.api.decal([CAMP_PROPS.soil.col + col, CAMP_PROPS.soil.row + (cy === y ? 0 : 2)], x, cy);
@@ -1121,8 +1107,8 @@ class Plot {
       }
     }
     for (const x of [-22.4, -15, -8.6, -1.6]) this.put(TOWN_DECOR.planters[0], Math.min(-2.6, Math.max(-21.4, x)), 56.8);
-    this.bed(-18, 55.6);
-    this.bed(-5, 55.6);
+    this.bed(-18, 54.6);
+    this.bed(-6, 54.6);
     home.urn = { x: -9.5, y: 55.9 };
     this.scatter(TOWN_DECOR.pots, 4);
     this.flowers(26);
@@ -1170,6 +1156,8 @@ class Plot {
     const gate = (x: number, y: number) => (y === 114 && x >= -38 && x <= -37) || (y === 103 && x >= -35 && x <= -33) || (x === -29 && y >= 107 && y <= 108);
     this.fence(-46, 103, -29, 114, VALLEY_ART.ironFence, gate);
     this.keep(-39, 103, -36, 115);
+    this.keep(-35, 103, -32, 105);
+    this.keep(-31, 107, -28, 109);
     for (const [r, y] of [106.4, 108.8, 111.2].entries()) for (const [n, x] of [-43.4, -40.6, -34.2, -31.4].entries()) this.put(GRAVES[(n + r) % 2], x, y);
     this.put(ALTAR_PROPS.statues[0], -39.5, 113.8);
     this.put(ALTAR_PROPS.statues[1], -34.5, 113.8);
@@ -1389,7 +1377,7 @@ class Plot {
     this.put(CAMP_PROPS.statue, 52, 17.6);
     this.keep(50, 18, 54, 23);
     this.bed(48.6, 18.6);
-    this.bed(55.4, 18.6);
+    this.bed(54.6, 24.8);
     home.urn = { x: 54.5, y: 20.9 };
     this.scatter(TREES.snowy, 9, { gap: 2.4 });
     this.scatter([...PROPS.snowRocks, ...PROPS.snowBoulder], 9, { gap: 1.8 });

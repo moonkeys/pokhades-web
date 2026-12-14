@@ -1,4 +1,4 @@
-import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PROPS, SEA, TILE, TOWER, TREES, VALLEY_ART, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BEDS, BLOB, CAMP_PROPS, CAVE, DEN_RUGS, EXTRA, FENCES, FLOWERS, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PROPS, SEA, TILE, TOWER, TREES, VALLEY_ART, type SpriteDef, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 
 // Atlas de travail : le tileset Pokémon, complété des tuiles extraites
@@ -90,6 +90,51 @@ function paintValley(g: CanvasRenderingContext2D): void {
   g.drawImage(g.canvas, ...shroom[0], ...shroom[1]);
   const violet = ['#35195e', '#6a3bb0', '#a474ec', '#d9b8ff', '#f6ecff'];
   [CAVE.crystal.rect, PROPS.iceCrystals[1].rect].forEach((rect, k) => recolor(rect, [VALLEY_ART.crystals[k].rect[0], VALLEY_ART.crystals[k].rect[1]], violet));
+  paintBeds(g, recolor);
+}
+
+/**
+ * Les couches du vallon (BEDS) : une par type. La paille du tileset, ou un tapis d'Essentials, aux couleurs du
+ * type, et un ou deux petits décors du jeu dans les coins (des fleurs, des cailloux, des cristaux…), hors du
+ * milieu, où l'on dort.
+ */
+function paintBeds(g: CanvasRenderingContext2D, recolor: (from: readonly [number, number, number, number], to: readonly [number, number], palette: readonly string[]) => void): void {
+  const S = 3 * TILE;
+  const hay = [CAMP_PROPS.hay.col, CAMP_PROPS.hay.row] as const;
+  type Bed = { from: readonly [number, number]; palette?: readonly string[]; deco?: readonly (readonly [tile: Tile | SpriteDef, x: number, y: number])[] };
+  const beds: Record<keyof typeof BEDS, Bed> = {
+    normal: { from: hay },
+    // Un nid de duvet.
+    flying: { from: hay, palette: ['#8fa4c4', '#b9cbe4', '#dbe7f5', '#f3f8ff', '#ffffff'] },
+    dragon: { from: hay, palette: ['#241a55', '#3f3390', '#6252c4', '#8f86ea', '#c9c4ff'], deco: [[CAVE.shards[0], 5, 10], [CAVE.shards[1 % CAVE.shards.length], 43, 44]] },
+    bug: { from: hay, palette: ['#33501c', '#557a26', '#7ea233', '#a9c851', '#d5e88a'], deco: [[PROPS.mushrooms[0], 41, 13]] },
+    grass: { from: hay, palette: ['#1d5a35', '#2f8048', '#4ba85c', '#7ecb78', '#b5eaa0'], deco: [[FLOWERS[3], 8, 14], [FLOWERS[0], 40, 14], [FLOWERS[5], 8, 46], [FLOWERS[1], 40, 46]] },
+    poison: { from: hay, palette: ['#3c1a52', '#63307f', '#8f4fae', '#b97fd2', '#e2b9f0'], deco: [[PROPS.mushrooms[0], 8, 44]] },
+    ghost: { from: hay, palette: ['#1d1a33', '#37335c', '#57538a', '#807cb8', '#b7b4e0'] },
+    dark: { from: hay, palette: ['#0f0e14', '#1f1d28', '#34313f', '#4e4a5c', '#77728a'] },
+    rock: { from: hay, palette: ['#4b4038', '#6e6054', '#938373', '#b7a893', '#d9ccb6'], deco: [[PROPS.rockSmall[0], 8, 14], [PROPS.rockSmall[1 % PROPS.rockSmall.length], 40, 46]] },
+    ground: { from: DEN_RUGS.orange },
+    ice: { from: hay, palette: ['#5fa3cf', '#8cc6e8', '#b6e0f6', '#dbf3fd', '#ffffff'], deco: [[CAVE.shards[0], 43, 12]] },
+    fire: { from: DEN_RUGS.ember, palette: ['#3a1a14', '#8a2a14', '#d4521c', '#ff9a34', '#ffd67a'] },
+    water: { from: DEN_RUGS.towel },
+    electric: { from: DEN_RUGS.circuit, palette: ['#4a4316', '#b58a12', '#f0c524', '#ffe66b', '#fffbd6'] },
+    steel: { from: DEN_RUGS.ember, palette: ['#363d4a', '#5b6676', '#8793a3', '#b5c0cc', '#e3eaf1'] },
+    psychic: { from: DEN_RUGS.blue, palette: ['#4a1f6e', '#7a3aa8', '#a860d8', '#f0c860', '#ffe9a0'] },
+    fairy: { from: DEN_RUGS.pink, palette: ['#b04f86', '#d977ab', '#f4a3cc', '#ffcbe4', '#fff0f8'] },
+  };
+  for (const [type, bed] of Object.entries(beds) as [keyof typeof BEDS, Bed][]) {
+    const [x, y] = [BEDS[type][0] * TILE, BEDS[type][1] * TILE];
+    const from = [bed.from[0] * TILE, bed.from[1] * TILE] as const;
+    if (bed.palette) recolor([from[0], from[1], S, S], [x, y], bed.palette);
+    else g.drawImage(g.canvas, from[0], from[1], S, S, x, y, S, S);
+    for (const [d, cx, foot] of bed.deco ?? []) {
+      const [sx, sy, w, h] = 'rect' in d ? d.rect : [d[0] * TILE, d[1] * TILE, TILE, TILE];
+      // (Sans déborder de la couche : la case d'à côté dans l'atlas est la couche d'un autre type.)
+      const dx = Math.max(0, Math.min(S - w, Math.round(cx - w / 2)));
+      const dy = Math.max(0, Math.min(S - h, foot - h));
+      g.drawImage(g.canvas, sx, sy, w, h, x + dx, y + dy, w, h);
+    }
+  }
 }
 
 /**

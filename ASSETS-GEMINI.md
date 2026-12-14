@@ -20,6 +20,44 @@ Trois conseils :
 
 Une case du jeu fait 16 px ; Pikachu en fait à peu près deux de haut.
 
+## Les urnes : une par habitat
+
+Toutes ont la même silhouette (on doit reconnaître une urne au premier coup d'œil), seuls la matière et le
+motif changent. Génère d'abord celle du Feu ; quand elle te plaît, joins-la aux demandes suivantes comme
+modèle. Remplace **[MOTIF]** par la ligne du tableau.
+
+> Sprite de décor en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS).
+> Une urne rituelle à offrandes : un vase ventru à deux petites anses, posé sur un socle de pierre carré à une
+> marche, col large et ouvert où luit un nectar. **[MOTIF]**
+> Vue de face, légèrement du dessus, centrée, entière, symétrique, sans sol ni ombre au-delà du socle.
+> Même silhouette et mêmes proportions que l'image jointe. Lisible en tout petit : formes simples, un seul
+> motif bien visible sur la panse, pas de petits détails.
+> Gros pixels nets alignés sur une grille, aucun anticrénelage, aucun flou, aucun dégradé, contour sombre
+> coloré (pas noir pur), 12 à 16 couleurs, lumière venant d'en haut à gauche.
+> Fond uni magenta #FF00FF. Pas de texte, pas de personnage, pas de cadre, un seul objet.
+> Taille réelle du dessin : 24 × 32 pixels, agrandi 16 fois au plus proche voisin (image de 384 × 512).
+
+| Fichier | [MOTIF] |
+|---|---|
+| `urne-normal.png` | Terre cuite crème et brune, une empreinte de patte gravée, une cordelette de paille au col, nectar doré. |
+| `urne-flying.png` | Porcelaine blanche et bleu ciel, les anses en forme d'ailes, une spirale de vent, nectar bleu pâle. |
+| `urne-dragon.png` | Écailles indigo, anses en cornes dorées, un œil de dragon ambré, nectar violet. |
+| `urne-bug.png` | Écorce et mousse, un motif d'alvéoles vert vif, anses en antennes, nectar vert anis. |
+| `urne-grass.png` | Céramique vert feuille, une grande feuille en relief, une liane fleurie autour du col, nectar vert tendre. |
+| `urne-poison.png` | Verre violet bosselé, des coulures qui débordent du col, nectar magenta qui bulle. |
+| `urne-ghost.png` | Pierre gris violet fendue, deux yeux luisants dans l'ombre de la panse, flammèche mauve au col. |
+| `urne-dark.png` | Obsidienne noire, un croissant de lune rouge, anses en griffes, nectar rouge sombre. |
+| `urne-rock.png` | Taillée dans un bloc de roche brune à facettes, un fossile d'ammonite, nectar ocre. |
+| `urne-ground.png` | Argile craquelée orange, des bandes de sable en zigzag, nectar couleur miel. |
+| `urne-ice.png` | Glace translucide à facettes, un flocon gravé, des stalactites sous les anses, nectar bleu glacé. |
+| `urne-fire.png` | Basalte noir fendu de lave orange, une flamme en relief, braises vives dans le col. |
+| `urne-water.png` | Céramique bleu profond, une vague d'écume blanche, anses en coquillages, eau claire au col. |
+| `urne-electric.png` | Laiton jaune et noir, un éclair en relief, deux bobines de cuivre pour anses, étincelles au col. |
+| `urne-steel.png` | Acier poli riveté, un engrenage sur la panse, anses en boulons, nectar argenté. |
+| `urne-psychic.png` | Porcelaine rose et violette, un œil ouvert dans un cercle doré, nectar rose lumineux. |
+| `urne-fairy.png` | Nacre rose pâle, un cœur et de petites étoiles, anses en rubans, nectar rose pailleté. |
+| `urne-fighting.png` | Terre cuite rouge, un poing en relief, une ceinture noire nouée autour du col, nectar orangé. |
+
 ## 1. Ce qui se voit le plus
 
 | Fichier | Quoi | Taille (px) | Où |

@@ -6,6 +6,10 @@ ensuite, où regarder dans le code, et ce que le jeu Godot (`../pokhades`)
 fait déjà et qu'on peut porter. Les points sont groupés par zone, pas classés
 par priorité : demander au joueur par où commencer.
 
+À faire au vallon (14 décembre 2026) : poser les urnes que le joueur fait générer (`ASSETS-GEMINI.md`,
+« Les urnes », à brancher dans `Valley.urns`) ; décider avec lui si des dragons entrent dans la faune des
+biomes (`bestiary.json`) : seul Boumata peut vivre au Nid du dragon aujourd'hui.
+
 Déjà fait depuis (lot 1, 30 octobre 2026, détail dans `README.md`) : HUD
 compact et équipe cliquable, Rappels en haut, fiche des statistiques (C),
 icônes des récompenses, bug « #25 », ponton à garde-corps, nénuphars

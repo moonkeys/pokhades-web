@@ -178,6 +178,13 @@ export interface WorldMap {
    */
   // (`edge` : ce qui compte comme le même sol pour ses bords. Deux sols du vallon se touchent sans herbe entre eux.)
   lanes?: { mask: Uint8Array; fill: readonly Tile[]; edge?: Uint8Array }[];
+  /** Les cases de lave du vallon (run/valley.ts) : leur surface bout (render/lavaflow.ts). */
+  lava?: Uint8Array;
+  /**
+   * Les rebords et parois qu'un dash saute en descendant, jamais en montant (Actor.collides), comme les
+   * corniches des jeux Pokémon : les étages du vallon.
+   */
+  ledge?: Uint8Array;
   /**
    * Parois de falaise (le vallon des habitats, run/camp.ts) : sous le rebord sud d'un plateau posé en
    * décor, la bande « paroi » de sa tuile de rebord (`tile`), répétée pour monter la falaise d'une
