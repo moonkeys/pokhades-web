@@ -53,15 +53,17 @@ export const PATCH_NOTES: readonly PatchNote[] = [
         ],
       },
       {
-        title: 'Trois zones refaites',
+        title: 'Trois sanctuaires et dix-huit nids',
         items: [
-          'La Falaise des Ténèbres devient un sanctuaire : gargouilles, torches mauves, cercle de runes rouges.',
-          'Les dragons veillent sur un trésor de gemmes, derrière deux statues d’or.',
-          'Le Sanctuaire psychique s’ouvre sur un cercle violet. Et partout, de vrais nids à la place des tapis.',
+          'La Falaise des Ténèbres devient un sanctuaire : une arche en croissant de lune, deux Absol d’obsidienne, des brasiers mauves.',
+          'Deux Dracolosse d’or gardent le Nid du dragon : un nid géant, ses œufs, un crâne et un trésor.',
+          'Au Sanctuaire psychique, un cristal lévite au-dessus de son anneau, entre une sphère dorée et un bassin violet.',
+          'Chaque type a son nid : braises, algues, câbles, plumes, pétales, pièces d’or… Dix-huit en tout, à la place des tapis.',
         ],
         images: [
           { src: '/game/patchnotes/vallon-falaise.webp', caption: 'Le sanctuaire des Ténèbres', kind: 'shot' },
-          { src: '/game/patchnotes/vallon-dragon.webp', caption: 'Le trésor des dragons', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-dragon.webp', caption: 'Le Nid du dragon', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-psy.webp', caption: 'Le Sanctuaire psychique', kind: 'shot' },
         ],
       },
       {

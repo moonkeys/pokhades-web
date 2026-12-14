@@ -1,7 +1,7 @@
 import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
-import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, DOJO_HALL, DOJO_MAT, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, DARK_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SMALL_BED, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
 
@@ -80,7 +80,7 @@ const SPOTS: Record<PokeType, { at: readonly [number, number]; floor: readonly [
   electric: { at: [20, 75], floor: [19, 80, 6, 1] },
   fire: { at: [51, 88], floor: [19, 94, 7, 2.4] },
   ground: { at: [36, 111], floor: [34, 111.6, 9, 1.4] },
-  dark: { at: [-44.5, 89], floor: [-44.5, 91.4, 2.6, 0.9] },
+  dark: { at: [-44.5, 90], floor: [-44.5, 93, 2, 1.2] },
   water: { at: [-30.5, 91], floor: [-30.5, 97, 4.5, 0.6] },
   bug: { at: [-10.5, 78], floor: [-10.5, 78, 5, 3] },
   ghost: { at: [-37.5, 109], floor: [-37.5, 112.6, 6, 0.7] },
@@ -283,7 +283,7 @@ const ZONE_LOOK: Record<PokeType, Pick<AmbientZone, 'tint' | 'alpha' | 'particle
   fairy: { tint: '#ffc8e4', alpha: 0.1, particles: 'petals', density: 1.8 },
   ghost: { tint: '#5a4a8a', alpha: 0.24, particles: 'wisps', mist: { color: '#ece6ff', alpha: 0.8 } },
   rock: { tint: '#d8c8a8', alpha: 0.1, particles: 'dust' },
-  dark: { tint: '#2a1c4c', alpha: 0.32, particles: 'wisps', density: 0.6, mist: { color: '#8a78b4', alpha: 0.45 } },
+  dark: { tint: '#2a1c4c', alpha: 0.28, particles: 'wisps', density: 0.6, mist: { color: '#8a78b4', alpha: 0.28 } },
   dragon: { tint: '#a080e0', alpha: 0.12, mist: { color: '#f0ecff', alpha: 0.3 } },
 };
 
@@ -1254,18 +1254,16 @@ class Plot {
       this.api.place.take({ x: s.x + HUB.x, y: s.y + HUB.y });
       home.beds.push(s);
     };
-    // Au Combat, on dort sur le tatami, déjà posé.
-    if (this.type === 'fighting') return sleepAt({ x, y });
     const den = BEDS[this.type];
-    // Trois cases sur trois, ou deux sur deux (les quatre coins de la même) là où la place manque.
+    // Au Combat, le nid se pose sur le tatami, dont les cases sont déjà réservées.
+    if (this.type === 'fighting') return this.lay(den, 3, Math.round(x - 1.5), Math.round(y - 1.5), sleepAt);
+    // Trois cases sur trois, ou deux sur deux (le même en petit) là où la place manque.
     for (const size of [3, 2]) if (this.bedOf(den, size, x, y, sleepAt)) return;
   }
   private bedOf(den: Tile, size: number, x: number, y: number, sleepAt: (s: Spot) => void): boolean {
-    const { world, kept } = this.api;
     const [w, h] = [size, size];
     const x0 = Math.round(x - w / 2);
     const y0 = Math.round(y - h / 2);
-    const part = (n: number) => (size === 2 ? n * 2 : n);
     for (let r = 0; r < (size === 3 ? 4 : 8); r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
@@ -1274,19 +1272,24 @@ class Plot {
           let ok = !this.taken(bx + w / 2, by + h / 2, 2);
           for (let yy = 0; yy < h && ok; yy++) for (let xx = 0; xx < w && ok; xx++) ok = this.free(bx + xx, by + yy);
           if (!ok) continue;
-          this.api.each(bx, by, bx + w, by + h, (cx, cy, k) => {
-            world.tall[k] = 0;
-            this.api.decal([den[0] + part(cx - bx), den[1] + part(cy - by)], cx, cy);
-            // On marche dessus (13 décembre 2026 : « il faudra pouvoir marcher dessus ») ; rien d'autre ne s'y pose.
-            kept.add(k);
-          });
-          world.flat = world.flat.filter((f) => f.x - HUB.x < bx || f.x - HUB.x >= bx + w || f.y - HUB.y < by || f.y - HUB.y >= by + h);
-          sleepAt({ x: bx + w / 2, y: by + h - 0.9 });
+          this.lay(den, size, bx, by, sleepAt);
           return true;
         }
       }
     }
     return false;
+  }
+  /** Pose un nid de `size` cases de côté, son coin en (bx, by). */
+  private lay(den: Tile, size: number, bx: number, by: number, sleepAt: (s: Spot) => void): void {
+    const { world, kept } = this.api;
+    this.api.each(bx, by, bx + size, by + size, (cx, cy, k) => {
+      world.tall[k] = 0;
+      this.api.decal([den[0] + cx - bx, den[1] + cy - by + (size === 2 ? SMALL_BED : 0)], cx, cy);
+      // On marche dessus (13 décembre 2026 : « il faudra pouvoir marcher dessus ») ; rien d'autre ne s'y pose.
+      kept.add(k);
+    });
+    world.flat = world.flat.filter((f) => f.x - HUB.x < bx || f.x - HUB.x >= bx + size || f.y - HUB.y < by || f.y - HUB.y >= by + size);
+    sleepAt({ x: bx + size / 2, y: by + size - 0.9 });
   }
 
   // ── À l'ouest ──
@@ -1369,25 +1372,30 @@ class Plot {
     this.urnAt(-36.5, 69.4);
   }
   /**
-   * Falaise : le sanctuaire de la lune noire (14 décembre 2026, retour du joueur : « l'espace pour les types ténèbres, là,
-   * il ressemble un peu à rien »). On monte entre deux gargouilles et des torches à flamme mauve ; au bout, l'urne
-   * au milieu d'un cercle de runes rouges, cernée d'aiguilles de roche noire et de cristaux sanglants.
+   * Falaise : le sanctuaire de la lune noire, avec les décors peints par le joueur (DARK_ART). On monte entre deux Absol
+   * d'obsidienne ; au bout de l'allée, l'urne sur son cercle de runes, entre deux brasiers, et derrière elle
+   * l'arche en croissant de lune, flanquée d'aiguilles veinées de rouge. L'autel d'un côté, l'arbre à la lanterne de l'autre.
    */
   private dark(): void {
-    const { spires, violetTorch, bloodCrystals } = VALLEY_ART;
-    this.circle('dark', -45, 86);
-    this.urnAt(-44.5, 87, 2.4);
+    const { arch, statues, spire, brazier, tree, altar } = DARK_ART;
+    const X = -44.5;
+    this.put(arch, X, 84.98, false);
+    // (Ses deux piliers seuls arrêtent : on passe dessous, et l'on marche sur ses marches.)
+    for (const x of [-48, -47, -46, -44, -43, -42]) this.api.block(this.api.k(x, 84));
+    this.keep(-48, 79, -41, 88);
+    this.circle('dark', -45, 88);
+    this.urnAt(X, 89, 2);
     this.keep(-46, 88, -43, 100);
-    for (const [x, y] of [[-48, 84.9], [-41, 84.9], [-48, 88.9], [-41, 88.9]] as const) this.put(spires.dark, x, y);
-    this.put(bloodCrystals[0], -46, 82.9);
-    this.put(bloodCrystals[0], -43, 82.9);
-    for (const [x, y] of [[-49.5, 86.9], [-39.5, 86.9], [-47.5, 91.2], [-41.5, 91.2]] as const) if (this.free(Math.floor(x), Math.floor(y))) this.put(bloodCrystals[1], x, y);
-    for (const [x, y] of [[-46.5, 93.9], [-42.5, 93.9]] as const) this.put(ALTAR_PROPS.tall, x, y);
-    for (const [x, y] of [[-46.5, 97.4], [-42.5, 97.4], [-46.5, 90.4], [-42.5, 90.4]] as const) this.put(violetTorch, x, y);
-    this.bed(-48.4, 95.4);
-    this.bed(-40.6, 95.4);
-    this.scatter([TREES.dead[0], TREES.coniferDark[0], TREES.dead[0]], 4, { gap: 2, where: (x, y) => Math.abs(x + 44.5) > 3 && y > 91 });
-    this.scatter(PROPS.mushrooms, 5, { blocks: false, gap: 1 });
+    for (const side of [-1, 1]) {
+      this.put(spire, X + side * 4.5, 86.9);
+      this.put(brazier, X + side * 2.5, 90.98);
+      this.put(statues[side < 0 ? 1 : 0], X + side * 2.5, 98.4);
+    }
+    this.put(altar, -41, 94.9);
+    // (On dort au pied de l'arbre, sous la lanterne.)
+    this.put(tree, -48.5, 95.4);
+    this.bed(-47.5, 94);
+    this.scatter(PROPS.mushrooms, 4, { blocks: false, gap: 1 });
   }
   /** Cimetière : une grille de fer noir, des rangs de stèles, des gargouilles au portail, des arbres morts. */
   private ghost(): void {
@@ -1397,12 +1405,13 @@ class Plot {
     this.keep(-39, 103, -36, 115);
     this.keep(-35, 103, -32, 105);
     this.keep(-31, 107, -28, 109);
-    for (const [r, y] of [105.95, 108.95, 111.95].entries()) for (const [n, x] of [-43.4, -40.6, -34.2, -31.4].entries()) this.put(GRAVES[(n + r) % 2], x, y);
+    for (const [r, y] of [105.95, 108.95].entries()) for (const [n, x] of [-43.4, -40.6, -34.2, -31.4].entries()) this.put(GRAVES[(n + r) % 2], x, y);
     this.put(ALTAR_PROPS.statues[0], -39.5, 113.8);
     this.put(ALTAR_PROPS.statues[1], -34.5, 113.8);
     this.put(ALTAR_PROPS.tall, -37.5, 105.6);
-    this.bed(-44.4, 109.4);
-    this.bed(-30.6, 105);
+    // Le dernier rang de stèles laisse sa place aux deux nids de toile : entre les tombes, ils ne tenaient nulle part.
+    this.bed(-42, 111.5);
+    this.bed(-32.6, 111.5);
     // Au pied de la grande gargouille, au bout de l'allée des stèles.
     this.urnAt(-37.5, 107.9, 1.4);
     this.scatter([...TREES.dead, ...TREES.hollow], 4, { gap: 2.4 });
@@ -1596,28 +1605,31 @@ class Plot {
 
   // ── À l'est, la montagne ──
 
-  /** Sanctuaire : sur le flanc de la montagne, un dallage, un cercle de runes mauves sous l'urne, des cristaux, des colonnes brisées. */
+  /** Sanctuaire : un temple de méditation au flanc de la montagne, avec les décors peints par le joueur (PSYCHIC_ART). */
   private psychic(): void {
     const { home } = this;
     const { x, y } = home.at;
     this.lane((cx, cy) => Math.abs(cx + 0.5 - x) + Math.abs(cy + 0.5 - y) < 9 && Math.abs(cx + 0.5 - x) < 6 && Math.abs(cy + 0.5 - y) < 6, LANE.paleCobble, this.api.mask(() => true));
-    // (Le sentier de l'est entre par le nord et ressort au sud.)
-    this.keep(34, 31, 37, 39);
+    // (Le sentier de l'est entre par le nord, contourne l'anneau par l'ouest, et ressort au sud.)
+    // (Le nid d'abord : on marche dessus, il a sa place sur le passage.)
+    this.bed(33.5, 34);
+    this.keep(32, 31, 35, 39);
     this.keep(36, 45, 39, 50);
-    // L'urne au cœur du cercle, deux grands cristaux derrière elle, les colonnes tout autour, en miroir.
+    // L'urne au cœur du cercle de runes ; derrière elle, le grand cristal en lévitation au-dessus de son anneau. La sphère
+    // armillaire d'un côté, le bassin de l'autre ; les colonnes à l'œil d'or au fond, les brisées devant.
+    const { ring, column, broken, sphere, basin, cushion } = PSYCHIC_ART;
+    const X = 37.5;
     this.circle('psychic', 37, 42);
-    this.urnAt(37.5, 43, 2);
-    const k = VALLEY_ART.crystals;
-    const c = VALLEY_ART.columns;
+    this.urnAt(X, 43, 2);
+    this.put(ring, X, 39.4);
     for (const side of [-1, 1]) {
-      this.put(k[0], 37.5 + side * 1.5, 38.9);
-      this.put(c[1], 37.5 + side * 4, 40.4);
-      this.put(c[side < 0 ? 2 : 3], 37.5 + side * 4, 46.4);
-      this.put(k[1], 37.5 + side * 5, 43.4);
-      this.put(k[1], 37.5 + side * 3, 47.4);
+      this.put(column, X + side * 4.5, 41.4);
+      this.put(broken, X + side * 4.5, 48.9);
+      this.put(cushion, X + side * 2, 46.2, false);
     }
+    this.put(sphere, 33.5, 44.9);
+    this.put(basin, 42, 45.4);
     this.bed(42, 35.5);
-    this.bed(42.4, 48.6);
     this.scatter([CAMP_PROPS.garden.blue], 12, { gap: 0.9, blocks: false, where: this.edge });
     this.scatter(PROPS.paleStones, 4, { gap: 1.4, where: this.edge });
   }
@@ -1635,24 +1647,34 @@ class Plot {
     this.scatter([CAMP_PROPS.stump, ...PROPS.stump], 3, { gap: 2 });
   }
   /**
-   * Nid du dragon (« la partie dragon, je pense qu'on peut faire un peu mieux en décor ») : on entre entre deux
-   * statues d'or ; l'urne sur son cercle doré ; derrière, un grand nid double au milieu d'un trésor de gemmes,
-   * entre quatre crocs de roche bleue et des cristaux.
+   * Nid du dragon (« la partie dragon, je pense qu'on peut faire un peu mieux en décor »), avec les décors peints par le
+   * joueur (DRAGON_ART) : on entre entre deux Dracolosse d'or ; l'urne sur son cercle doré ; au fond, le nid géant,
+   * un dragon dedans, entre deux crocs de roche, ses œufs à côté ; le trésor d'un côté, le crâne de l'autre. (La
+   * terrasse n'a que neuf cases de large : rien n'en déborde.)
    */
   private dragon(): void {
-    const { spires, goldStatue, gems } = VALLEY_ART;
-    this.bed(52, 35.5);
-    this.bed(55, 35.5);
+    const { nest, statues, skull, hoard, eggs, fangs } = DRAGON_ART;
+    const X = 53.5;
+    this.put(nest, X, 34.4, false);
+    const lair = { x: X, y: 35 };
+    this.api.place.take({ x: lair.x + HUB.x, y: lair.y + HUB.y });
+    this.home.beds.push(lair);
+    this.keep(50, 33, 57, 38);
     this.circle('dragon', 53, 40);
-    this.urnAt(53.5, 41, 2);
+    this.urnAt(X, 41, 2);
     this.keep(52, 42, 55, 49);
-    for (const [x, y] of [[49, 38.9], [58, 38.9], [48, 43.9], [59, 43.9]] as const) this.put(spires.dragon, x, y);
-    for (const x of [50.5, 55.5]) this.put(goldStatue, x, 45.4);
-    this.put(CAVE.crystal, 49, 34.6);
-    this.put(CAVE.crystal, 59, 34.6);
-    const hoard = [[50.2, 36.6], [50.6, 34], [51.4, 38], [52.8, 38.4], [54.4, 38.2], [56, 38], [57, 34], [53.8, 33.6], [49.8, 35.4], [55.4, 33.4]] as const;
-    for (const [i, [x, y]] of hoard.entries()) this.put(gems[(i * 5) % gems.length], x, y, false);
-    this.scatter(CAVE.shards, 5, { gap: 1.4, where: this.edge });
+    for (const side of [-1, 1]) {
+      this.put(fangs[side < 0 ? 1 : 0], X + side * 3, 33.6);
+      this.put(statues[side < 0 ? 1 : 0], X + side * 3, 46.4);
+    }
+    this.put(skull, 50, 41.4);
+    this.put(hoard, 56.5, 41.4);
+    this.put(eggs, 50, 37.8);
+    // Le petit nid d'écailles et d'or, au pied du grand.
+    this.bed(57.4, 37);
+    const { gems } = VALLEY_ART;
+    for (const [i, [x, y]] of ([[55.4, 42.6], [57.8, 42.4], [51.9, 38.6], [49, 43], [55.4, 38.6]] as const).entries()) this.put(gems[(i * 5) % gems.length], x, y, false);
+    this.scatter(CAVE.shards, 4, { gap: 1.4, where: this.edge });
     this.scatter(VALLEY_ART.pebbles, 4, { blocks: false, gap: 1 });
   }
   /** Éboulis : des blocs, des stalagmites et des cailloux, dévalés du palier du dragon. */

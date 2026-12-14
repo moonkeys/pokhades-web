@@ -7,8 +7,8 @@ fait déjà et qu'on peut porter. Les points sont groupés par zone, pas classé
 par priorité : demander au joueur par où commencer.
 
 À juger en jeu au vallon arpenté (14 décembre 2026, README) : la place et la taille des urnes, la lave ralentie, le
-sanctuaire des Ténèbres et le nid des dragons. En attente du joueur : les quatre planches Gemini d'ASSETS-GEMINI.md
-(Ténèbres, Dragon, Psy, les dix-huit nids), à découper comme celle des urnes.
+sanctuaire des Ténèbres, celui des Psy, le Nid du dragon et les dix-huit nids, posés d'après les planches du joueur.
+Restent les décors d'ASSETS-GEMINI.md (volcan, grange, centrale…), à découper de la même façon.
 
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations
 (`run/gossip.ts`, `REST`, `MOST`) et leur ton ; la rareté des quatre dragons (une salle sur trois) ; la force

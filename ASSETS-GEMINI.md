@@ -62,11 +62,12 @@ modèle. Remplace **[MOTIF]** par la ligne du tableau.
 | `urne-fairy.png` | Nacre rose pâle, un cœur et de petites étoiles, anses en rubans, nectar rose pailleté. |
 | `urne-fighting.png` | Terre cuite rouge, un poing en relief, une ceinture noire nouée autour du col, nectar orangé. |
 
-## Les quatre planches à demander maintenant (14 décembre 2026)
+## Les quatre planches (reçues et posées le 14 décembre 2026)
 
-La planche des urnes a très bien marché : même format pour celles-ci (des objets bien séparés, en grille, sur fond
-transparent). Dans chaque demande, joins la planche des urnes et une capture de la zone. Les décors d'aujourd'hui sont des
-pièces du jeu recolorées ; ceux-ci prendraient leur place, au même endroit.
+Le sanctuaire des Ténèbres, le Nid du dragon, le Sanctuaire psychique et les dix-huit nids sont dans le jeu
+(`public/game/assets/valley/`). Les demandes restent ici comme modèles : ce format (des objets bien séparés, en grille, sur
+fond transparent, la planche des urnes jointe) est celui qui se découpe le mieux. Pour la suite, reprends-en une et change
+le thème et la liste.
 
 ### Planche 1 : le sanctuaire des Ténèbres (`planche-tenebres.png`)
 
@@ -114,8 +115,6 @@ pièces du jeu recolorées ; ceux-ci prendraient leur place, au même endroit.
 > Image de 2000 × 1500.
 
 ### Planche 4 : les dix-huit nids (`planche-nids.png`)
-
-Les couches d'aujourd'hui sont de la paille recolorée par type : c'est ce qui gagnerait le plus à être dessiné.
 
 > Planche de 18 nids en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS), même
 > style et même grain de pixel que l'image jointe. Grille de 6 colonnes × 3 lignes, un nid par case, sans se toucher.

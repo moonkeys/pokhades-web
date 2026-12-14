@@ -49,6 +49,8 @@ export interface SpriteDef {
   light?: boolean;
   /** Cristal : luit de lui-même dans le noir, à cette couleur (« r,g,b »). */
   glow?: string;
+  /** Où luit `glow` dans le rectangle (px) et sur quel rayon (px), si ce n'est pas tout le sprite : une flamme, une lanterne. */
+  glowAt?: readonly [x: number, y: number, r: number];
   /**
    * Calque posé par-dessus, de même taille (coin haut-gauche dans le tileset) :
    * le chapeau de neige des arbres de la Montagne glacée, que le tileset
@@ -305,8 +307,7 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   // terrain gris moucheté d'Outside.png (colonne 2 de la rangée 27, le milieu de sa plaque : la seule
   // case sans bord ni touffe), dans une case vide de l'atlas.
   { sheet: 'outside', from: t(2, 27), size: [1, 1], to: t(133, 4) },
-  // L'aiguille de roche des falaises (Outside.png), et les gemmes des grottes : Ténèbres et Dragon (VALLEY_ART).
-  { sheet: 'outside', from: t(4, 114), size: [2, 4], to: t(40, 174) },
+  // Les gemmes des grottes : le Nid du dragon (VALLEY_ART).
   { sheet: 'caves', from: t(1, 8), size: [6, 1], to: t(56, 174) },
   // La Centrale du vallon (12 décembre 2026, retour du joueur : « on dirait pas vraiment une centrale
   // électrique ») : les machines de Factory interior.png (colonnes 0-7, rangées 18-24 : le générateur,
@@ -326,7 +327,7 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
 ];
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 29;
+export const ATLAS_ROWS = 37;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -358,8 +359,6 @@ export const VALLEY_ART = {
   crystals: [{ ...sprite(144, 2528, 30, 29, 28, 2), glow: '190,130,255' }, { ...sprite(176, 2528, 16, 32, 31), glow: '190,130,255' }] as SpriteDef[],
   /** La grange au toit rouge du Pâturage. */
   barn: { ...sprite(861, 1390, 97, 112, 82, 5), depth: 36 } as SpriteDef,
-  /** Colonnes antiques du tileset : haute brisée, haute intacte, deux courtes. */
-  columns: [sprite(865, 895, 29, 65, 62), sprite(865, 960, 30, 65, 62), sprite(912, 960, 29, 48, 46), sprite(945, 960, 29, 48, 46)],
   /** La coulée de lave, comme une cascade. */
   lavaFall: { ...sprite(949, 409, 40, 66, 65, 0), flow: true } as SpriteDef,
   /** Le portique de bois nu (l'arche du départ, sans son lierre) : l'entrée du dojo. */
@@ -373,22 +372,10 @@ export const VALLEY_ART = {
   /** Le dessus des falaises de roche : le sol de la montagne, et celui du volcan. */
   rock: t(8, 33),
   darkRock: t(65, 33),
-  /**
-   * Les décors des zones Ténèbres, Dragon et Psy (14 décembre 2026 : « il ressemble un peu à rien », « on peut faire
-   * un peu mieux en décor »), recolorés par l'atlas (paintValley) d'après les pièces du jeu : l'aiguille de
-   * roche d'Outside.png, le cercle de l'Autel maudit, la torche, la statue ailée et les cristaux du tileset.
-   */
-  spires: {
-    dark: { rect: [672, 2784, 32, 64], foot: 61, trunk: 2 } as SpriteDef,
-    dragon: { rect: [704, 2784, 32, 64], foot: 61, trunk: 2 } as SpriteDef,
-  },
   /** Cercles runiques de 3 × 3 cases, à plat, sous une urne. */
   circles: { dark: t(46, 174), psychic: t(49, 174), dragon: t(52, 174) },
-  violetTorch: { rect: [880, 2784, 14, 48], foot: 47, trunk: 1, glow: '190,90,255' } as SpriteDef,
-  bloodCrystals: [{ rect: [1008, 2784, 30, 29], foot: 28, trunk: 2, glow: '230,50,110' }, { rect: [1040, 2784, 16, 32], foot: 31, trunk: 1, glow: '230,50,110' }] as SpriteDef[],
   /** Les cailloux des grottes (CAVE.pebbles), en pierre brune : bleus, ils juraient sur le sable et la terre. */
   pebbles: [{ rect: [1088, 2784, 13, 12], foot: 11, trunk: 0 }, { rect: [1104, 2784, 10, 8], foot: 7, trunk: 0 }] as SpriteDef[],
-  goldStatue: { rect: [1056, 2784, 28, 66], foot: 46, trunk: 1 } as SpriteDef,
   /** Les gemmes du trésor des dragons (Caves.png) : elles brillent, on marche dessus. */
   gems: ['255,110,80', '255,215,80', '110,255,110', '130,230,255', '160,140,255', '200,110,255'].map((glow, i) => ({ rect: [896 + i * 16, 2784, 16, 16], foot: 13, trunk: 0, glow })) as SpriteDef[],
 } as const;
@@ -415,6 +402,52 @@ export const URNS = Object.fromEntries(
   URN_ORDER.map((type, i) => [type, { lit: { ...sprite(i * 24 + 2, URN_TOP, 20, 30, 29, 1), glow: URN_GLOW[type] }, empty: sprite(i * 24 + 2, URN_TOP + 31, 20, 28, 27, 1) }]),
 ) as Record<(typeof URN_ORDER)[number], { lit: SpriteDef; empty: SpriteDef }>;
 
+/**
+ * Les planches du joueur, peintes par Gemini d'après ASSETS-GEMINI.md (14 décembre 2026) : le sanctuaire des Ténèbres,
+ * celui des Psy, le Nid du dragon et les dix-huit nids. Découpées et ramenées à l'échelle des Pokémon dans
+ * assets/valley/, elles se rangent côte à côte sous l'atlas (`x`, en px, dans les rangées 179 et suivantes).
+ */
+const PLATES_TOP = 179 * TILE;
+export const PLATES = [
+  { url: '/game/assets/valley/dark.png', x: 0, y: PLATES_TOP },
+  { url: '/game/assets/valley/psychic.png', x: 416, y: PLATES_TOP },
+  { url: '/game/assets/valley/dragon.png', x: 736, y: PLATES_TOP },
+  { url: '/game/assets/valley/nests.png', x: 1344, y: PLATES_TOP },
+] as const;
+const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES_TOP, w, h, foot, trunk), ...more });
+/** Le sanctuaire des Ténèbres. (Son grain faisait 5 px juste : l'arche est au pixel près, le reste réduit de moitié.) */
+export const DARK_ART = {
+  /** L'arche en croissant de lune. `foot` : le pied de ses piliers, on marche sur ses marches ; valley.ts barre les piliers. */
+  arch: plate(0, 0, 109, 127, 102, 0, { glow: '170,80,255', glowAt: [54, 52, 70] }),
+  /** L'Absol d'obsidienne, tourné vers la gauche, puis vers la droite. */
+  statues: [plate(0, 111, 36, 60, 59, 2, { glow: '255,50,50', glowAt: [10, 18, 7] }), plate(0, 149, 36, 60, 59, 2, { glow: '255,50,50', glowAt: [26, 18, 7] })],
+  spire: plate(0, 187, 32, 62, 59, 2, { glow: '255,60,40', glowAt: [16, 32, 30] }),
+  brazier: plate(0, 221, 40, 51, 48, 2, { glow: '190,90,255', glowAt: [20, 18, 46] }),
+  tree: plate(0, 263, 83, 85, 82, 1, { glow: '255,70,60', glowAt: [59, 57, 32] }),
+  altar: plate(0, 348, 46, 43, 42, 3, { glow: '190,110,255', glowAt: [23, 6, 28] }),
+} as const;
+/** Le Sanctuaire psychique : le grand cristal sur son anneau, les colonnes à l'œil d'or et leurs sœurs brisées. */
+export const PSYCHIC_ART = {
+  ring: plate(1, 0, 78, 90, 88, 5, { depth: 30, glow: '190,110,255', glowAt: [39, 30, 58] }),
+  column: plate(1, 80, 28, 74, 72, 2),
+  broken: plate(1, 110, 28, 73, 71, 2),
+  /** La sphère armillaire, l'étoile mauve en son cœur. */
+  sphere: plate(1, 140, 50, 59, 57, 1, { glow: '200,130,255', glowAt: [25, 21, 26] }),
+  basin: plate(1, 192, 64, 47, 45, 4, { depth: 28, glow: '150,110,255', glowAt: [32, 18, 42] }),
+  cushion: plate(1, 258, 30, 21, 12, 0),
+} as const;
+/** Le Nid du dragon : `nest` a son pied au fond du creux, celui qui y dort passe devant. */
+export const DRAGON_ART = {
+  nest: plate(2, 0, 88, 72, 22, 0),
+  /** Dracolosse en or patiné, tourné vers la gauche, puis vers la droite. */
+  statues: [plate(2, 90, 58, 75, 73, 2), plate(2, 150, 58, 75, 73, 2)],
+  skull: plate(2, 210, 66, 57, 53, 4, { depth: 20 }),
+  hoard: plate(2, 278, 66, 51, 47, 3, { depth: 20, glow: '255,210,90', glowAt: [33, 22, 38] }),
+  eggs: plate(2, 346, 44, 34, 31, 2),
+  /** Le croc de roche, penché vers la gauche, puis vers la droite. */
+  fangs: [plate(2, 392, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [28, 38, 26] }), plate(2, 446, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [24, 38, 26] })],
+} as const;
+
 /** Les machines de la Centrale du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS. */
 export const POWER_PLANT = {
   /** Le générateur à bobines (2 × 3 cases). */
@@ -428,15 +461,14 @@ export const POWER_PLANT = {
 } as const;
 
 /**
- * La couche de chaque type (14 décembre 2026, retour du joueur : « il faut adapter chaque tatami pour chaque
- * type de Pokémon »), 3 × 3 cases, composée par l'atlas (paintBeds, assets/atlas.ts). Le Combat garde son tatami.
+ * Le nid de chaque type (14 décembre 2026 : « il faut adapter chaque tatami pour chaque type », puis « les tatamis, ils
+ * rendent un peu chelou dans l'intégration ») : la planche du joueur, 3 × 3 cases par nid, et dessous le même en 2 × 2
+ * là où la place manque (SMALL_BED, en rangées). Dans l'ordre de sa planche.
  */
-const bedAt = (i: number): Tile => t(i * 3, 164);
-export const BEDS = {
-  normal: bedAt(0), flying: bedAt(1), dragon: bedAt(2), bug: bedAt(3), grass: bedAt(4), poison: bedAt(5),
-  ghost: bedAt(6), dark: bedAt(7), rock: bedAt(8), ground: bedAt(9), ice: bedAt(10), fire: bedAt(11),
-  water: bedAt(12), electric: bedAt(13), steel: bedAt(14), psychic: bedAt(15), fairy: bedAt(16),
-} as const;
+export const BEDS = Object.fromEntries(
+  (['fire', 'water', 'grass', 'electric', 'ice', 'rock', 'ground', 'poison', 'psychic', 'ghost', 'dark', 'steel', 'dragon', 'fairy', 'flying', 'bug', 'fighting', 'normal'] as const).map((type, i) => [type, t(84 + i * 3, 179)]),
+) as Record<keyof typeof URNS, Tile>;
+export const SMALL_BED = 3;
 
 /**
  * Les stalagmites des pièges à pics (combat/fury.ts), une par roche : la pointe au-dessus du corps

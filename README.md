@@ -2135,17 +2135,23 @@ Seize remarques du joueur après une promenade dans le vallon habité.
   (`Plot.urnAt`) : au bout de l'axe par où l'on entre, au point fort de la zone, et rien d'autre autour.
 - **E répond toujours** (`main.ts`, `Camp.barren`, `lureable`) : nectar posé, déjà posé, réserve vide (et lequel il faut),
   ou plus personne à attirer, ce que l'invite dit avant même d'appuyer. Avant, les refus étaient muets.
-- **Ténèbres, Dragon, Psy** (`VALLEY_ART`) : cercles de runes sous l'urne, aiguilles de roche, cristaux, torches mauves,
-  gargouilles, statues d'or, gemmes. Que des pièces du tileset et d'Essentials, recolorées (`paintValley`).
-- **Les couches** (`roundNest`) : les tapis carrés « rendaient chelou ». Dix-sept nids ronds au bord effiloché, aux
-  couleurs du sol ; le Combat garde son tatami. `Interior general.png` ne sert plus : retirée.
+- **Ténèbres, Dragon, Psy** (`DARK_ART`, `DRAGON_ART`, `PSYCHIC_ART`) : d'abord des pièces du jeu recolorées, puis les planches
+  du joueur, peintes par Gemini. Arche en croissant de lune, Absol d'obsidienne et brasiers mauves ; nid géant où dort un
+  dragon, Dracolosse d'or, crâne, trésor, œufs et crocs de roche ; cristal en lévitation, sphère armillaire, bassin et
+  coussins. L'urne reste au centre, sur son cercle de runes. `SpriteDef.glowAt` dit d'où vient la lueur (la flamme,
+  les yeux, l'étoile), et sur quel rayon.
+- **Les nids** (`BEDS`) : les tapis carrés « rendaient chelou ». Dix-huit nids peints, un par type, en 3 × 3 cases, et le même
+  en 2 × 2 (`SMALL_BED`) là où la place manque. Le Combat a le sien, posé sur le tatami ; le Cimetière aussi, qui n'en avait
+  jamais eu : entre les stèles, aucun ne tenait.
+- **Les planches** (`PLATES`, `assets/valley/`) : découpées à leur grain (5 px chez Gemini), ramenées à l'échelle, rangées côte
+  à côte sous l'atlas. `paintBeds`, `roundNest` et `Interior general.png` ne servent plus : retirés.
 - **Moins de rochers** (`Plot.edge`) : ils se tiennent contre les parois, les passages restent nets.
 - **Les Vol** : leurs perchoirs venaient d'un parcours à pied depuis le sommet, qui ne descendait pas les escaliers. Ils
   ont toute la montagne, chacun son coin, et le Perchoir trois terrasses larges au lieu de quatre corniches.
 - **La lave** : cinq fois plus lente, sans dérive, peu de bulles ; motif de 128 px, peint image par image.
 - **Un seul Lokhlass** (`Camp.moor`) : il y en avait un par rive, plus ceux qu'on avait libérés. Le passeur est le
   vôtre ; il attend du côté où l'on est.
-- Essayé sous `?debug` : 46 vallons (chaque habitat seul, les 18, et au hasard) sans piège ni urne hors d'atteinte ;
+- Essayé sous `?debug` : 46 vallons, puis 36 avec les nouvelles planches (chaque habitat seul, les 18, et au hasard) sans piège ni urne hors d'atteinte ;
   Dune et volcan dans les deux sens, nage dans chaque bassin, les quatre réponses de l'urne. `tsc` et `vite build` passent.
 
 ## Le vallon habité : urnes, ambiances, conversations (14 décembre 2026)

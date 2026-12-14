@@ -1643,10 +1643,11 @@ export class Renderer {
         if (glow) {
           // Cristaux de grotte (et sortie au jour) : une lueur froide qui respire
           // lentement, au cœur du sprite, sans flaque au sol (ils ne pendent pas en l'air).
-          const gx = (o.x - camX) * k;
           const [, , sw, sh] = o.sprite.rect;
-          const gy = (o.y - o.sprite.foot + sh / 2 - camY) * k;
-          const r = Math.max(sw, sh) * 1.1 * k;
+          const [ax, ay, ar] = o.sprite.glowAt ?? [sw / 2, sh / 2, Math.max(sw, sh) * 1.1];
+          const gx = (o.x - sw / 2 + ax - camX) * k;
+          const gy = (o.y - o.sprite.foot + ay - camY) * k;
+          const r = ar * k;
           if (gx < -r || gx > W + r || gy < -r || gy > H + r) continue;
           const pulse = 0.8 + 0.2 * Math.sin(time * 1.6 + o.x * 0.37);
           const g = b.createRadialGradient(gx, gy, 0, gx, gy, r);

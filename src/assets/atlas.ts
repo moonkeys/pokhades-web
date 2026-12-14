@@ -1,5 +1,4 @@
-import { ARENA_BALL, ATLAS_ROWS, BEDS, BLOB, CAMP_PROPS, CAVE, EXTRA, FENCES, FLOWERS, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, type SpriteDef, type Tile } from '../world/tiles';
-import { hash2 } from '../core/rng';
+import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PLATES, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 
 // Atlas de travail : le tileset Pokémon, complété des tuiles extraites
@@ -22,7 +21,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
       console.warn(err);
       return null;
     });
-  const [extras, outside, gym, grave, fountain, caves, factory, urns] = await Promise.all([
+  const [extras, outside, gym, grave, fountain, caves, factory, urns, ...plates] = await Promise.all([
     load(ESSENTIALS_PAVEMENTS),
     load(ESSENTIALS_SHEETS.outside),
     load(ESSENTIALS_SHEETS.gym),
@@ -31,6 +30,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
     load(ESSENTIALS_SHEETS.caves),
     load(ESSENTIALS_SHEETS.factory),
     load(URN_SHEET),
+    ...PLATES.map((p) => load(p.url)),
   ]);
   if (extras) {
     for (const extra of Object.values(EXTRA)) {
@@ -49,6 +49,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
     g.drawImage(src, b.from[0] * 32, b.from[1] * 32, w * 32, h * 32, b.to[0] * TILE, b.to[1] * TILE, w * TILE, h * TILE);
   }
   if (urns) g.drawImage(urns, 0, URN_TOP);
+  PLATES.forEach((p, i) => plates[i] && g.drawImage(plates[i]!, p.x, p.y));
   if (fountain) composeJet(g, fountain);
   if (gym) composeMidLine(g);
   if (gym) composeBall(g);
@@ -92,11 +93,7 @@ function paintValley(g: CanvasRenderingContext2D): void {
   g.drawImage(g.canvas, ...shroom[0], ...shroom[1]);
   const violet = ['#35195e', '#6a3bb0', '#a474ec', '#d9b8ff', '#f6ecff'];
   [CAVE.crystal.rect, PROPS.iceCrystals[1].rect].forEach((rect, k) => recolor(rect, [VALLEY_ART.crystals[k].rect[0], VALLEY_ART.crystals[k].rect[1]], violet));
-  // Ténèbres, Dragon et Psy : l'aiguille de roche, le cercle runique (les traits seuls, sans son dallage vert), la
-  // torche à flamme mauve, des cristaux rouge sang, la statue ailée dorée.
-  const spire = [640, 2784, 32, 64] as const;
-  recolor(spire, [VALLEY_ART.spires.dark.rect[0], VALLEY_ART.spires.dark.rect[1]], ['#0d0a16', '#1c1729', '#322a45', '#514466', '#7d6a94']);
-  recolor(spire, [VALLEY_ART.spires.dragon.rect[0], VALLEY_ART.spires.dragon.rect[1]], ['#17163a', '#2b2d62', '#454d8f', '#6f7fbe', '#b3c4ea']);
+  // Ténèbres, Dragon et Psy : le cercle runique, les traits seuls, sans son dallage vert.
   const rune = (r: number, gr: number, b: number) => b > 150 && b > gr * 0.85 && b > r;
   const runes: Record<keyof typeof VALLEY_ART.circles, readonly string[]> = { dark: ['#5c1236', '#a81f52', '#f0508a'], psychic: ['#7a3fc0', '#b57cf0', '#ecd2ff'], dragon: ['#8a5a12', '#d69a2c', '#ffe08a'] };
   for (const [name, palette] of Object.entries(runes) as [keyof typeof runes, readonly string[]][]) {
@@ -107,82 +104,7 @@ function paintValley(g: CanvasRenderingContext2D): void {
     for (let i = 0; i < src.length; i += 4) img.data[i + 3] = rune(src[i], src[i + 1], src[i + 2]) ? 215 : 0;
     g.putImageData(img, x * TILE, y * TILE);
   }
-  const [tx, ty] = VALLEY_ART.violetTorch.rect;
-  recolor(CAMP_PROPS.torch.rect, [tx, ty], ['#5a1fa0', '#9a4cf0', '#d09cff', '#f4e4ff'], (r, gr, b) => r > 200 && b < 110 && gr > 60);
-  // (Sa vasque, dorée comme la flamme, passe au bronze avec le reste de la torche.)
-  const blood = ['#3a0a1e', '#7a1638', '#c02a58', '#f06a8e', '#ffd0dc'];
-  [CAVE.crystal.rect, PROPS.iceCrystals[1].rect].forEach((rect, k) => recolor(rect, [VALLEY_ART.bloodCrystals[k].rect[0], VALLEY_ART.bloodCrystals[k].rect[1]], blood));
   CAVE.pebbles.forEach(({ rect }, k) => recolor(rect, [VALLEY_ART.pebbles[k].rect[0], VALLEY_ART.pebbles[k].rect[1]], ['#4e4038', '#75614f', '#9c856c', '#c4ad8e']));
-  recolor(CAMP_PROPS.statue.rect, [VALLEY_ART.goldStatue.rect[0], VALLEY_ART.goldStatue.rect[1]], ['#4a2c10', '#8a5a1c', '#c8923a', '#f0cc6a', '#fff2b8']);
-  paintBeds(g, recolor);
-}
-
-/**
- * Les couches du vallon (BEDS) : une par type. La paille du tileset, arrondie en nid (roundNest), aux couleurs du
- * type, et un ou deux petits décors du jeu dans les coins (des fleurs, des cailloux, des cristaux…), hors du
- * milieu, où l'on dort.
- */
-function paintBeds(g: CanvasRenderingContext2D, recolor: (from: readonly [number, number, number, number], to: readonly [number, number], palette: readonly string[]) => void): void {
-  const S = 3 * TILE;
-  const hay = [CAMP_PROPS.hay.col, CAMP_PROPS.hay.row] as const;
-  type Bed = { from: readonly [number, number]; palette?: readonly string[]; deco?: readonly (readonly [tile: Tile | SpriteDef, x: number, y: number])[] };
-  const beds: Record<keyof typeof BEDS, Bed> = {
-    normal: { from: hay },
-    // Un nid de duvet.
-    flying: { from: hay, palette: ['#8fa4c4', '#b9cbe4', '#dbe7f5', '#f3f8ff', '#ffffff'] },
-    dragon: { from: hay, palette: ['#241a55', '#3f3390', '#6252c4', '#8f86ea', '#c9c4ff'], deco: [[CAVE.shards[0], 5, 10], [CAVE.shards[1 % CAVE.shards.length], 43, 44]] },
-    bug: { from: hay, palette: ['#33501c', '#557a26', '#7ea233', '#a9c851', '#d5e88a'], deco: [[PROPS.mushrooms[0], 41, 13]] },
-    grass: { from: hay, palette: ['#1d5a35', '#2f8048', '#4ba85c', '#7ecb78', '#b5eaa0'], deco: [[FLOWERS[3], 8, 14], [FLOWERS[0], 40, 14], [FLOWERS[5], 8, 46], [FLOWERS[1], 40, 46]] },
-    poison: { from: hay, palette: ['#3c1a52', '#63307f', '#8f4fae', '#b97fd2', '#e2b9f0'], deco: [[PROPS.mushrooms[0], 8, 44]] },
-    ghost: { from: hay, palette: ['#1d1a33', '#37335c', '#57538a', '#807cb8', '#b7b4e0'] },
-    dark: { from: hay, palette: ['#0f0e14', '#1f1d28', '#34313f', '#4e4a5c', '#77728a'] },
-    rock: { from: hay, palette: ['#4b4038', '#6e6054', '#938373', '#b7a893', '#d9ccb6'], deco: [[PROPS.rockSmall[0], 8, 14], [PROPS.rockSmall[1 % PROPS.rockSmall.length], 40, 46]] },
-    ground: { from: hay, palette: ['#9c6a3c', '#c48e56', '#dcb077', '#eccb98', '#f9e6c0'] },
-    ice: { from: hay, palette: ['#5fa3cf', '#8cc6e8', '#b6e0f6', '#dbf3fd', '#ffffff'], deco: [[CAVE.shards[0], 43, 12]] },
-    // (Les tapis bordés, au cordeau, juraient avec le terrain : « les tatamis, ils rendent un peu chelou dans
-    // l'intégration ». Tous les types ont maintenant un nid, rond, aux couleurs de leur sol.)
-    fire: { from: hay, palette: ['#2a1a1a', '#5a2a20', '#94402a', '#d0683a', '#f6a45c'] },
-    water: { from: hay, palette: ['#1f4a5e', '#2f6f80', '#4c9a9c', '#7fc4b4', '#c4ecd4'], deco: [[PROPS.reeds[2], 8, 16]] },
-    electric: { from: hay, palette: ['#6a5210', '#a8841c', '#dcb42c', '#f6dc62', '#fff6c0'] },
-    steel: { from: hay, palette: ['#3c4450', '#5e6876', '#8892a0', '#b4bec8', '#e2e8ee'] },
-    psychic: { from: hay, palette: ['#4a2a74', '#7448a6', '#a274d0', '#ccaaec', '#f0e0ff'], deco: [[FLOWERS[1], 40, 46]] },
-    fairy: { from: hay, palette: ['#a04a78', '#cc74a2', '#ec9ec4', '#ffc8e0', '#fff0f8'], deco: [[FLOWERS[3], 8, 46]] },
-  };
-  for (const [type, bed] of Object.entries(beds) as [keyof typeof BEDS, Bed][]) {
-    const [x, y] = [BEDS[type][0] * TILE, BEDS[type][1] * TILE];
-    const from = [bed.from[0] * TILE, bed.from[1] * TILE] as const;
-    if (bed.palette) recolor([from[0], from[1], S, S], [x, y], bed.palette);
-    else g.drawImage(g.canvas, from[0], from[1], S, S, x, y, S, S);
-    for (const [d, cx, foot] of bed.deco ?? []) {
-      const [sx, sy, w, h] = 'rect' in d ? d.rect : [d[0] * TILE, d[1] * TILE, TILE, TILE];
-      // (Sans déborder de la couche : la case d'à côté dans l'atlas est la couche d'un autre type.)
-      const dx = Math.max(0, Math.min(S - w, Math.round(cx - w / 2)));
-      const dy = Math.max(0, Math.min(S - h, foot - h));
-      g.drawImage(g.canvas, sx, sy, w, h, x + dx, y + dy, w, h);
-    }
-    roundNest(g, x, y, S, type);
-  }
-}
-
-/**
- * Arrondit une couche (14 décembre 2026) : un carré de paille se voyait comme un tapis posé là. Ses coins s'effacent
- * en un bord irrégulier, brin par brin, et ses derniers pixels foncent : un nid creusé dans le sol.
- */
-function roundNest(g: CanvasRenderingContext2D, x: number, y: number, S: number, type: string): void {
-  const img = g.getImageData(x, y, S, S);
-  const d = img.data;
-  const salt = [...type].reduce((n, c) => n + c.charCodeAt(0), 0);
-  const c = (S - 1) / 2;
-  for (let py = 0; py < S; py++) {
-    for (let px = 0; px < S; px++) {
-      const i = (py * S + px) * 4;
-      const r = (Math.abs((px - c) / c) ** 2.6 + Math.abs((py - c) / c) ** 2.6) ** (1 / 2.6);
-      const edge = 0.97 - hash2(Math.floor((Math.atan2(py - c, px - c) + Math.PI) * 11), salt, 61) * 0.1;
-      if (r > edge) d[i + 3] = 0;
-      else if (r > edge - 0.07) for (let k = 0; k < 3; k++) d[i + k] = Math.round(d[i + k] * 0.68);
-    }
-  }
-  g.putImageData(img, x, y);
 }
 
 /**
