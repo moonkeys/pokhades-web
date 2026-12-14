@@ -2118,6 +2118,35 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le vallon arpenté : on nage, on circule, chaque urne à sa place (14 décembre 2026)
+
+Seize remarques du joueur après une promenade dans le vallon habité.
+
+- **L'eau** (`WorldMap.pools`, `Plot.blob`) : « on peut pas nager dans l'eau des habitats ». Les bassins de la Fontaine et
+  les mares du Marais étaient des obstacles peints. C'est maintenant de l'eau : on y nage, elle scintille comme le
+  lac. `pools` dit au rendu de ne pas repeindre en bleu ce qui a déjà son décor. La Dune a une oasis.
+- **Le lac** (`Camp.build`) : il débordait de la zone jouable, et l'on butait en pleine eau sur la droite. Toute son
+  eau est ouverte. **L'île** du temple touchait la rive sud une fois le vallon ouvert : quatre rangées d'eau l'en
+  séparent, toujours (`inLake`, `inIsland`).
+- **Dune et volcan** (`NORTH_STEPS`) : la corniche se sautait d'un dash vers le bas, sans retour. Trois escaliers
+  taillés dans le bord nord, vus de derrière (une rangée, `rise: -1`). Une volée de plus vers la Banquise.
+- **Les urnes** : 20 × 28 px au lieu de 28 × 39, réduites depuis la planche d'origine. Une seule règle pour les placer
+  (`Plot.urnAt`) : au bout de l'axe par où l'on entre, au point fort de la zone, et rien d'autre autour.
+- **E répond toujours** (`main.ts`, `Camp.barren`, `lureable`) : nectar posé, déjà posé, réserve vide (et lequel il faut),
+  ou plus personne à attirer, ce que l'invite dit avant même d'appuyer. Avant, les refus étaient muets.
+- **Ténèbres, Dragon, Psy** (`VALLEY_ART`) : cercles de runes sous l'urne, aiguilles de roche, cristaux, torches mauves,
+  gargouilles, statues d'or, gemmes. Que des pièces du tileset et d'Essentials, recolorées (`paintValley`).
+- **Les couches** (`roundNest`) : les tapis carrés « rendaient chelou ». Dix-sept nids ronds au bord effiloché, aux
+  couleurs du sol ; le Combat garde son tatami. `Interior general.png` ne sert plus : retirée.
+- **Moins de rochers** (`Plot.edge`) : ils se tiennent contre les parois, les passages restent nets.
+- **Les Vol** : leurs perchoirs venaient d'un parcours à pied depuis le sommet, qui ne descendait pas les escaliers. Ils
+  ont toute la montagne, chacun son coin, et le Perchoir trois terrasses larges au lieu de quatre corniches.
+- **La lave** : cinq fois plus lente, sans dérive, peu de bulles ; motif de 128 px, peint image par image.
+- **Un seul Lokhlass** (`Camp.moor`) : il y en avait un par rive, plus ceux qu'on avait libérés. Le passeur est le
+  vôtre ; il attend du côté où l'on est.
+- Essayé sous `?debug` : 46 vallons (chaque habitat seul, les 18, et au hasard) sans piège ni urne hors d'atteinte ;
+  Dune et volcan dans les deux sens, nage dans chaque bassin, les quatre réponses de l'urne. `tsc` et `vite build` passent.
+
 ## Le vallon habité : urnes, ambiances, conversations (14 décembre 2026)
 
 Le joueur, à trois propositions : « on peut faire les trois », « voir les Pokémon discuter entre eux, ajouter plein

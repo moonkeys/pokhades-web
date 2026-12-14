@@ -95,14 +95,19 @@ export interface SpeciesData {
   learnable: Set<string>;
 }
 
+/** Les espèces qu'un nectar peut encore attirer : de la faune, de base, ni libérées, ni déjà en chemin. */
+export function lureable(save: Save): number[] {
+  const waited = new Set([save.nectar?.visitor, ...Object.values(save.habitatLures ?? {}).map((l) => l?.visitor)]);
+  return [...new Set(Object.values(FAUNA).flat())].filter((s) => isBaseForm(s) && !ownsSpecies(save, s) && !LEGENDARY_SPECIES.includes(s) && !waited.has(s));
+}
+
 /**
  * Le visiteur d'un nectar (meta/crafting.ts, pickVisitor) : une forme de base de la faune, pas encore
  * débloquée, pas légendaire, ni déjà attendue par un autre nectar (l'atelier, les urnes du vallon) ;
  * `type` : seulement de ce type (l'urne d'un habitat). null : plus personne à attirer.
  */
 export async function lureVisitor(save: Save, nectar: string, type?: string): Promise<number | null> {
-  const waited = new Set([save.nectar?.visitor, ...Object.values(save.habitatLures ?? {}).map((l) => l?.visitor)]);
-  const ids = [...new Set(Object.values(FAUNA).flat())].filter((s) => isBaseForm(s) && !ownsSpecies(save, s) && !LEGENDARY_SPECIES.includes(s) && !waited.has(s));
+  const ids = lureable(save);
   const data = await Promise.all(ids.map((s) => species(s)));
   return pickVisitor(save, nectar, data.filter((d) => !type || d.types.includes(type)).map((d) => ({ id: d.id, types: d.types })));
 }

@@ -6,6 +6,10 @@ ensuite, où regarder dans le code, et ce que le jeu Godot (`../pokhades`)
 fait déjà et qu'on peut porter. Les points sont groupés par zone, pas classés
 par priorité : demander au joueur par où commencer.
 
+À juger en jeu au vallon arpenté (14 décembre 2026, README) : la place et la taille des urnes, la lave ralentie, le
+sanctuaire des Ténèbres et le nid des dragons. En attente du joueur : les quatre planches Gemini d'ASSETS-GEMINI.md
+(Ténèbres, Dragon, Psy, les dix-huit nids), à découper comme celle des urnes.
+
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations
 (`run/gossip.ts`, `REST`, `MOST`) et leur ton ; la rareté des quatre dragons (une salle sur trois) ; la force
 de la brume et de la fumée (`render/haze.ts`). Les urnes du joueur sont posées.

@@ -209,9 +209,7 @@ renamed.push([`${ESSENTIALS}/Tilesets/Gyms interior.png`, 'assets/essentials/til
 renamed.push([`${ESSENTIALS}/Tilesets/Graveyard tower interior.png`, 'assets/essentials/tilesets/Graveyard tower interior.png']);
 // Les stalagmites des grottes et leurs éboulis : les pics de la fureur du gardien (ESSENTIALS_BLOCKS).
 renamed.push([`${ESSENTIALS}/Tilesets/Caves.png`, 'assets/essentials/tilesets/Caves.png']);
-// Les couches des habitats du vallon (12 décembre 2026, ESSENTIALS_BLOCKS) : les tapis de
-// l'intérieur général ; les machines de l'usine, pour la Centrale (POWER_PLANT).
-renamed.push([`${ESSENTIALS}/Tilesets/Interior general.png`, 'assets/essentials/tilesets/Interior general.png']);
+// Les machines de l'usine, pour la Centrale du vallon (POWER_PLANT).
 renamed.push([`${ESSENTIALS}/Tilesets/Factory interior.png`, 'assets/essentials/tilesets/Factory interior.png']);
 renamed.push([`${ESSENTIALS}/Autotiles/Fountain1.png`, 'assets/essentials/autotiles/Fountain1.png']);
 for (const f of ['ball_BEASTBALL', 'ball_BEASTBALL_open', 'ballBurst_particle', 'ballBurst_particle_s', 'ballBurst_dazzle']) {

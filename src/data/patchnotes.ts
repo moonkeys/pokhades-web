@@ -40,6 +40,40 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-14-vallon-arpente',
+    date: '14 décembre 2026',
+    title: 'Le vallon se visite enfin partout',
+    sections: [
+      {
+        title: 'Se promener',
+        items: [
+          'On nage dans les bassins de la Fontaine, les mares du Marais et la nouvelle oasis de la Dune, comme dans le lac.',
+          'La Dune et le volcan communiquent dans les deux sens, par trois escaliers.',
+          'Plus de mur invisible à droite du lac, moins de rochers sur les chemins de la montagne, et le temple a retrouvé son île.',
+        ],
+      },
+      {
+        title: 'Trois zones refaites',
+        items: [
+          'La Falaise des Ténèbres devient un sanctuaire : gargouilles, torches mauves, cercle de runes rouges.',
+          'Les dragons veillent sur un trésor de gemmes, derrière deux statues d’or.',
+          'Le Sanctuaire psychique s’ouvre sur un cercle violet. Et partout, de vrais nids à la place des tapis.',
+        ],
+        images: [
+          { src: '/game/patchnotes/vallon-falaise.webp', caption: 'Le sanctuaire des Ténèbres', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-dragon.webp', caption: 'Le trésor des dragons', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Les urnes et les habitants',
+        items: [
+          'Les urnes, plus petites, sont au cœur de chaque zone. Elles te disent toujours ce qui manque, ou s’il ne reste personne à attirer.',
+          'Les Vol se partagent toute la montagne, la lave s’est calmée, et un seul Lokhlass garde le lac : le passeur.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-14-vallon-habite',
     date: '14 décembre 2026',
     title: 'Le vallon a des choses à dire',

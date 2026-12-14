@@ -10,7 +10,7 @@ import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS, nectarFor } from '../meta/cra
 import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
 import { HABITATS, homeType, typesOf, type PokeType } from '../meta/habitats';
-import { CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_X, cleanThin, clearAreas, useGrid, type Pocket, type WorldMap } from '../world/generate';
+import { CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_X, cleanThin, clearAreas, heightAt, useGrid, type Pocket, type WorldMap } from '../world/generate';
 import { BAR, CAMP_PROPS, CAMPFIRE, EXTRA, FENCES, LAMP, LANE, PLAZA_TILES, PROPS, TILE, TOWN_DECOR, TREES, URN_GLOW, URNS, type SpriteDef, type Tile } from '../world/tiles';
 import { Gossip, type Chatty } from './gossip';
 import { live, newHabit, newTrip, walkTo, type Habit, type Trip } from './habits';
@@ -240,6 +240,8 @@ const POST_REACH = 2.4;
 const TALK_REACH = 2;
 /** Portée de l'urne d'un habitat (depuis le devant de l'urne). */
 const URN_REACH = 1.3;
+/** L'espèce du passeur du lac : Lokhlass. */
+const FERRYMAN = 131;
 /** Portée du passeur, depuis l'endroit où l'on se tient sur sa rive. */
 const FERRY_REACH = 1.6;
 /** La traversée : le voile tombe (s), reste noir le temps de passer (s), se relève (s). */
@@ -468,6 +470,8 @@ export class Camp {
     p.news.hidden = true;
     return at;
   }
+  /** Plus aucun Pokémon de ce type à attirer par une urne ? (main.ts, d'après la sauvegarde) */
+  barren: (type: PokeType) => boolean = () => false;
   /** L'urne dont on s'approche (indice dans `urns`), -1 sinon. */
   private atUrn = -1;
   /** E devant l'urne d'un habitat, avec son nectar en réserve : main.ts le pose. */
@@ -494,6 +498,8 @@ export class Camp {
    * l'on se tient pour l'appeler (`stand`) ; E y fait traverser. Vide tant que le vallon est fermé.
    */
   private ferries: { stand: Spot; dir: number; boat: Spot; actor: Actor }[] = [];
+  /** La rive où il attend (indice dans `ferries`) : un seul Lokhlass à la fois, du côté du joueur. */
+  private berth = 0;
   /** Les mannequins du Tatami qu'aucun habitant ne frappe (pied, en cases). */
   private idleDummies: Spot[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
@@ -557,6 +563,7 @@ export class Camp {
     this.board = null;
     this.atBoard = false;
     this.ferries = [];
+    this.berth = 0;
     this.valleySpots = [];
     this.idleDummies = [];
     this.atFerry = -1;
@@ -606,6 +613,14 @@ export class Camp {
     const at = (x: number, y: number) => Math.floor(y) * W + Math.floor(x);
     const isPath = (x: number, y: number) => world.path[y * W + x] === 1;
     const isWater = (x: number, y: number) => world.water[y * W + x] === 1;
+    // Tout le lac se nage, jusqu'à ses rives (14 décembre 2026, retour du joueur : « à droite du grand lac, j'ai un
+    // mur invisible ») : il déborde de la zone jouable, et l'on butait en pleine eau.
+    for (let i = 0; i < world.water.length; i++) {
+      if (!world.water[i] || world.inside[i]) continue;
+      world.inside[i] = 1;
+      world.blocked[i] = world.solid[i] = 0;
+    }
+    world.objects = world.objects.filter((o) => !isWater(Math.floor(o.x / TILE), Math.floor((o.y - 1) / TILE)));
     /** Pose un décor dont le pied est en (x, y) (en cases) ; sa base bloque `trunk` cases, sur `depth` px de haut. */
     const put = (sp: SpriteDef, x: number, y: number, blocks = true) => {
       world.objects.push({ sprite: sp, x: Math.round(x * TILE), y: Math.round(y * TILE), fades: false });
@@ -813,13 +828,17 @@ export class Camp {
       const l = craft.habitatLures?.[type];
       const name = nid ? NECTARS[nid].name : 'nectar';
       const stock = nid ? (craft.materials?.[nid] ?? 0) : 0;
-      const hint = l
+      // Reste-t-il quelqu'un à attirer ? (Sinon l'urne le dit avant qu'on essaie : « je fais E, ça passe rien ».)
+      const alone = !l && this.barren(type);
+      const hint = alone
+        ? '[E] Urne — tous les Pokémon de ce type t’ont déjà rejoint'
+        : l
         ? l.left > 0
           ? `${name} — un visiteur dans ${l.left} salle${l.left > 1 ? 's' : ''}`
           : `${name} — ton visiteur est arrivé`
         : stock > 0
           ? `[E] Poser un ${name} (${stock} en réserve)`
-          : `Urne vide — il faut un ${name} (atelier de Queulorior)`;
+          : `[E] Urne vide — il faut un ${name} (atelier de Queulorior)`;
       // Les urnes vivent (14 décembre 2026) : vide, son col est noir ; un nectar posé, il s'emplit et l'urne
       // entière luit dans la nuit, à la couleur de son type (URNS, SpriteDef.glow).
       const urn = world.objects.find((o) => o.sprite === URNS[type].empty);
@@ -1132,7 +1151,8 @@ export class Camp {
       if (!this.jetty) put(TOWN_DECOR.sign, north.stand.x + 1.8, north.stand.y - 0.3);
       for (const [k, side] of [north, south].entries()) {
         const lines = k ? ['Le Repaire, de l’autre côté du lac ? Monte, je te ramène.', 'Je fais la navette toute la journée. Le lac, je le connais par cœur.'] : ['Le vallon, au sud du lac ? Monte, je t’y emmène.', 'Faire le tour par les sentiers, c’est long. Sur mon dos, c’est l’affaire d’un instant.'];
-        const t = this.talk(131, side.boat, k ? 0 : 4, ['Idle'], lines);
+        const own = unlocked.indexOf(FERRYMAN);
+        const t = this.talk({ id: FERRYMAN, shiny: own >= 0 && shiny.includes(own) }, side.boat, k ? 0 : 4, ['Idle'], lines);
         t.actor.canSwim = t.actor.nativeSwimmer = t.actor.swimming = true;
         t.actor.swimBlend = 1;
         this.ferries.push({ stand: side.stand, dir: k ? 0 : 4, boat: side.boat, actor: t.actor });
@@ -1384,7 +1404,10 @@ export class Camp {
       const main = homeType(id);
       return [main, ...typesOf(id).filter((ty) => ty !== main)].map((ty) => valleyHomes.find((h) => h.habitat.type === ty)).find((h) => h);
     };
-    const fits = (k: number, home: ValleyHome) => !housed.has(k) && (!AQUATIC.has(unlocked[k]) || Boolean(home.pond));
+    // Le passeur est notre Lokhlass, s'il est libéré : il ne loge pas en plus à la Mare ni au lac (14 décembre
+    // 2026 : « il y a trop de Lokhlass dans le jeu », on en voyait jusqu'à quatre).
+    const isFerryman = (k: number) => unlocked[k] === FERRYMAN && this.ferries.length > 0;
+    const fits = (k: number, home: ValleyHome) => !housed.has(k) && !isFerryman(k) && (!AQUATIC.has(unlocked[k]) || Boolean(home.pond));
     const settle = (home: ValleyHome, yes: (id: number) => boolean) => {
       let n = 0;
       for (let k = unlocked.length - 1; k >= 0 && n < HABITAT_DWELLERS; k--) {
@@ -1398,7 +1421,7 @@ export class Camp {
     for (const home of valleyHomes) settle(home, (id) => homeOf(id) === home);
     // Les autres : ceux qu'aucun habitat bâti n'attend (un nageur garde le lac, même si la Mare est pleine).
     const homeless = (k: number) => AQUATIC.has(unlocked[k]) || !typesOf(unlocked[k]).some((ty) => valleyHomes.some((h) => h.habitat.type === ty));
-    const ranks = unlocked.map((_, k) => k).filter((k) => !housed.has(k) && homeless(k));
+    const ranks = unlocked.map((_, k) => k).filter((k) => !housed.has(k) && !isFerryman(k) && homeless(k));
     // Les chromatiques gardent leurs couleurs au Repaire : chacun en emporte le drapeau jusqu'à sa planche.
     const free = ranks.slice(Math.max(0, ranks.length - cap)).map((k) => ({ id: unlocked[k], shiny: shiny.includes(k) }));
     const swimmers = free.filter((d) => AQUATIC.has(d.id));
@@ -1439,7 +1462,7 @@ export class Camp {
     // Les places qui restent au feu et au comptoir de la buvette : des habitants du vallon dont
     // l'habitat est plein y passent la soirée (tout bâti, plus personne ne s'asseyait au feu de camp). Là
     // seulement : on se retrouve autour d'un feu, on ne vit pas dans la prairie d'un autre.
-    const guests = unlocked.map((_, k) => k).filter((k) => !housed.has(k) && !homeless(k));
+    const guests = unlocked.map((_, k) => k).filter((k) => !housed.has(k) && !isFerryman(k) && !homeless(k));
     for (const g of ['fire', 'bar'] as const) {
       while (groups[g].length < room[g] && guests.length) {
         const k = guests.splice(Math.floor(hash2(guests.length, g === 'fire' ? 1 : 2, 967) * guests.length), 1)[0];
@@ -1548,6 +1571,8 @@ export class Camp {
       for (const [k, hm] of housed) if (hm === home) dwellers.push({ who: { id: unlocked[k], shiny: shiny.includes(k) }, lines: [home.habitat.line, ...(MUSINGS[home.habitat.type] ?? []).slice(1 + (dwellers.length % 2), 3 + (dwellers.length % 2)), ...persona(unlocked[k])] });
       let beds = 0;
       let dummies = 0;
+      /** Les places déjà prises par les Vol : les deux premiers nids, puis le coin de chacun. */
+      const taken: Spot[] = home.beds.slice(0, 2);
       dwellers.forEach(({ who, lines }, j) => {
         const key = h * 7 + j;
         const swims = AQUATIC.has(who.id);
@@ -1577,10 +1602,20 @@ export class Camp {
         // (Jamais chez le voisin : une place de sa zone, quitte à ce qu'elle soit moins dégagée.)
         // (À un endroit où il peut marcher, si l'on en connaît : dans un recoin fermé, il n'en sortait plus.)
         const spots = home.haunts;
-        const s = spots.length ? { ...spots[Math.floor(hash2(key, 17, 937) * spots.length)] } : place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 6, (x, y) => valleyZone(x, y) === home.habitat.type);
+        // (Répartis par le nombre d'or : tirés au hasard, les Vol se retrouvaient « tous au même endroit ».)
+        const s = spots.length ? { ...spots[Math.floor(((hash2(h, 17, 937) + j * 0.618) % 1) * spots.length)] } : place.freeSpot(Math.floor(f.x + (j % 2 ? 1.5 : -1.5)), Math.floor(f.y), 6, (x, y) => valleyZone(x, y) === home.habitat.type);
+        // Les Vol : chacun son coin de montagne, le plus loin possible des autres et des nids, et il n'en sort pas.
+        let range = spots;
+        if (home.habitat.type === 'flying' && spots.length) {
+          const apart = (p: Spot) => Math.min(...taken.map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
+          const own = taken.length ? spots.reduce((a, b) => (apart(b) > apart(a) ? b : a)) : s;
+          [s.x, s.y] = [own.x, own.y];
+          range = spots.filter((p) => Math.hypot(p.x - s.x, p.y - s.y) < 6 && heightAt(world, p.x, p.y).height === heightAt(world, s.x, s.y).height);
+          taken.push({ x: s.x, y: s.y });
+        }
         const t = this.talk(who, s, Math.floor(hash2(key, 11, 923) * 8), ['Idle'], lines);
         t.mobile = true;
-        if (home.haunts.length) t.habit = newHabit(home.habitat.type, home.haunts, 1 + hash2(key, 13, 929) * 4);
+        if (home.haunts.length) t.habit = newHabit(home.habitat.type, range, 1 + hash2(key, 13, 929) * 4);
         else t.wander = { home: { x: f.x, y: f.y }, radius: f.rx, ry: f.ry, goal: { ...s }, wait: 1 + hash2(key, 13, 929) * 3 };
       });
       // Les mannequins que personne ne frappe restent plantés là (sans eux, il n'y avait que des carrés de
@@ -1640,6 +1675,7 @@ export class Camp {
         player.x = player.prevX = to.stand.x;
         player.y = player.prevY = to.stand.y;
         player.dir = to.dir;
+        this.berth = cross.to;
         cross.moved = true;
       }
       if (cross.t >= CROSS_FADE * 2 + CROSS_HOLD) {
@@ -1648,6 +1684,7 @@ export class Camp {
       }
       return;
     }
+    this.moor(dt, player);
     // Sous l'arche : [E] pour partir (on bute contre le seuil une case et demie sous sa ligne).
     this.leaveT = Math.max(0, this.leaveT - dt);
     this.atGate = !!this.onLeave && Math.abs(player.x - this.gate.x) < 1.4 && player.y < this.gate.y + 2.6 && player.y > this.gate.y - 1;
@@ -1774,7 +1811,8 @@ export class Camp {
     if (input.interact && this.atBoard) return void this.open('map');
     if (input.interact && this.atUrn >= 0) {
       const u = this.urns[this.atUrn];
-      if (u.can && this.onLure) this.onLure(u.type);
+      // (Toujours une réponse, même sans nectar : main.ts dit ce qui manque.)
+      this.onLure?.(u.type);
       return;
     }
     if (input.interact && this.atFerry >= 0) {
@@ -1937,6 +1975,26 @@ export class Camp {
     return out;
   }
 
+  /**
+   * Le Lokhlass passe d'une rive à l'autre quand on est loin de lui et plus près d'en face : il n'y en a jamais
+   * deux à l'écran. Celui qui n'est pas là attend hors de la carte ; l'autre apparaît en fondu.
+   */
+  private moor(dt: number, player: Actor): void {
+    if (this.ferries.length < 2) return;
+    const far = (k: number) => Math.hypot(player.x - this.ferries[k].stand.x, player.y - this.ferries[k].stand.y);
+    if (far(this.berth) > 14 && far(1 - this.berth) < far(this.berth)) this.berth = 1 - this.berth;
+    this.ferries.forEach((f, k) => {
+      const a = f.actor;
+      if (k !== this.berth) {
+        a.x = a.prevX = -50;
+        a.veil = 0;
+        return;
+      }
+      if (a.x < 0) [a.x, a.prevX, a.y, a.prevY] = [f.boat.x, f.boat.x, f.boat.y, f.boat.y];
+      a.veil = Math.min(1, a.veil + dt * 1.6);
+    });
+  }
+
   /** Un pas de la traversée à dos de Lokhlass : le saut à bord, la course sur l'eau, le saut à terre. */
   private ride(cross: { t: number; to: number; path: Spot[]; len: number; from: Spot }, player: Actor): void {
     const from = this.ferries[1 - cross.to];
@@ -2015,6 +2073,8 @@ export class Camp {
     boat.x = boat.prevX = from.boat.x;
     boat.y = boat.prevY = from.boat.y;
     boat.dir = from === this.ferries[0] ? 4 : 0;
+    this.berth = cross.to;
+    to.actor.veil = 1;
     this.crossing = null;
   }
 
@@ -2151,18 +2211,18 @@ export class Camp {
   /** Le nectar d'une urne pleine : sa surface qui respire, et des éclats à sa couleur qui montent du col. */
   private drawUrnScent(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, u: { x: number; y: number; type: PokeType; state: string }, time: number): void {
     const px = Math.round((u.x * TILE - camX) * k);
-    const top = Math.round((u.y * TILE - camY) * k) - 33 * k;
+    const top = Math.round((u.y * TILE - camY) * k) - 24 * k;
     const rgb = URN_GLOW[u.type];
     b.globalCompositeOperation = 'lighter';
-    const halo = b.createRadialGradient(px, top, 0, px, top, 15 * k);
+    const halo = b.createRadialGradient(px, top, 0, px, top, 12 * k);
     halo.addColorStop(0, `rgba(${rgb},${0.5 + 0.18 * Math.sin(time * 2.3 + u.x)})`);
     halo.addColorStop(1, `rgba(${rgb},0)`);
     b.fillStyle = halo;
-    b.fillRect(px - 15 * k, top - 15 * k, 30 * k, 30 * k);
+    b.fillRect(px - 12 * k, top - 12 * k, 24 * k, 24 * k);
     const n = u.state === 'ready' ? 14 : 7;
     for (let i = 0; i < n; i++) {
       const t = (time * 0.36 + i / n + ((i * 0.618) % 1) * 0.2) % 1;
-      const x = px + Math.round((Math.sin(i * 2.4) * 6 + Math.sin(time * 1.8 + i * 1.7) * 3 * t) * k);
+      const x = px + Math.round((Math.sin(i * 2.4) * 4 + Math.sin(time * 1.8 + i * 1.7) * 3 * t) * k);
       b.fillStyle = `rgba(${rgb},${0.95 * Math.min(1, t * 6) * (1 - t)})`;
       const s = (i % 3 ? 1 : 2) * k;
       b.fillRect(x, top - Math.round(t * 34) * k, s, s);
@@ -2180,7 +2240,7 @@ export class Camp {
     const rgb = URN_GLOW[u.type];
     const blast = u.burst >= 0 && u.burst < 1.4 ? 1 - u.burst / 1.4 : 0;
     const high = (84 + 60 * blast) * k;
-    const half = (9 + 7 * blast + Math.sin(time * 2.6)) * k;
+    const half = (7 + 7 * blast + Math.sin(time * 2.6)) * k;
     b.globalCompositeOperation = 'lighter';
     const beam = b.createLinearGradient(0, foot - high, 0, foot);
     beam.addColorStop(0, `rgba(${rgb},0)`);

@@ -6,13 +6,15 @@ import { TILE } from '../world/tiles';
 // animer les cascades de lave »). Le tileset n'a qu'une image de lave, cuite dans le sol. On garde ses
 // berges et son liseré orange, et l'on remplace, à l'écran, ses seuls pixels rouges par une surface qui
 // bout : un bruit lissé, périodique, ramené aux couleurs de la lave du tileset (ses rouges, et l'orange
-// et le jaune de ses tuiles en fusion), qui change en boucle et dérive lentement. Par-dessus, des bulles
+// et le jaune de ses tuiles en fusion), qui change lentement, en boucle. Par-dessus, des bulles
 // qui crèvent, des flammèches, et une lueur qui respire. Sert au vallon (WorldMap.lava) et au Volcan.
 
 /** Côté (px) du motif, nombre d'images de la boucle, images par seconde. */
-const SIZE = 64;
-const FRAMES = 24;
-const FPS = 7;
+const SIZE = 128;
+// (Cinq fois plus lente depuis le 14 décembre 2026, « moins de mouvement pour la lave » : elle se plisse, elle ne dérive
+// plus, et ses bulles se font rares.)
+const FRAMES = 48;
+const FPS = 3;
 const HALO = 30;
 /** Du plus sombre au plus vif, et la part de la surface sous laquelle chaque teinte s'arrête. */
 const TONES = [
@@ -24,10 +26,11 @@ const TONES = [
   [1, [255, 188, 72]],
 ] as const;
 
-/** Les images du motif, une fois pour toutes. */
-let frames: HTMLCanvasElement[] | null = null;
-function lavaFrames(): HTMLCanvasElement[] {
-  if (frames) return frames;
+/** Les images du motif, peintes une à une à la première boucle (toutes d'un coup, l'arrivée au vallon accrochait). */
+const frames: (HTMLCanvasElement | undefined)[] = [];
+function lavaFrame(f: number): HTMLCanvasElement {
+  const ready = frames[f];
+  if (ready) return ready;
   // Deux grilles de bruit (mailles de 8 et 16 px), à six instants de la boucle.
   const KEYS = 6;
   const value = (x: number, y: number, t: number, cell: number, salt: number) => {
@@ -39,7 +42,7 @@ function lavaFrames(): HTMLCanvasElement[] {
     const plane = (c: number) => (at(ix, iy, c) * (1 - fx) + at(ix + 1, iy, c) * fx) * (1 - fy) + (at(ix, iy + 1, c) * (1 - fx) + at(ix + 1, iy + 1, c) * fx) * fy;
     return plane(it) * (1 - ft) + plane(it + 1) * ft;
   };
-  frames = Array.from({ length: FRAMES }, (_, f) => {
+  const paint = () => {
     const t = (f / FRAMES) * KEYS;
     const v = new Float32Array(SIZE * SIZE);
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) v[y * SIZE + x] = value(x, y, t, 16, 701) * 0.55 + value(x, y, t, 8, 907) * 0.35 + value(x, y, t, 4, 113) * 0.1;
@@ -55,8 +58,8 @@ function lavaFrames(): HTMLCanvasElement[] {
     });
     g.putImageData(img, 0, 0);
     return c;
-  });
-  return frames;
+  };
+  return (frames[f] = paint());
 }
 
 export class LavaFlow {
@@ -152,10 +155,9 @@ export class LavaFlow {
     g.globalCompositeOperation = 'copy';
     g.drawImage(mask, x0 - box.x0 * TILE, y0 - box.y0 * TILE, pw, ph, 0, 0, pw, ph);
     g.globalCompositeOperation = 'source-in';
-    const frame = lavaFrames()[Math.floor(time * FPS) % FRAMES];
+    const frame = lavaFrame(Math.floor(time * FPS) % FRAMES);
     const pattern = g.createPattern(frame, 'repeat')!;
-    const drift = Math.floor(time * 4);
-    const [ox, oy] = [-((x0 + drift) % SIZE), -((((y0 - drift) % SIZE) + SIZE) % SIZE)];
+    const [ox, oy] = [-(x0 % SIZE), -(y0 % SIZE)];
     g.setTransform(1, 0, 0, 1, ox, oy);
     g.fillStyle = pattern;
     g.fillRect(-ox, -oy, pw, ph);
@@ -172,15 +174,15 @@ export class LavaFlow {
     b.globalCompositeOperation = 'lighter';
     each((x, y) => {
       if (hash2(x, y, 77) > 0.3) return;
-      b.globalAlpha = 0.5 + 0.35 * Math.sin(time * 1.6 + hash2(x, y, 78) * 6.28);
+      b.globalAlpha = 0.5 + 0.2 * Math.sin(time * 0.6 + hash2(x, y, 78) * 6.28);
       b.drawImage(this.halo, (x * TILE + TILE / 2 - HALO - camX) * k, (y * TILE + TILE / 2 - HALO - camY) * k, HALO * 2 * k, HALO * 2 * k);
     });
     b.restore();
     each((x, y) => {
       // Une bulle : un point qui gonfle, puis un anneau qui s'ouvre. Loin des berges (une case pleine autour).
-      const life = time * 0.55 + hash2(x, y, 83);
+      const life = time * 0.45 + hash2(x, y, 83);
       const n = Math.floor(life);
-      if (hash2(x, y, n + 400) < 0.14 && cells[y * w + x - 1] && cells[y * w + x + 1] && cells[(y - 1) * w + x] && cells[(y + 1) * w + x]) {
+      if (hash2(x, y, n + 400) < 0.045 && cells[y * w + x - 1] && cells[y * w + x + 1] && cells[(y - 1) * w + x] && cells[(y + 1) * w + x]) {
         const u = life - n;
         const bx = Math.floor(x * TILE + 4 + hash2(x, n, 84) * 8);
         const by = Math.floor(y * TILE + 4 + hash2(y, n, 85) * 8);
@@ -200,7 +202,7 @@ export class LavaFlow {
         }
       }
       const rise = time * 0.7 + hash2(x, y, 79);
-      if (hash2(x, y, Math.floor(rise)) > 0.1) return;
+      if (hash2(x, y, Math.floor(rise)) > 0.025) return;
       const u = rise % 1;
       b.fillStyle = u < 0.6 ? '#ffd27a' : '#ff7a30';
       b.globalAlpha = 1 - u;
@@ -223,16 +225,16 @@ const FALL_FOOT = 15;
 export function drawLavaFall(b: CanvasRenderingContext2D, atlas: CanvasImageSource, rect: readonly [number, number, number, number], dx: number, dy: number, k: number, time: number): void {
   const [sx, sy, sw, sh] = rect;
   const body = sh - FALL_FOOT;
-  const off = Math.floor(time * 26) % FALL_PERIOD;
+  const off = Math.floor(time * 9) % FALL_PERIOD;
   for (let y = off - FALL_PERIOD; y < body; y += FALL_PERIOD) {
     const top = Math.max(0, y);
     const bottom = Math.min(body, y + FALL_PERIOD);
     if (bottom > top) b.drawImage(atlas, sx, sy + FALL_FROM + top - y, sw, bottom - top, dx, dy + top * k, sw * k, (bottom - top) * k);
   }
-  const bob = Math.floor(time * 6) % 2;
-  b.drawImage(atlas, sx, sy + body, sw, FALL_FOOT, dx + (Math.floor(time * 3) % 2) * k, dy + (body - bob) * k, sw * k, FALL_FOOT * k);
-  for (let i = 0; i < 7; i++) {
-    const life = time * 1.5 + i * 0.37;
+  const bob = Math.floor(time * 2) % 2;
+  b.drawImage(atlas, sx, sy + body, sw, FALL_FOOT, dx + (Math.floor(time) % 2) * k, dy + (body - bob) * k, sw * k, FALL_FOOT * k);
+  for (let i = 0; i < 3; i++) {
+    const life = time * 0.8 + i * 0.37;
     const u = life % 1;
     const n = Math.floor(life);
     const px = 4 + hash2(i, n, 91) * (sw - 8) + (hash2(i, n, 92) - 0.5) * 14 * u;

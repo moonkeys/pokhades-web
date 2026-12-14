@@ -148,6 +148,8 @@ export interface WorldMap {
    * le grand escalier du temple de l'île).
    */
   stairs: { x: number; y: number; rows: number; level: number; rise?: number }[];
+  /** L'eau dessinée en décor par-dessus son sol (les bassins et les flaques du vallon) : on y nage, `bake` ne la repeint pas. */
+  pools?: Uint8Array;
   /** Paroi haute du second étage (case de roche sous son rebord sud). */
   face: Uint8Array;
   blocked: Uint8Array;
@@ -592,7 +594,12 @@ export function generate(
    * nage qu'avec la CS Surf (les acteurs décident, cf. main.ts).
    */
   // (L'île est loin de la rive : depuis le feu, on ne la voit pas ; il faut descendre au bord du lac.)
-  const inLake = (x: number, y: number) => Boolean(options.camp) && Math.hypot((x + 0.5 - cx0) / 31, (y + 0.5 - CAMP_LAKE.y) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1;
+  // (Au sud de l'île, quatre rangées d'eau, toujours : une fois le vallon ouvert, elle touchait la rive, 14 décembre
+  // 2026, « faut que ça reste une vraie île, l'île avec le temple ».)
+  const inLake = (x: number, y: number) =>
+    Boolean(options.camp) &&
+    (Math.hypot((x + 0.5 - cx0) / 31, (y + 0.5 - CAMP_LAKE.y) / 11.5) + (fbm(x * 0.12, y * 0.12, s + 433) - 0.5) * 0.3 < 1 ||
+      Math.hypot((x + 0.5 - cx0) / 17, (y + 0.5 - CAMP_LAKE.islandY) / 8.3) < 1);
   /** La berge : une bande de terre autour du lac, qui le relie à la clairière du camp. */
   // (Repaire compact : la berge se resserre au milieu, la forêt reprend ses côtés.)
   const inShore = (x: number, y: number) =>
@@ -616,7 +623,7 @@ export function generate(
   };
   const inGlade = (x: number, y: number) =>
     (glade && inOval(x, y, CAMP_GLADE, 443)) || (eastGlade && inOval(x, y, CAMP_EAST_GLADE, 449)) || (atelierGlade && (inOval(x, y, CAMP_ATELIER_GLADE, 457) || inCorridor(x, y)));
-  const inIsland = (x: number, y: number) => inLake(x, y) && Math.hypot((x + 0.5 - cx0) / 11.5, (y + 0.5 - CAMP_LAKE.islandY) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
+  const inIsland = (x: number, y: number) => inLake(x, y) && y + 0.5 < CAMP_LAKE.islandY + 4.6 && Math.hypot((x + 0.5 - cx0) / 11.5, (y + 0.5 - CAMP_LAKE.islandY) / 5) + (fbm(x * 0.2, y * 0.2, s + 439) - 0.5) * 0.25 < 1;
 
   // 1) Zone jouable : la lisière a une épaisseur bruitée de 1,8 à 4,4 cases
   // (elle était de 2,5 à 6 : « ça fait trop forêt » sur les côtés). La

@@ -18,7 +18,7 @@ import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
 import { inValley, valleyOpen } from './run/valley';
-import { CampScreen, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
+import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
 import { addMon, capacity, exile, grantAlly, grantChampion, isFull, isShiny, level, loadSave, markSeen, onSaveWritten, monName, ownedSpecies, ownsSpecies, recordDefeat, resetSave, roster, shinyRecruit, speciesOf, startLevel, welcomeMon, writeSave } from './meta/save';
@@ -28,7 +28,7 @@ import { quest, questEvent, type QuestEvent, contractEvent, contractText } from 
 import { leagueOpen, noteBoon, readyFeats } from './meta/feats';
 import { busy, mission, rewardText, tick as tickMissions } from './meta/missions';
 import { MATERIALS, NECTARS, NECTAR_ROOMS, materialName, nectarFor, tickCraft } from './meta/crafting';
-import { HABITATS, isHabitat } from './meta/habitats';
+import { HABITATS, isHabitat, typesOf } from './meta/habitats';
 import { campNews, fresh as freshNews, markSeen as markNewsSeen } from './meta/news';
 import { BossPreview } from './ui/bosspreview';
 import { RunSummary } from './ui/runsummary';
@@ -456,14 +456,19 @@ async function boot(): Promise<void> {
     if (mode !== 'camp' || paused() || dialogue.open || hostCamp) return;
     const id = nectarFor(type);
     const home = HABITATS.find((h) => h.type === type);
-    if (!id || !home || save.habitatLures[type] || (save.materials[id] ?? 0) <= 0) return sfx('buzzer');
+    if (!id || !home) return sfx('buzzer');
+    // L'urne répond toujours (14 décembre 2026, retour du joueur : « je fais E, ça passe rien »).
+    const say = (title: string, text: string) => {
+      sfx('buzzer');
+      runHud.notify({ title, text, art: CAMP_NPCS.craft, color: 'var(--yel)' });
+    };
+    const lure = save.habitatLures[type];
+    if (lure) return say(home.name, lure.left > 0 ? `Le nectar embaume déjà : encore ${lure.left} salle${lure.left > 1 ? 's' : ''} à franchir en run, et un Pokémon sera là.` : 'Ton visiteur est arrivé : il t’attend près de l’urne, va lui parler.');
+    const stock = save.materials[id] ?? 0;
     void lureVisitor(save, id, type).then((visitor) => {
-      if (save.habitatLures[type] || (save.materials[id] ?? 0) <= 0) return;
-      if (visitor === null) {
-        sfx('buzzer');
-        runHud.notify({ title: home.name, text: `Plus personne à attirer ici : tous les Pokémon de ce type vivent déjà au Repaire.`, art: CAMP_NPCS.craft, color: 'var(--yel)' });
-        return;
-      }
+      if (save.habitatLures[type]) return;
+      if (visitor === null) return say(home.name, 'Plus personne à attirer ici : tous les Pokémon de ce type t’ont déjà rejoint. Garde ton nectar pour une autre urne.');
+      if (stock <= 0 || (save.materials[id] ?? 0) <= 0) return say('Urne vide', `Il faut un ${NECTARS[id].name} : Queulorior en prépare à l’atelier.`);
       save.materials[id]--;
       save.habitatLures[type] = { id, left: NECTAR_ROOMS, visitor };
       writeSave(save);
@@ -2373,8 +2378,13 @@ async function boot(): Promise<void> {
     const habitats = (hostCamp?.habitats ?? save.habitats) as typeof save.habitats;
     world = generate(REPAIRE, CAMP_SEED, { camp: true, glade: built.includes('clearing'), eastGlade: built.includes('eastglade'), atelier: built.includes('atelier'), pockets: campPockets(built), open: valleyOpen(habitats) });
     // Les recrues de l'hôte se voient autour du feu (retour de test : « je ne vois pas tous les Pokémon en attente »), mais restent les siennes.
+    if (hostCamp) camp.barren = () => false;
     if (hostCamp) camp.build(world, built, hostCamp.dwellers, { garden: [], nectar: null, candidates: hostCamp.recruits.map((species) => ({ species })), habitats }, hostCamp.shiny);
-    else camp.build(world, save.built, campDwellers(), save, campShiny());
+    else {
+      const left = new Set(lureable(save).flatMap((id) => typesOf(id)));
+      camp.barren = (type) => !left.has(type);
+      camp.build(world, save.built, campDwellers(), save, campShiny());
+    }
   }
 
   /** Les repères « ! » des gardiens qui ont du neuf (meta/news.ts). */

@@ -249,8 +249,9 @@ export class Renderer {
     if (path) fills.push([tile(path.fill ?? [path.origin[0] + 1, path.origin[1] + 1])]);
     const DIRT = lanes.length;
     const owner = new Int16Array(w * h).fill(-1);
-    lanes.forEach((l, n) => l.mask.forEach((v, i) => v && !world.water[i] && (owner[i] = n)));
-    if (path) world.path.forEach((v, i) => v && !world.water[i] && (owner[i] = DIRT));
+    const water = Renderer.bakedWater(world);
+    lanes.forEach((l, n) => l.mask.forEach((v, i) => v && !water[i] && (owner[i] = n)));
+    if (path) world.path.forEach((v, i) => v && !water[i] && (owner[i] = DIRT));
     // Un sol du relief peut se mêler à tout autre ; deux allées du camp gardent leur bord droit.
     const mixes = (a: number, b: number) => a >= 0 && b >= 0 && a !== b && Boolean(lanes[a]?.edge || lanes[b]?.edge);
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : owner[y * w + x]);
@@ -297,8 +298,15 @@ export class Renderer {
     }
   }
 
+  /** L'eau que `bake` peint : toute, sauf celle déjà posée en décor sur son sol (WorldMap.pools). */
+  private static bakedWater(world: WorldMap): Uint8Array {
+    const { pools } = world;
+    return pools ? world.water.map((v, i) => (v && !pools[i] ? 1 : 0)) : world.water;
+  }
+
   /** Cuit le sol de la carte (une fois) et, au Volcan, la carte des halos de lave. */
   bake(world: WorldMap): void {
+    const water = Renderer.bakedWater(world);
     // Les bordures en blob lisent la grille de cette carte (le Repaire est plus grand qu'une salle).
     useGrid(world.w, world.h);
     const canvas = document.createElement('canvas');
@@ -338,7 +346,7 @@ export class Renderer {
     // calculaient déjà avec le chemin.
     const paved = world.lanes?.length || world.paving.length ? new Uint8Array(world.w * world.h) : null;
     if (paved) {
-      for (const lane of world.lanes ?? []) for (let i = 0; i < paved.length; i++) if (lane.mask[i] && !world.water[i]) paved[i] = 1;
+      for (const lane of world.lanes ?? []) for (let i = 0; i < paved.length; i++) if (lane.mask[i] && !water[i]) paved[i] = 1;
       for (const p of world.paving) for (let i = 0; i < paved.length; i++) if (p.mask[i]) paved[i] = 1;
     }
     const withPaved = (m: Uint8Array) => (paved ? m.map((v, i) => (v || paved[i] ? 1 : 0)) : m);
@@ -379,7 +387,7 @@ export class Renderer {
       for (let y = 0; y < world.h; y++) {
         for (let x = 0; x < world.w; x++) {
           const i = y * world.w + x;
-          if (!lane.mask[i] || world.water[i] || world.path[i]) continue;
+          if (!lane.mask[i] || water[i] || world.path[i]) continue;
           put(lane.fill.length === 4 ? lane.fill[(y % 2) * 2 + (x % 2)] : lane.fill[0], x, y);
           put(blobTile(edge, x, y, BLOB.ringGrass), x, y);
         }
@@ -405,7 +413,7 @@ export class Renderer {
         }
       }
     } else if (biome.water && biome.water.render !== 'none') {
-      layer(world.water, biome.water.blob);
+      layer(water, biome.water.blob);
     }
     const cliffBlob = biome.cliffs?.blob ?? biome.mesas?.blob;
     if (world.cliff && cliffBlob) layer(world.cliff, cliffBlob);

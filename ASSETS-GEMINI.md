@@ -14,7 +14,7 @@ qu'il ressemble *vraiment* à ton image : dans l'ordre, du plus visible au plus 
 Trois conseils :
 
 - **joins une capture du jeu** (et ton plan) comme référence de style : sans elle, les couleurs ne collent pas ;
-- **une image par objet**, pas une planche : les planches de Gemini ne tombent jamais sur la grille ;
+- une image par objet, ou une planche **aux objets bien séparés** (celle des urnes, en 6 × 3, s'est découpée sans peine) ;
 - ne cherche pas la perfection : je détoure, je ramène à la grille de 16 px et je recale les couleurs sur
   celles du jeu. Dépose les images telles quelles, en PNG, avec le nom indiqué.
 
@@ -57,6 +57,74 @@ modèle. Remplace **[MOTIF]** par la ligne du tableau.
 | `urne-psychic.png` | Porcelaine rose et violette, un œil ouvert dans un cercle doré, nectar rose lumineux. |
 | `urne-fairy.png` | Nacre rose pâle, un cœur et de petites étoiles, anses en rubans, nectar rose pailleté. |
 | `urne-fighting.png` | Terre cuite rouge, un poing en relief, une ceinture noire nouée autour du col, nectar orangé. |
+
+## Les quatre planches à demander maintenant (14 décembre 2026)
+
+La planche des urnes a très bien marché : même format pour celles-ci (des objets bien séparés, en grille, sur fond
+uni). Dans chaque demande, joins la planche des urnes et une capture de la zone. Les décors d'aujourd'hui sont des
+pièces du jeu recolorées ; ceux-ci prendraient leur place, au même endroit.
+
+### Planche 1 : le sanctuaire des Ténèbres (`planche-tenebres.png`)
+
+> Planche de 6 décors en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS),
+> même style, même grain de pixel et même lumière que l'image jointe. Grille de 3 colonnes × 2 lignes, un objet par
+> case, centré, entier, sans jamais toucher les autres ni le bord. Fond uni magenta #FF00FF, sans ombre au sol, sans texte.
+> Thème : sanctuaire nocturne des Pokémon Ténèbres, obsidienne noire et violette, liserés rouge sang, lueurs mauves.
+> 1. Grande arche de pierre noire en forme de croissant de lune, pointes vers le haut, passage ouvert au milieu.
+> 2. Statue d'Absol assis, en obsidienne, yeux rouges luisants, sur un socle carré.
+> 3. Aiguille de roche noire torsadée, haute et fine, veinée de rouge.
+> 4. Brasero bas en fer noir à trois griffes, flamme violette.
+> 5. Arbre mort noir et tordu, un corbeau endormi sur une branche, une petite lanterne rouge pendue.
+> 6. Autel bas en pierre noire, une lune rouge gravée, deux bougies violettes.
+> Gros pixels nets, aucun flou, aucun dégradé, contour sombre coloré, 12 à 16 couleurs par objet, lumière en haut à gauche.
+> Image de 2000 × 1500.
+
+### Planche 2 : le nid des dragons (`planche-dragon.png`)
+
+> Planche de 6 décors en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS),
+> même style, même grain de pixel et même lumière que l'image jointe. Grille de 3 colonnes × 2 lignes, un objet par
+> case, centré, entier, sans jamais toucher les autres ni le bord. Fond uni magenta #FF00FF, sans ombre au sol, sans texte.
+> Thème : antre de dragons en altitude, roche bleu nuit, or ancien, cristaux turquoise.
+> 1. Nid géant rond en branches et en os, creux garni de fourrure, vu du dessus à trois quarts, vide au milieu.
+> 2. Statue de Dracolosse debout, ailes ouvertes, en or patiné, sur un socle de pierre.
+> 3. Crâne de dragon fossile à demi enfoui, cornes entières, mousse par endroits.
+> 4. Tas de trésor : pièces d'or, coupes, trois grosses gemmes.
+> 5. Trois œufs de dragon à écailles (bleu, rouge, vert) dans un petit nid de paille.
+> 6. Grand croc de roche bleu nuit, dressé et courbe, veiné de cristal turquoise.
+> Gros pixels nets, aucun flou, aucun dégradé, contour sombre coloré, 12 à 16 couleurs par objet, lumière en haut à gauche.
+> Image de 2000 × 1500.
+
+### Planche 3 : le Sanctuaire psychique (`planche-psy.png`)
+
+> Planche de 6 décors en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS),
+> même style, même grain de pixel et même lumière que l'image jointe. Grille de 3 colonnes × 2 lignes, un objet par
+> case, centré, entier, sans jamais toucher les autres ni le bord. Fond uni magenta #FF00FF, sans ombre au sol, sans texte.
+> Thème : temple de méditation, marbre clair, améthyste, or fin, objets qui lévitent.
+> 1. Grand cristal d'améthyste qui flotte au-dessus d'un anneau de pierre gravé.
+> 2. Colonne de marbre entière, un œil doré sculpté en haut.
+> 3. Colonne de marbre brisée, ses morceaux du haut en lévitation au-dessus d'elle.
+> 4. Sphère armillaire en or, anneaux croisés, une étoile violette au centre.
+> 5. Fontaine basse et ronde en marbre, eau violette lumineuse.
+> 6. Coussin de méditation rond, violet à franges dorées, vu du dessus à trois quarts.
+> Gros pixels nets, aucun flou, aucun dégradé, contour sombre coloré, 12 à 16 couleurs par objet, lumière en haut à gauche.
+> Image de 2000 × 1500.
+
+### Planche 4 : les dix-huit nids (`planche-nids.png`)
+
+Les couches d'aujourd'hui sont de la paille recolorée par type : c'est ce qui gagnerait le plus à être dessiné.
+
+> Planche de 18 nids en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS), même
+> style et même grain de pixel que l'image jointe. Grille de 6 colonnes × 3 lignes, un nid par case, sans se toucher.
+> Chaque nid est un ovale irrégulier, plat, vu du dessus à trois quarts, creux et VIDE au milieu (un petit Pokémon y
+> dormira), avec des bords naturels qui se fondent dans le sol : jamais de tapis, jamais de rectangle, jamais de cadre.
+> Même taille et même silhouette générale pour les 18. Fond uni magenta #FF00FF, sans ombre, sans texte, sans personnage.
+> Ligne 1 : braises et cendre ; algues et coquillages ; feuilles et fleurs ; câbles jaunes enroulés et mousse ; neige
+> tassée et glaçons ; cailloux plats et lichen.
+> Ligne 2 : sable chaud creusé ; boue et champignons violets ; pétales violets et éclats d'améthyste ; toile et feuilles
+> mortes grises ; plumes noires et ronces ; copeaux d'acier et laine grise.
+> Ligne 3 : écailles et pièces d'or ; pétales roses et rubans ; plumes blanches et duvet ; mousse, écorce et soie ;
+> paille tressée et lanières rouges ; foin doré.
+> Gros pixels nets, aucun flou, aucun dégradé, 10 à 14 couleurs par nid, lumière en haut à gauche. Image de 2000 × 1500.
 
 ## 1. Ce qui se voit le plus
 

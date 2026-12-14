@@ -265,8 +265,6 @@ export const ESSENTIALS_SHEETS = {
   grave: '/game/assets/essentials/tilesets/Graveyard tower interior.png',
   /** Les stalagmites des grottes et leurs éboulis : les pics de la fureur du gardien (combat/fury.ts). */
   caves: '/game/assets/essentials/tilesets/Caves.png',
-  /** Les tapis de l'intérieur général : les couches des habitats du vallon (DEN_RUGS). */
-  interior: '/game/assets/essentials/tilesets/Interior general.png',
   /** Les machines de l'usine : la Centrale du vallon (POWER_PLANT). */
   factory: '/game/assets/essentials/tilesets/Factory interior.png',
   /** Autotile animé du jet de la fontaine : 5 images de 96 px de large côte à côte. */
@@ -274,7 +272,7 @@ export const ESSENTIALS_SHEETS = {
 } as const;
 
 /** Blocs recopiés : coin haut-gauche dans la planche (cases de 32 px), taille en cases, destination dans l'atlas. */
-export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'interior' | 'factory'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
+export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'factory'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
   // Bassin rond de la fontaine (Outside.png, colonnes 5-7, rangées 140-142).
   { sheet: 'outside', from: t(5, 140), size: [3, 3], to: t(112, 0) },
   // Jeu d'arène « terrain jaune » (Gyms interior.png, colonnes 0-7, rangées 74-85) : murs de
@@ -307,17 +305,9 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   // terrain gris moucheté d'Outside.png (colonne 2 de la rangée 27, le milieu de sa plaque : la seule
   // case sans bord ni touffe), dans une case vide de l'atlas.
   { sheet: 'outside', from: t(2, 27), size: [1, 1], to: t(133, 4) },
-  // Les couches des habitats du vallon (12 décembre 2026, retour du joueur : « pas que des
-  // paillasses partout […] adapter les lieux de repos de chaque Pokémon ») : six tapis de
-  // Interior general.png (3 × 3 cases chacun, bord transparent : ils se posent sur le sol comme la
-  // paille), et le coussin orange cerclé de métal de l'arène du feu (Gyms interior.png). DEN_RUGS.
-  { sheet: 'interior', from: t(0, 95), size: [3, 3], to: t(126, 6) },
-  { sheet: 'interior', from: t(3, 95), size: [3, 3], to: t(129, 6) },
-  { sheet: 'interior', from: t(0, 98), size: [3, 3], to: t(132, 6) },
-  { sheet: 'interior', from: t(3, 98), size: [3, 3], to: t(135, 6) },
-  { sheet: 'interior', from: t(0, 101), size: [3, 3], to: t(130, 11) },
-  { sheet: 'interior', from: t(3, 101), size: [3, 3], to: t(133, 11) },
-  { sheet: 'gym', from: t(5, 45), size: [3, 3], to: t(136, 11) },
+  // L'aiguille de roche des falaises (Outside.png), et les gemmes des grottes : Ténèbres et Dragon (VALLEY_ART).
+  { sheet: 'outside', from: t(4, 114), size: [2, 4], to: t(40, 174) },
+  { sheet: 'caves', from: t(1, 8), size: [6, 1], to: t(56, 174) },
   // La Centrale du vallon (12 décembre 2026, retour du joueur : « on dirait pas vraiment une centrale
   // électrique ») : les machines de Factory interior.png (colonnes 0-7, rangées 18-24 : le générateur,
   // le réacteur au bouton rouge, la turbine, les bonbonnes). POWER_PLANT. (Les cases barrées de la
@@ -383,12 +373,31 @@ export const VALLEY_ART = {
   /** Le dessus des falaises de roche : le sol de la montagne, et celui du volcan. */
   rock: t(8, 33),
   darkRock: t(65, 33),
+  /**
+   * Les décors des zones Ténèbres, Dragon et Psy (14 décembre 2026 : « il ressemble un peu à rien », « on peut faire
+   * un peu mieux en décor »), recolorés par l'atlas (paintValley) d'après les pièces du jeu : l'aiguille de
+   * roche d'Outside.png, le cercle de l'Autel maudit, la torche, la statue ailée et les cristaux du tileset.
+   */
+  spires: {
+    dark: { rect: [672, 2784, 32, 64], foot: 61, trunk: 2 } as SpriteDef,
+    dragon: { rect: [704, 2784, 32, 64], foot: 61, trunk: 2 } as SpriteDef,
+  },
+  /** Cercles runiques de 3 × 3 cases, à plat, sous une urne. */
+  circles: { dark: t(46, 174), psychic: t(49, 174), dragon: t(52, 174) },
+  violetTorch: { rect: [880, 2784, 14, 48], foot: 47, trunk: 1, glow: '190,90,255' } as SpriteDef,
+  bloodCrystals: [{ rect: [1008, 2784, 30, 29], foot: 28, trunk: 2, glow: '230,50,110' }, { rect: [1040, 2784, 16, 32], foot: 31, trunk: 1, glow: '230,50,110' }] as SpriteDef[],
+  /** Les cailloux des grottes (CAVE.pebbles), en pierre brune : bleus, ils juraient sur le sable et la terre. */
+  pebbles: [{ rect: [1088, 2784, 13, 12], foot: 11, trunk: 0 }, { rect: [1104, 2784, 10, 8], foot: 7, trunk: 0 }] as SpriteDef[],
+  goldStatue: { rect: [1056, 2784, 28, 66], foot: 46, trunk: 1 } as SpriteDef,
+  /** Les gemmes du trésor des dragons (Caves.png) : elles brillent, on marche dessus. */
+  gems: ['255,110,80', '255,215,80', '110,255,110', '130,230,255', '160,140,255', '200,110,255'].map((glow, i) => ({ rect: [896 + i * 16, 2784, 16, 16], foot: 13, trunk: 0, glow })) as SpriteDef[],
 } as const;
 
 /**
  * Les urnes à nectar du vallon, une par type (14 décembre 2026). Le joueur les a fait peindre par Gemini
  * (ASSETS-GEMINI.md : « il faudrait faire vraiment un truc plus unique pour les urnes »). Sa planche de 2000 × 1500
- * a été ramenée à la grille du jeu, 28 × 39 px par urne, dans assets/valley/urns.png : une colonne de 32 px par
+ * a été ramenée à la grille du jeu, 20 × 28 px par urne (28 × 39 d'abord : « est-ce qu'on peut réduire la taille
+ * des urnes », elles dépassaient les Pokémon), dans assets/valley/urns.png : une colonne de 24 px par
  * type, dans cet ordre ; la rangée du haut, le col plein de nectar, celle du bas, le col vide.
  */
 export const URN_SHEET = '/game/assets/valley/urns.png';
@@ -402,7 +411,7 @@ export const URN_GLOW: Record<(typeof URN_ORDER)[number], string> = {
 };
 /** Chaque urne, pleine (`lit`, qui luit la nuit) ou vide. */
 export const URNS = Object.fromEntries(
-  URN_ORDER.map((type, i) => [type, { lit: { ...sprite(i * 32 + 2, URN_TOP, 28, 39, 38, 1), glow: URN_GLOW[type] }, empty: sprite(i * 32 + 2, URN_TOP + 40, 28, 39, 38, 1) }]),
+  URN_ORDER.map((type, i) => [type, { lit: { ...sprite(i * 24 + 2, URN_TOP, 20, 28, 27, 1), glow: URN_GLOW[type] }, empty: sprite(i * 24 + 2, URN_TOP + 29, 20, 28, 27, 1) }]),
 ) as Record<(typeof URN_ORDER)[number], { lit: SpriteDef; empty: SpriteDef }>;
 
 /** Les machines de la Centrale du vallon (run/camp.ts), recopiées par ESSENTIALS_BLOCKS. */
@@ -426,24 +435,6 @@ export const BEDS = {
   normal: bedAt(0), flying: bedAt(1), dragon: bedAt(2), bug: bedAt(3), grass: bedAt(4), poison: bedAt(5),
   ghost: bedAt(6), dark: bedAt(7), rock: bedAt(8), ground: bedAt(9), ice: bedAt(10), fire: bedAt(11),
   water: bedAt(12), electric: bedAt(13), steel: bedAt(14), psychic: bedAt(15), fairy: bedAt(16),
-} as const;
-
-/** Les tapis d'Essentials dont naissent certaines couches (BEDS), recopiées par ESSENTIALS_BLOCKS : coin haut-gauche, 3 × 3 cases. */
-export const DEN_RUGS = {
-  /** Le tapis orange rayé : une natte sur le sable chaud (Dune). */
-  orange: t(126, 6),
-  /** Le tapis bleu bordé d'or : le tapis de méditation (Sanctuaire). */
-  blue: t(129, 6),
-  /** Le tapis vert à pois jaunes, comme une carte de circuits (Centrale). */
-  circuit: t(132, 6),
-  /** Le tapis bleu à liserés : une serviette de plage (Mare). */
-  towel: t(135, 6),
-  /** Le tapis rose bordé d'olive (Fontaine). */
-  pink: t(130, 11),
-  /** Le tapis bleu-gris bordé de crème, comme une plaque de métal (Forge). */
-  steel: t(133, 11),
-  /** Le coussin orange cerclé de métal de l'arène du feu : une pierre chaude (Coulée de lave). */
-  ember: t(136, 11),
 } as const;
 
 /**
