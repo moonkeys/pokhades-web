@@ -67,7 +67,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       {
         title: 'Les urnes et les habitants',
         items: [
-          'Les urnes, plus petites, sont au cœur de chaque zone. Elles te disent toujours ce qui manque, ou s’il ne reste personne à attirer.',
+          'Les urnes, repeintes et plus petites, sont au cœur de chaque zone. Elles te disent toujours ce qui manque, ou s’il ne reste personne à attirer.',
           'Les Vol se partagent toute la montagne, la lave s’est calmée, et un seul Lokhlass garde le lac : le passeur.',
         ],
       },

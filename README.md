@@ -2130,7 +2130,8 @@ Seize remarques du joueur après une promenade dans le vallon habité.
   séparent, toujours (`inLake`, `inIsland`).
 - **Dune et volcan** (`NORTH_STEPS`) : la corniche se sautait d'un dash vers le bas, sans retour. Trois escaliers
   taillés dans le bord nord, vus de derrière (une rangée, `rise: -1`). Une volée de plus vers la Banquise.
-- **Les urnes** : 20 × 28 px au lieu de 28 × 39, réduites depuis la planche d'origine. Une seule règle pour les placer
+- **Les urnes** : 20 × 28 px au lieu de 28 × 39. Le joueur les a fait repeindre dans la foulée, en deux planches (pleines,
+  vides) au même cadrage : le col vide n'est plus retouché par nous, la flamme du Spectre dépasse du sien. Une seule règle pour les placer
   (`Plot.urnAt`) : au bout de l'axe par où l'on entre, au point fort de la zone, et rien d'autre autour.
 - **E répond toujours** (`main.ts`, `Camp.barren`, `lureable`) : nectar posé, déjà posé, réserve vide (et lequel il faut),
   ou plus personne à attirer, ce que l'invite dit avant même d'appuyer. Avant, les refus étaient muets.

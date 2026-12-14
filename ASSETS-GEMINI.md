@@ -8,19 +8,23 @@ qu'il ressemble *vraiment* à ton image : dans l'ordre, du plus visible au plus 
 > Sprite de décor en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS).
 > Un seul objet, vu de face légèrement du dessus, centré, entier, sans sol ni ombre au-delà de son pied.
 > Gros pixels nets, aucun anticrénelage, aucun flou, contour sombre coloré (pas noir pur), 12 à 20 couleurs,
-> lumière venant d'en haut à gauche. Fond uni magenta #FF00FF. Pas de texte, pas de personnage.
+> lumière venant d'en haut à gauche. Fond transparent (PNG avec canal alpha). Pas de texte, pas de personnage.
 > Taille réelle du dessin : **[largeur] × [hauteur] pixels**, agrandi 8 fois au plus proche voisin.
 
-Trois conseils :
+Quatre conseils :
 
 - **joins une capture du jeu** (et ton plan) comme référence de style : sans elle, les couleurs ne collent pas ;
 - une image par objet, ou une planche **aux objets bien séparés** (celle des urnes, en 6 × 3, s'est découpée sans peine) ;
-- ne cherche pas la perfection : je détoure, je ramène à la grille de 16 px et je recale les couleurs sur
+- **fond transparent** : Gemini le gère maintenant, plus besoin de magenta (qui bavait sur les contours) ;
+- ne cherche pas la perfection : je découpe, je ramène à la grille de 16 px et je recale les couleurs sur
   celles du jeu. Dépose les images telles quelles, en PNG, avec le nom indiqué.
 
 Une case du jeu fait 16 px ; Pikachu en fait à peu près deux de haut.
 
 ## Les urnes : une par habitat (reçues et posées le 14 décembre 2026)
+
+La version finale tient en deux planches de 18, fond transparent, au même cadrage : toutes pleines, toutes vides. C'est le
+meilleur format : quand un objet a deux états, demande la seconde planche en joignant la première.
 
 Toutes ont la même silhouette (on doit reconnaître une urne au premier coup d'œil), seuls la matière et le
 motif changent. Génère d'abord celle du Feu ; quand elle te plaît, joins-la aux demandes suivantes comme
@@ -34,7 +38,7 @@ modèle. Remplace **[MOTIF]** par la ligne du tableau.
 > motif bien visible sur la panse, pas de petits détails.
 > Gros pixels nets alignés sur une grille, aucun anticrénelage, aucun flou, aucun dégradé, contour sombre
 > coloré (pas noir pur), 12 à 16 couleurs, lumière venant d'en haut à gauche.
-> Fond uni magenta #FF00FF. Pas de texte, pas de personnage, pas de cadre, un seul objet.
+> Fond transparent (PNG avec canal alpha). Pas de texte, pas de personnage, pas de cadre, un seul objet.
 > Taille réelle du dessin : 24 × 32 pixels, agrandi 16 fois au plus proche voisin (image de 384 × 512).
 
 | Fichier | [MOTIF] |
@@ -61,14 +65,14 @@ modèle. Remplace **[MOTIF]** par la ligne du tableau.
 ## Les quatre planches à demander maintenant (14 décembre 2026)
 
 La planche des urnes a très bien marché : même format pour celles-ci (des objets bien séparés, en grille, sur fond
-uni). Dans chaque demande, joins la planche des urnes et une capture de la zone. Les décors d'aujourd'hui sont des
+transparent). Dans chaque demande, joins la planche des urnes et une capture de la zone. Les décors d'aujourd'hui sont des
 pièces du jeu recolorées ; ceux-ci prendraient leur place, au même endroit.
 
 ### Planche 1 : le sanctuaire des Ténèbres (`planche-tenebres.png`)
 
 > Planche de 6 décors en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS),
 > même style, même grain de pixel et même lumière que l'image jointe. Grille de 3 colonnes × 2 lignes, un objet par
-> case, centré, entier, sans jamais toucher les autres ni le bord. Fond uni magenta #FF00FF, sans ombre au sol, sans texte.
+> case, centré, entier, sans jamais toucher les autres ni le bord. Fond transparent (PNG avec canal alpha), sans ombre au sol, sans texte.
 > Thème : sanctuaire nocturne des Pokémon Ténèbres, obsidienne noire et violette, liserés rouge sang, lueurs mauves.
 > 1. Grande arche de pierre noire en forme de croissant de lune, pointes vers le haut, passage ouvert au milieu.
 > 2. Statue d'Absol assis, en obsidienne, yeux rouges luisants, sur un socle carré.
@@ -83,7 +87,7 @@ pièces du jeu recolorées ; ceux-ci prendraient leur place, au même endroit.
 
 > Planche de 6 décors en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS),
 > même style, même grain de pixel et même lumière que l'image jointe. Grille de 3 colonnes × 2 lignes, un objet par
-> case, centré, entier, sans jamais toucher les autres ni le bord. Fond uni magenta #FF00FF, sans ombre au sol, sans texte.
+> case, centré, entier, sans jamais toucher les autres ni le bord. Fond transparent (PNG avec canal alpha), sans ombre au sol, sans texte.
 > Thème : antre de dragons en altitude, roche bleu nuit, or ancien, cristaux turquoise.
 > 1. Nid géant rond en branches et en os, creux garni de fourrure, vu du dessus à trois quarts, vide au milieu.
 > 2. Statue de Dracolosse debout, ailes ouvertes, en or patiné, sur un socle de pierre.
@@ -98,7 +102,7 @@ pièces du jeu recolorées ; ceux-ci prendraient leur place, au même endroit.
 
 > Planche de 6 décors en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS),
 > même style, même grain de pixel et même lumière que l'image jointe. Grille de 3 colonnes × 2 lignes, un objet par
-> case, centré, entier, sans jamais toucher les autres ni le bord. Fond uni magenta #FF00FF, sans ombre au sol, sans texte.
+> case, centré, entier, sans jamais toucher les autres ni le bord. Fond transparent (PNG avec canal alpha), sans ombre au sol, sans texte.
 > Thème : temple de méditation, marbre clair, améthyste, or fin, objets qui lévitent.
 > 1. Grand cristal d'améthyste qui flotte au-dessus d'un anneau de pierre gravé.
 > 2. Colonne de marbre entière, un œil doré sculpté en haut.
@@ -117,7 +121,7 @@ Les couches d'aujourd'hui sont de la paille recolorée par type : c'est ce qui g
 > style et même grain de pixel que l'image jointe. Grille de 6 colonnes × 3 lignes, un nid par case, sans se toucher.
 > Chaque nid est un ovale irrégulier, plat, vu du dessus à trois quarts, creux et VIDE au milieu (un petit Pokémon y
 > dormira), avec des bords naturels qui se fondent dans le sol : jamais de tapis, jamais de rectangle, jamais de cadre.
-> Même taille et même silhouette générale pour les 18. Fond uni magenta #FF00FF, sans ombre, sans texte, sans personnage.
+> Même taille et même silhouette générale pour les 18. Fond transparent (PNG avec canal alpha), sans ombre, sans texte, sans personnage.
 > Ligne 1 : braises et cendre ; algues et coquillages ; feuilles et fleurs ; câbles jaunes enroulés et mousse ; neige
 > tassée et glaçons ; cailloux plats et lichen.
 > Ligne 2 : sable chaud creusé ; boue et champignons violets ; pétales violets et éclats d'améthyste ; toile et feuilles
