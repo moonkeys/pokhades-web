@@ -189,7 +189,7 @@ quatre copies côte à côte en carré ; si tu vois une croix au milieu, demande
 > sable uni et quelques grains isolés de 1 gros pixel. Certaines rides s'interrompent et reprennent plus loin.
 > TEINTES : #F4E2AE (crête), #EBD394 (sable, les trois quarts de l'image), #DFC07C (creux), #CFAB66 (grains).
 
-### `sol-volcan.png` : la roche du volcan
+### `sol-volcan.png` : la roche du volcan (reçue et posée le 15 décembre 2026, avec la lave, son bassin et ses rochers)
 
 > [consigne commune]
 > SUJET : croûte de roche volcanique froide, craquelée en plaques irrégulières de 10 à 16 gros pixels de large, emboîtées comme un

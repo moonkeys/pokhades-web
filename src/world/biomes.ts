@@ -1,5 +1,5 @@
 import { FAUNA, type BiomeId } from '../data/species';
-import { BLOB, CAVE, GROUND, LILIES, PROPS, SEA, TALL_GRASS, TREES, withFill, type Blob, type SpriteDef, type TallGrassDef, type Tile } from './tiles';
+import { BLOB, CAVE, GROUND, LILIES, PROPS, SEA, TALL_GRASS, TREES, VOLCANIC, withFill, type Blob, type SpriteDef, type TallGrassDef, type Tile } from './tiles';
 
 // Six biomes du jeu, reconstruits avec le seul tileset Pokémon. Les densités
 // reprennent l'esprit de MapGenerator._theme_config (forêt dense, prairie
@@ -60,7 +60,8 @@ export interface Biome {
    * `swim` : on peut y nager (monture Surf) ; sinon l'eau bloque (lave).
    * `render` : 'blob' (mare à berge), 'waves' (mer à vagues et ressac), 'none' (déjà peinte au sol).
    */
-  water: { blob: Blob; threshold: number; lake?: boolean; lilies: readonly Tile[]; swim: boolean; render?: 'blob' | 'waves' | 'none' } | null;
+  /** `rocks` : des rochers posés au milieu de l'eau (la lave du Volcan, VOLCANIC.rocks). */
+  water: { blob: Blob; threshold: number; lake?: boolean; lilies: readonly Tile[]; swim: boolean; render?: 'blob' | 'waves' | 'none'; rocks?: readonly SpriteDef[] } | null;
   /** Littoral : 'beach' (mer au nord, plage de sable, terre au sud) ou 'ocean' (îlots dans la mer). */
   coast?: 'beach' | 'ocean';
   /** `sand` : essences réservées au sable d'un littoral (tache du biome côtier). */
@@ -222,7 +223,7 @@ export const BIOMES: Record<BiomeId, Biome> = {
     ground: { base: GROUND.dry, variants: GROUND.dryVariants, variantRate: 0.06 },
     patch: { blob: withFill(BLOB.ringDry, GROUND.dirt), threshold: 0.62 },
     path: { blob: withFill(BLOB.ringDry, GROUND.dirt), radius: 1.5 },
-    water: { blob: BLOB.lava, threshold: 0.56, lilies: [], swim: false },
+    water: { blob: BLOB.lava, threshold: 0.56, lilies: [], swim: false, rocks: VOLCANIC.rocks },
     trees: { interior: [...TREES.dead, ...TREES.dead, ...TREES.pineSmall.slice(1), ...TREES.coniferDark], border: [...TREES.dead, ...TREES.coniferDark], density: 0.14 },
     cliffs: { blob: BLOB.cliff, treeRate: 0.18 },
     mesas: { blob: BLOB.cliff, threshold: 0.55, levels: 2 },

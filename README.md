@@ -2118,6 +2118,26 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## La roche et la lave du joueur, le dash du Repaire (15 décembre 2026)
+
+« Voilà tout ce qu'il faut pour le tileset du biome volcan. » Cinq images Gemini au grain de 7,8 px : un bassin de lave, une
+texture de lave et un sol de roche qui se raccordent, une bordure en neuf cases et vingt-cinq rochers. Elles sont ramenées au
+pixel du jeu dans `assets/valley/volcanic.png` (`VOLCANIC`).
+
+- **Les bords de lave** (`VOLCANIC.blob`) : un jeu « blob » taillé dans le bassin. Chaque bord est le morceau dont le contour
+  se raccorde le mieux à ses coins. Les quatre coins rentrants sont refaits d'après le profil du bord, en arc de cercle.
+  `atlas.ts` les pose à la place de `BLOB.lava` : vallon, salles Volcan, arènes de lave et plan du monde.
+- **La surface** (`lavaflow.ts`, `useLavaTexture`) : la texture du joueur, 128 px. On lit la chaleur de chaque pixel et ses cinq
+  teintes. Chaque image la déforme d'une houle lente, puis la repeint : les formes ondulent, le grain reste le sien.
+- **Le sol** (`VOLCANIC.floor`) : 5 × 5 cases qui se répètent (83 px chez lui, 80 ici), ramenées à six teintes, à la place de
+  la cendre de la Coulée de lave. Une allée peut maintenant avoir k × k cases (`laneTile`).
+- **Les rochers** (`VOLCANIC.rocks`) : au milieu du flot, loin des berges et du pont, au vallon ; dans les lacs de lave des
+  salles Volcan (`Biome.water.rocks`, tirés d'un hachage pour ne rien changer aux graines).
+- **Le dash au Repaire** (`Actor.dashRate`, `HUB_DASH_RATE`) : « on peut dash vraiment plus souvent, juste dans le hub ». Les
+  charges reviennent quatre fois plus vite (0,4 s au lieu de 1,6 s). En run, rien ne change.
+- Essayé sous `?debug` : le vallon sans piège ni urne hors d'atteinte, une salle Volcan, le dash au Repaire et en run.
+  `tsc` et `vite build` passent.
+
 ## Le vallon jusqu'à l'océan : volcan, nids et grands espaces (14 décembre 2026)
 
 Retour du joueur, avec une nouvelle fournée de décors. « C'est pas grave si le HUB n'est pas un espace rectangulaire. »

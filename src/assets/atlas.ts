@@ -1,5 +1,6 @@
-import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PLATES, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PLATES, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
+import { useLavaTexture } from '../render/lavaflow';
 
 // Atlas de travail : le tileset Pokémon, complété des tuiles extraites
 // d'Essentials (cf. EXTRA, et ESSENTIALS_BLOCKS pour la fontaine et l'arène
@@ -50,6 +51,16 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
   }
   if (urns) g.drawImage(urns, 0, URN_TOP);
   PLATES.forEach((p, i) => plates[i] && g.drawImage(plates[i]!, p.x, p.y));
+  // La lave du joueur (VOLCANIC) : ses bords prennent la place de ceux du tileset partout où BLOB.lava sert, et sa
+  // texture anime la surface (render/lavaflow.ts).
+  if (plates[PLATES.findIndex((p) => p.url.endsWith('volcanic.png'))]) {
+    const [bo, bi, vo, vi] = [BLOB.lava.origin, BLOB.lava.inner!, VOLCANIC.blob.origin, VOLCANIC.blob.inner!];
+    g.clearRect(bo[0] * TILE, bo[1] * TILE, 3 * TILE, 3 * TILE);
+    g.clearRect(bi[0] * TILE, bi[1] * TILE, 2 * TILE, 2 * TILE);
+    g.drawImage(atlas, vo[0] * TILE, vo[1] * TILE, 3 * TILE, 3 * TILE, bo[0] * TILE, bo[1] * TILE, 3 * TILE, 3 * TILE);
+    g.drawImage(atlas, vi[0] * TILE, vi[1] * TILE, 2 * TILE, 2 * TILE, bi[0] * TILE, bi[1] * TILE, 2 * TILE, 2 * TILE);
+    useLavaTexture(g.getImageData(...VOLCANIC.lava));
+  }
   if (fountain) composeJet(g, fountain);
   if (gym) composeMidLine(g);
   if (gym) composeBall(g);

@@ -145,6 +145,8 @@ import { DrawRecorder, ImageBank, replay, type Cmd } from './net/drawrec';
 import.meta.hot?.on('bestiary:changed', () => location.reload());
 
 /** Rayon de la capsule au sol : deux Pokémon plus proches que 2 × ce rayon s'écartent. */
+/** Au Repaire, les charges de dash reviennent quatre fois plus vite (Actor.dashRate). */
+const HUB_DASH_RATE = 4;
 const BODY_RADIUS = 0.45;
 /** Défaite : « DÉFAITE... » puis nouvelle run (CombatArena._game_over attend 2,5 s). */
 const DEFEAT_TIME = 2.5;
@@ -4672,6 +4674,9 @@ async function boot(): Promise<void> {
     }
     for (const a of wild) a.updateWild(dt, world, wildRng);
     combat.aimed = mode === 'run' && (templeRun || aimAll);
+    // Au Repaire, le dash revient quatre fois plus vite (15 décembre 2026, demande du joueur : « quand on est dans le hub,
+    // on peut dash vraiment plus souvent »). On s'y promène, on ne s'y bat pas.
+    player.dashRate = mode === 'camp' ? HUB_DASH_RATE : 1;
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon

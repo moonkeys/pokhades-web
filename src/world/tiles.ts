@@ -423,6 +423,7 @@ export const PLATES = [
   { url: '/game/assets/valley/volcano.png', x: 0, y: PLATES_TOP + 328 },
   // (Calée sur les cases : le pont se pose case par case.)
   { url: '/game/assets/valley/bridge.png', x: 1552, y: PLATES_TOP + 336 },
+  { url: '/game/assets/valley/volcanic.png', x: 1744, y: PLATES_TOP + 336 },
 ] as const;
 const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES[n].y, w, h, foot, trunk), ...more });
 /** Les images d'un décor animé, rangées côte à côte sur sa planche, tous les `step` px. */
@@ -454,6 +455,29 @@ export const PSYCHIC_ART = {
   cushion: plate(1, 566, 34, 24, 21, 2),
 } as const;
 export const CUSHION_TOP = 11;
+/**
+ * Le volcan du joueur (15 décembre 2026, « voilà tout ce qu'il faut pour le tileset du biome volcan ») : cinq images
+ * Gemini, au grain de 7,8 px, ramenées au pixel du jeu dans assets/valley/volcanic.png. Son bassin de lave, découpé en un
+ * jeu « blob » de 3 × 3 cases et ses quatre coins rentrants, tirés du profil de son bord (l'atlas le pose à la place de
+ * BLOB.lava : la lave du vallon, des runs et des arènes) ; son sol de roche, 5 × 5 cases qui se raccordent (83 px chez
+ * lui, 80 ici) ; sa texture de lave, 128 px, que render/lavaflow.ts anime ; ses vingt-cinq rochers, posés dans la lave.
+ */
+const VX = PLATES[7].x / TILE;
+const VY = PLATES[7].y / TILE;
+const ROCK_RECTS = [
+  [12, 147, 15, 13], [50, 144, 20, 16], [89, 141, 22, 19], [128, 139, 24, 21], [166, 137, 27, 23],
+  [8, 174, 23, 18], [46, 173, 28, 19], [84, 170, 32, 22], [124, 168, 32, 24], [162, 166, 35, 26],
+  [7, 205, 26, 19], [44, 200, 31, 24], [83, 198, 34, 26], [123, 198, 33, 26], [161, 196, 37, 28],
+  [4, 230, 31, 26], [43, 229, 33, 27], [83, 229, 34, 27], [122, 231, 36, 25], [162, 231, 35, 25],
+  [8, 275, 23, 13], [45, 272, 29, 16], [86, 273, 28, 15], [125, 273, 29, 15], [168, 274, 24, 14],
+] as const;
+export const VOLCANIC = {
+  blob: { origin: t(VX, VY), inner: t(VX, VY + 3) } as Blob,
+  floor: Array.from({ length: 25 }, (_, i) => t(VX + 3 + (i % 5), VY + Math.floor(i / 5))),
+  lava: [PLATES[7].x + 128, PLATES[7].y, 128, 128] as const,
+  /** (Leur pied : le milieu de l'anneau de lave à leur base.) */
+  rocks: ROCK_RECTS.map(([x, y, w, h]) => sprite(PLATES[7].x + x, PLATES[7].y + y, w, h, h - 3, 0)),
+} as const;
 /**
  * Le pont de pierre du joueur, sur la lave : à plat, de 12 × 6 cases dès `tile` (garde-corps du fond, deux rangées de
  * tablier, garde-corps de devant, son arche) ; `front`, le garde-corps de devant seul, passe devant qui le traverse.

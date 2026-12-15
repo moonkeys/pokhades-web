@@ -1,7 +1,7 @@
 import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
-import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
+import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANIC, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
 import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
 
@@ -694,7 +694,7 @@ class Valley {
     const shore = this.mask((x, y, k) => mine[k] === 1 && !dark[k] && !rock[k] && !sand[k] && !ash[k] && y >= 69 && y < 120 && x >= 58);
     // Les sols du relief se touchent sans herbe entre eux (lanes.edge), et la neige compte avec eux.
     const edge = this.mask((x, y, k) => Boolean(rock[k] || ash[k] || sand[k] || dark[k] || shore[k] || this.sea[k] || onPaved(x, y) || (mine[k] && ['ice', 'ghost'].includes(zoneAt(x, y) ?? ''))));
-    world.lanes!.push({ mask: rock, fill: [VALLEY_ART.rock], edge }, { mask: dark, fill: [VALLEY_ART.darkRock], edge }, { mask: ash, fill: GROUND.ash, edge }, { mask: sand, fill: LANE.sand, edge }, { mask: shore, fill: [BEACH], edge });
+    world.lanes!.push({ mask: rock, fill: [VALLEY_ART.rock], edge }, { mask: dark, fill: [VALLEY_ART.darkRock], edge }, { mask: ash, fill: VOLCANIC.floor, edge }, { mask: sand, fill: LANE.sand, edge }, { mask: shore, fill: [BEACH], edge });
     // La neige : le Perchoir (la Banquise et la forêt gelée ensuite, snowfield).
     this.all((x, y, k) => {
       if (mine[k] && zoneAt(x, y) === 'flying') this.snow[k] = 1;
@@ -882,6 +882,13 @@ class Valley {
       }
     });
     this.put(STONE_BRIDGE.front, (BRIDGE.x0 + BRIDGE.x1) / 2, BRIDGE.y + 4, false);
+    // Ses rochers (VOLCANIC.rocks), au large des berges et loin du pont : on ne les croise qu'au milieu du flot.
+    this.all((x, y, k) => {
+      if (!river[k] || hash2(x, y, 181) > 0.07 || Math.abs(y - BRIDGE.y - 2) < 5) return;
+      if (![-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => river[k + dx + dy * W]))) return;
+      const rock = VOLCANIC.rocks[Math.floor(hash2(x, y, 182) * VOLCANIC.rocks.length)];
+      world.objects.push({ sprite: rock, x: (x + 0.5 + HUB.x) * TILE, y: (y + 0.85 + HUB.y) * TILE, fades: false });
+    });
     // Le volcan du joueur (VOLCANO), sur son socle : endormi tant que la Coulée de lave n'est pas bâtie, il fume ; puis il
     // s'éveille sous nos yeux.
     const lit = this.habitats.includes('fire');

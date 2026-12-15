@@ -15,6 +15,15 @@ import { Particles } from './particles';
 import { ShoreWaves } from './shorewaves';
 import { Haze } from './haze';
 import { drawLavaFall, LavaFlow } from './lavaflow';
+
+/**
+ * La case d'une allée en (x, y) : un sol d'une case, de 2 × 2 (un motif de galets), ou de 5 × 5 (la roche du volcan,
+ * VOLCANIC.floor), qui se répète.
+ */
+function laneTile<T>(fill: readonly T[], x: number, y: number): T {
+  const k = Math.round(Math.sqrt(fill.length));
+  return k * k === fill.length ? fill[(y % k) * k + (x % k)] : fill[0];
+}
 import { ArenaTerrain } from './arenaterrain';
 
 // Rendu Canvas 2D au pixel près :
@@ -286,11 +295,11 @@ export class Renderer {
             const o = soil(gx, gy, own);
             const i = (py * TILE + px) * 4;
             // (Le liseré d'herbe du bord reste tel quel : on ne mêle que les pixels du sol lui-même.)
-            const mine = fills[own][fills[own].length === 4 ? (y % 2) * 2 + (x % 2) : 0];
+            const mine = laneTile(fills[own], x, y);
             if (mine[i + 3] > 200 && (d[i] !== mine[i] || d[i + 1] !== mine[i + 1] || d[i + 2] !== mine[i + 2])) continue;
             if (o !== own) {
               const set = fills[o];
-              const src = set[set.length === 4 ? (y % 2) * 2 + (x % 2) : 0];
+              const src = laneTile(set, x, y);
               if (src[i + 3] > 200) for (let c = 0; c < 3; c++) d[i + c] = src[i + c];
             }
             if (soil(gx, gy + 1, own) !== o || soil(gx + 1, gy, own) !== o) for (let c = 0; c < 3; c++) d[i + c] = Math.round(d[i + c] * 0.84);
@@ -402,7 +411,7 @@ export class Renderer {
         for (let x = 0; x < world.w; x++) {
           const i = y * world.w + x;
           if (!lane.mask[i] || water[i] || world.path[i]) continue;
-          put(lane.fill.length === 4 ? lane.fill[(y % 2) * 2 + (x % 2)] : lane.fill[0], x, y);
+          put(laneTile(lane.fill, x, y), x, y);
           put(blobTile(edge, x, y, BLOB.ringGrass), x, y);
         }
       }

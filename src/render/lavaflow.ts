@@ -5,34 +5,59 @@ import { TILE } from '../world/tiles';
 // La lave qui vit (14 décembre 2026, retour du joueur : « même le magma, faut l'animer ; du coup, faut
 // animer les cascades de lave »). Le tileset n'a qu'une image de lave, cuite dans le sol. On garde ses
 // berges et son liseré orange, et l'on remplace, à l'écran, ses seuls pixels rouges par une surface qui
-// vit. D'abord un bruit lissé : « le bruit est chelou, trop pixelisé », a dit le joueur le même jour. Maintenant, de
-// grands plis qui s'étirent, aux bords nets, soulignés d'un filet clair, aux couleurs de son volcan (VOLCANO) : des formes
-// nettes au lieu d'un grain. Par-dessus, de rares bulles, des flammèches, et une lueur qui respire. Sert au
-// vallon (WorldMap.lava) et au Volcan.
+// vit. D'abord un bruit lissé, puis de grands plis dessinés par le jeu : « le bruit est chelou, trop pixelisé », a dit le
+// joueur. Le 15 décembre 2026, il a fait peindre sa lave par Gemini (assets/valley/volcanic.png, VOLCANIC) : une texture
+// qui se répète tous les 128 px. On lit sa chaleur, pixel par pixel, et ses cinq teintes ; chaque image du motif la
+// déforme d'une houle lente (sans dérive), puis la repeint de ses teintes : les formes ondulent, le grain reste le sien.
+// Par-dessus, de rares bulles, des flammèches, et une lueur qui respire. Sert au vallon (WorldMap.lava) et au Volcan.
 
 /** Côté (px) du motif, nombre d'images de la boucle, images par seconde. */
-const SIZE = 192;
-// (Lente depuis le 14 décembre 2026, « moins de mouvement pour la lave » : elle se plisse, elle ne dérive pas.)
+const SIZE = 128;
+// (Lente depuis le 14 décembre 2026, « moins de mouvement pour la lave » : elle ondule, elle ne dérive pas.)
 const FRAMES = 96;
 const FPS = 6;
 const HALO = 30;
-/** La hauteur du pli à partir de laquelle chaque teinte commence, du creux sombre à la crête en fusion. */
-const TONES = [
-  [0.72, [255, 150, 48]],
-  [0.42, [250, 112, 32]],
-  [0.05, [238, 80, 22]],
-  [-0.38, [222, 56, 16]],
-  [-Infinity, [204, 42, 14]],
-] as const;
-/** Le filet clair au bord d'une crête. */
-const RIM = [255, 176, 64] as const;
+/** De combien (px) la houle déplace la texture, au plus. */
+const SWELL = 2.4;
 const W = (Math.PI * 2) / SIZE;
-/** Le relief de la surface : trois houles lentes qui se déforment l'une l'autre. Se répète tous les SIZE px, et boucle avec `t`. */
-function fold(x: number, y: number, t: number): number {
-  const [a, b] = [x * W, y * W];
-  const u = a + Math.sin(b * 2 + t) * 0.35 + Math.sin(b * 3 - a) * 0.22;
-  const v = b + Math.sin(a * 2 - t) * 0.4 + Math.cos(a * 3 + b) * 0.2;
-  return (Math.sin(u * 3 + Math.cos(v * 2 + t) * 1.1) + Math.sin(v * 4 + Math.sin(u * 2 - t) * 1.2) * 0.9 + Math.sin(u * 2 - v * 3 + t) * 0.8) / 2.7;
+
+/** La chaleur de la texture du joueur (sa luminosité), ses seuils, et la teinte de chaque tranche. */
+let heat: Float32Array | null = null;
+let cuts: number[] = [];
+let tones: [number, number, number][] = [];
+/**
+ * L'atlas (assets/atlas.ts) donne la texture du joueur, une fois sa planche chargée. Cinq tranches de chaleur, aux
+ * mêmes proportions que chez lui (les quantiles), chacune de la teinte moyenne de ses pixels.
+ */
+export function useLavaTexture(img: ImageData): void {
+  const n = img.width * img.height;
+  const d = img.data;
+  const h = new Float32Array(n);
+  for (let i = 0; i < n; i++) h[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+  const sorted = Array.from(h).sort((a, b) => a - b);
+  cuts = [0.2, 0.48, 0.74, 0.92].map((q) => sorted[Math.floor(q * n)]);
+  const sums = Array.from({ length: cuts.length + 1 }, () => [0, 0, 0, 0]);
+  for (let i = 0; i < n; i++) {
+    const s = sums[band(h[i])];
+    for (let c = 0; c < 3; c++) s[c] += d[i * 4 + c];
+    s[3]++;
+  }
+  tones = sums.map((s) => [0, 1, 2].map((c) => Math.round(s[c] / Math.max(1, s[3]))) as [number, number, number]);
+  heat = h;
+  frames.length = 0;
+}
+const band = (v: number): number => {
+  let b = 0;
+  while (b < cuts.length && v >= cuts[b]) b++;
+  return b;
+};
+/** La chaleur en un point (px), lissée entre ses quatre voisins, la texture repliée sur elle-même. */
+function heatAt(x: number, y: number): number {
+  const h = heat!;
+  const [ix, iy] = [Math.floor(x), Math.floor(y)];
+  const [fx, fy] = [x - ix, y - iy];
+  const at = (u: number, v: number) => h[(((v % SIZE) + SIZE) % SIZE) * SIZE + (((u % SIZE) + SIZE) % SIZE)];
+  return (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy;
 }
 
 /** Les images du motif, peintes une à une à la première boucle (toutes d'un coup, l'arrivée au vallon accrochait). */
@@ -47,14 +72,17 @@ function lavaFrame(f: number): HTMLCanvasElement {
   const img = g.createImageData(SIZE, SIZE);
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
-      const n = fold(x, y, turn);
-      const lip = Math.abs(n - 0.42) < 0.045 && fold(x + 71, y + 40, -turn) > -0.1;
-      const tone = lip ? RIM : TONES.find(([from]) => n > from)![1];
+      // (Des houles de période entière sur le motif : il se raccorde toujours à lui-même.)
+      const dx = SWELL * (Math.sin(W * y + turn) * 0.6 + Math.sin(W * (x + 2 * y) - turn) * 0.4);
+      const dy = SWELL * (Math.sin(W * x - turn) * 0.6 + Math.sin(W * (2 * x - y) + turn) * 0.4);
+      const tone = heat ? tones[band(heatAt(x + dx, y + dy))] : ([214, 56, 22] as const);
       img.data.set([tone[0], tone[1], tone[2], 255], (y * SIZE + x) * 4);
     }
   }
   g.putImageData(img, 0, 0);
-  return (frames[f] = c);
+  // (Sans la texture, une image unie : on ne la garde pas, la vraie viendra.)
+  if (heat) frames[f] = c;
+  return c;
 }
 
 export class LavaFlow {

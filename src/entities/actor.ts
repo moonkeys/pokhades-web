@@ -73,6 +73,8 @@ export class Actor {
   dashCharges = 1;
   /** Temps écoulé sur la charge en cours de recharge (une à la fois). */
   dashRecharge = 0;
+  /** À quelle vitesse les charges de dash reviennent : plus vite au Repaire (main.ts, HUB_DASH_RATE). */
+  dashRate = 1;
   /** Fiche de combat (stats, PV, capacités), chargée en différé. */
   pokemon: Pokemon | null = null;
   /** Action PMD en cours (attaque, tir, coup encaissé), jouée une fois. */
@@ -505,7 +507,7 @@ export class Actor {
     if (frozen) input = { ...input, mx: 0, my: 0, dash: false };
     // Les charges reviennent une par une (TeamMember.gd:677-683).
     if (this.dashCharges < this.dashMax) {
-      this.dashRecharge += dt;
+      this.dashRecharge += dt * this.dashRate;
       if (this.dashRecharge >= DASH_RECHARGE) {
         this.dashRecharge = 0;
         this.dashCharges++;

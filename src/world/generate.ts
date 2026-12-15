@@ -1,5 +1,5 @@
 import { fbm } from '../core/noise';
-import { Rng } from '../core/rng';
+import { hash2, Rng } from '../core/rng';
 import type { Ambiance, Biome, ParticleKind } from './biomes';
 import { BLOB, CAVE, CHEST, FLOWERS, GROUND, PROPS, TILE, TOWN_STYLES, type Blob, type SpriteDef, type TallGrassDef, type Tile } from './tiles';
 import { coreDepth, LAYOUT_NAMES, orientShape, pickLayout, shapeDepth, type LayoutId, type Shape } from './layouts';
@@ -1373,6 +1373,19 @@ export function generate(
         if (interior && rng.chance(0.05)) {
           lilies.push({ tile: rng.pick(biome.water.lilies), x, y });
         }
+      }
+    }
+  }
+
+  // Des rochers au milieu de la lave du Volcan (VOLCANIC.rocks, 15 décembre 2026), loin des berges. (Tirés d'un hachage
+  // et non de `rng`, pour ne pas changer le reste de la carte d'une graine.)
+  const rocks = biome.water?.rocks;
+  if (rocks?.length) {
+    for (let y = 2; y < H - 2; y++) {
+      for (let x = 2; x < W - 2; x++) {
+        if (hash2(x, y, s + 41) > 0.06) continue;
+        if (![-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => water[idx(x + dx, y + dy)]))) continue;
+        objects.push({ sprite: rocks[Math.floor(hash2(x, y, s + 43) * rocks.length)], x: x * TILE + TILE / 2, y: (y + 0.85) * TILE, fades: false });
       }
     }
   }

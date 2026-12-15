@@ -12,6 +12,10 @@ sanctuaire des Ténèbres, celui des Psy, le Nid du dragon et les dix-huit nids,
 À juger en jeu au vallon jusqu'à l'océan (14 décembre 2026, README) : la lave redessinée, la taille du volcan, l'étendue
 des dragons et des Ténèbres, les nids où l'on se niche. Restent les sols (ASSETS-GEMINI.md, section 3, à regénérer).
 
+À juger en jeu (15 décembre 2026, README) : la lave, ses bords et ses rochers d'après les images du joueur, la roche de la
+Coulée de lave, le dash quatre fois plus rapide au Repaire. Le sol de roche ne sert qu'au vallon : le prendre aussi pour les
+salles Volcan ? La bordure en neuf cases (image 10) n'est pas utilisée.
+
 **Pour plus tard, idée du joueur (14 décembre 2026)** : « sur chaque biome, tu as une interaction spéciale quand tu as un
 Pokémon qui rentre dedans […] tu peux lancer par exemple un mini-jeu […] différent par chaque biome ; le but c'est de
 montrer vraiment des interactions pour chaque biome, et de l'intérêt de les débloquer ». Un mini-jeu par habitat, lancé

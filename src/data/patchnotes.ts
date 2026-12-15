@@ -40,6 +40,29 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-15-lave-roche',
+    date: '15 décembre 2026',
+    title: 'La lave et la roche du volcan',
+    sections: [
+      {
+        title: 'Un volcan repeint',
+        items: [
+          'La lave a de nouveaux bords, de roche brune liserée de jaune, et une surface aux veines dorées qui ondule lentement.',
+          'La Coulée de lave est pavée de roche volcanique, et des rochers émergent du flot.',
+          'Les salles Volcan ont la même lave, avec ses rochers au milieu des lacs.',
+        ],
+        images: [
+          { src: '/game/patchnotes/vallon-roche.webp', caption: 'La Coulée de lave et le volcan', kind: 'shot' },
+          { src: '/game/patchnotes/volcan-lave.webp', caption: 'Un lac de lave, en run', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Au Repaire',
+        items: ['Le dash revient quatre fois plus vite : on peut traverser le vallon d’un bond à l’autre.'],
+      },
+    ],
+  },
+  {
     id: '2026-12-14-vallon-ocean',
     date: '14 décembre 2026',
     title: 'Le vallon descend jusqu’à l’océan',
