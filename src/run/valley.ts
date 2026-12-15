@@ -290,6 +290,8 @@ function levelAt(x: number, y: number): number {
 /** La rivière de lave : son tracé autour du volcan, et sa demi-largeur. */
 // (Ses deux bras se jettent dans la mer, à l'est : le volcan est une vraie île.)
 const LAVA = { line: [[74, 82], [67, 79], [60, 75.8], [51, 74.4], [43.6, 76], [38, 80.6], [34.6, 87], [34.2, 94], [37.6, 100], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
+/** Le pied du volcan (VOLCANO), au milieu de son île. */
+const VENT = { x: 52, y: 88 } as const;
 /** Le pont de pierre : sa rangée de garde-corps, ses colonnes. */
 const BRIDGE = { x0: 29, x1: 29 + STONE_BRIDGE.cols, y: 92 } as const;
 /** Le bord de la banquise, en contrebas : la rangée du rebord (il serpente d'une case). */
@@ -386,6 +388,8 @@ class Valley {
   private readonly kept = new Set<number>();
   private readonly snow: Uint8Array;
   private readonly sea: Uint8Array;
+  /** La roche du volcan (soils) : son bord de mer est de roche, pas de sable (VOLCANIC.shore). */
+  private ashen: Uint8Array = new Uint8Array(0);
   private readonly ring: readonly number[];
   private draws = 0;
   private salt = 0;
@@ -524,7 +528,7 @@ class Valley {
       // son liseré d'écume.
       const shore = !this.sea[i] && [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < this.W && y + dy >= 0 && y + dy < this.H && this.sea[i + dx + dy * this.W]));
       if (this.sea[i]) under.push({ tile: inland(x - HUB.x, y - HUB.y) + smoothNoise(x / 3, y / 3, 149) * 2 > -2.4 ? SEA.calm : SEA.flat, x, y });
-      else if (shore) under.push({ tile: this.snow[i] ? SEA.calm : blobTile(dry, x, y, BLOB.island), x, y });
+      else if (shore) under.push({ tile: this.snow[i] ? SEA.calm : blobTile(dry, x, y, this.ashen[i] ? VOLCANIC.shore : BLOB.island), x, y });
       if (this.snow[i]) under.push({ tile: blobTile(this.snow, x, y, BLOB.snow), x, y });
     }
     world.decals.unshift(...under);
@@ -687,7 +691,11 @@ class Valley {
         return grow > 0 && z !== null && ZONES[z].relief === true && [-grow, 0, grow].some((dx) => [-grow, 0, grow].some((dy) => types.includes(zoneAt(x + dx, y + dy) as PokeType)));
       });
     const rock = of(['dragon', 'rock', 'steel', 'psychic', 'flying']);
-    const ash = of(['fire']);
+    // (La roche suit la lave jusqu'à la mer, de part et d'autre : retour du 15 décembre 2026, « quand la lave se jette
+    // dans la mer, il n'y a pas de transition ». Elle ne coulait plus que sur le sable.)
+    const fire = of(['fire']);
+    const lavaLine = smoothLane(LAVA.line);
+    const ash = (this.ashen = this.mask((x, y, k) => Boolean(fire[k] || (mine[k] && beachAt(x, y) && lavaLine.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < LAVA.r + 2.4 + wave(x, y, 57) * 0.8)))));
     const sand = of(['ground'], 1);
     const dark = of(['dark']);
     // La plage : le sable clair des îlots, qui passe un peu sous la neige et sous la cendre d'à côté.
@@ -864,8 +872,24 @@ class Valley {
     useGrid(W, this.H);
     world.lava = new Uint8Array(W * this.H);
     cleanThin(river, () => false);
-    // (À l'embouchure, pas de berge : la mer compte comme de la lave pour ses bords.)
-    const flow = river.map((v, k) => (v || sea[k] ? 1 : 0));
+    // L'embouchure : la langue de lave s'arrête une case avant l'eau, arrondie, sur la roche qui l'a suivie jusque-là ; la
+    // vapeur monte de son bout, et la roche figée fait des récifs au large. (Elle entrait dans la mer coupée droit, sans
+    // berge : « il n'y a pas de transition ».)
+    const wet = (k: number) => this.ring.some((d) => sea[k + d]) || sea[k];
+    for (let k = 0; k < river.length; k++) if (river[k] && wet(k)) river[k] = 0;
+    cleanThin(river, () => false);
+    const flow = river;
+    // Le lac de lave au pied du volcan, où finissent ses coulées (« ajouter de la lave autour du volcan ») : une ellipse
+    // sur l'île, à distance de ses rebords, que le cône cache à moitié.
+    const pool = this.mask((x, y, k) => Boolean(mine[k]) && this.height(k) === 1 && !rim[k] && !this.ring.some((d) => rim[k + d]) && Math.hypot((x + 0.5 - VENT.x) / (7.2 + wave(x, y, 61) * 0.9), (y + 0.5 - VENT.y + 1.4) / (3 + wave(x, y, 63) * 0.5)) < 1);
+    cleanThin(pool, () => false);
+    this.all((x, y, k) => {
+      if (!pool[k]) return;
+      world.lava![k] = 1;
+      this.decal(blobTile(pool, x + HUB.x, y + HUB.y, BLOB.lava), x, y);
+      this.block(k);
+      world.tall[k] = 0;
+    });
     this.all((x, y, k) => {
       if (!river[k]) return;
       world.lava![k] = 1;
@@ -874,11 +898,11 @@ class Valley {
       if (onBridge(x, y)) this.kept.add(k);
       else this.block(k);
       world.tall[k] = 0;
-      // Là où elle touche l'eau, la vapeur monte, et la roche se fige en récifs.
-      if (!sea[k + 1]) return;
-      if ((y & 1) === 0) world.chimneys!.push({ x: (x + 1.2 + HUB.x) * TILE, y: (y + 0.5 + HUB.y) * TILE, color: '#e8ecf2', size: 1.5 });
-      if (hash2(x, y, 167) < 0.6 && sea[k + 2]) {
-        world.objects.push({ sprite: PROPS.waterRocks[1], x: (x + 1.5 + Math.floor(hash2(x, y, 168) * 2) + HUB.x) * TILE, y: (y + 1 + HUB.y) * TILE, fades: false });
+      // Au bout de la langue, la vapeur monte, et la roche se fige en récifs dans l'eau.
+      if (river[k + 1] || !sea[k + 2]) return;
+      if ((y & 1) === 0) world.chimneys!.push({ x: (x + 1.6 + HUB.x) * TILE, y: (y + 0.5 + HUB.y) * TILE, color: '#e8ecf2', size: 1.5 });
+      if (hash2(x, y, 167) < 0.6 && sea[k + 3]) {
+        world.objects.push({ sprite: PROPS.waterRocks[1], x: (x + 2.5 + Math.floor(hash2(x, y, 168) * 2) + HUB.x) * TILE, y: (y + 1 + HUB.y) * TILE, fades: false });
       }
     });
     this.put(STONE_BRIDGE.front, (BRIDGE.x0 + BRIDGE.x1) / 2, BRIDGE.y + 4, false);
@@ -892,8 +916,9 @@ class Valley {
     // Le volcan du joueur (VOLCANO), sur son socle : endormi tant que la Coulée de lave n'est pas bâtie, il fume ; puis il
     // s'éveille sous nos yeux.
     const lit = this.habitats.includes('fire');
-    this.put(lit ? VOLCANO.awake : VOLCANO.asleep, 52, 90);
-    world.chimneys!.push({ x: (52 + HUB.x) * TILE, y: (82.8 + HUB.y) * TILE, color: lit ? '#6b5a58' : '#8d8682', size: lit ? 2.1 : 1.2 });
+    // (Remonté de deux cases le 15 décembre 2026, « remonter un peu le volcan » : son cratère touche le fond de l'île.)
+    this.put(lit ? VOLCANO.awake : VOLCANO.asleep, VENT.x, VENT.y);
+    world.chimneys!.push({ x: (VENT.x + HUB.x) * TILE, y: (VENT.y - 7.2 + HUB.y) * TILE, color: lit ? '#6b5a58' : '#8d8682', size: lit ? 2.1 : 1.2 });
     // Le pont du joueur (STONE_BRIDGE) : garde-corps, tablier de deux rangées, garde-corps et son arche, la lave dessous.
     for (let x = BRIDGE.x0; x < BRIDGE.x1; x++) {
       const [c, r] = STONE_BRIDGE.tile;
@@ -948,6 +973,8 @@ class Valley {
       const near = [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => sea[k + dx + dy * W] || world.lava?.[k + dx + dy * W] || world.blocked[k + dx + dy * W]));
       const roll = this.rnd();
       if (near || (x + y) % 2) return;
+      // (Ni palmier ni galet clair sur la roche qui suit la lave jusqu'à la mer : des cailloux seulement.)
+      if (this.ashen[k] && roll < 0.08) return;
       if (roll < 0.05) this.put(TREES.palm[Math.floor(this.rnd() * 2)], x + 0.5, y + 0.95);
       else if (roll < 0.08) this.put(PROPS.paleStones[Math.floor(this.rnd() * 4)], x + 0.5, y + 0.95);
       else if (roll < 0.13) this.put(VALLEY_ART.pebbles[Math.floor(this.rnd() * 2)], x + 0.5, y + 0.8, false);
@@ -1192,7 +1219,8 @@ function rockOf(x: number, y: number): Blob {
   const z = zoneAt(x, y);
   if (z === 'flying') return BLOB.cliffSnow;
   if (z === 'ground') return BLOB.cliffSand;
-  if (z === 'dark' || z === 'fire') return BLOB.cliffDark;
+  if (z === 'fire') return VOLCANIC.cliff;
+  if (z === 'dark') return BLOB.cliffDark;
   return BLOB.caveRock;
 }
 

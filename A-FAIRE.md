@@ -13,7 +13,8 @@ sanctuaire des Ténèbres, celui des Psy, le Nid du dragon et les dix-huit nids,
 des dragons et des Ténèbres, les nids où l'on se niche. Restent les sols (ASSETS-GEMINI.md, section 3, à regénérer).
 
 À juger en jeu (15 décembre 2026, README) : la lave, ses bords et ses rochers d'après les images du joueur, la roche de la
-Coulée de lave, le dash quatre fois plus rapide au Repaire. Le sol de roche ne sert qu'au vallon : le prendre aussi pour les
+Coulée de lave, le dash quatre fois plus rapide au Repaire ; puis le volcan remonté dans son lac de lave, la falaise
+repeinte de l'île, l'embouchure de roche. Le sol de roche ne sert qu'au vallon : le prendre aussi pour les
 salles Volcan ? La bordure en neuf cases (image 10) n'est pas utilisée.
 
 **Pour plus tard, idée du joueur (14 décembre 2026)** : « sur chaque biome, tu as une interaction spéciale quand tu as un

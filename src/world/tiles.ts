@@ -475,6 +475,17 @@ export const VOLCANIC = {
   blob: { origin: t(VX, VY), inner: t(VX, VY + 3) } as Blob,
   floor: Array.from({ length: 25 }, (_, i) => t(VX + 3 + (i % 5), VY + Math.floor(i / 5))),
   lava: [PLATES[7].x + 128, PLATES[7].y, 128, 128] as const,
+  /**
+   * La falaise de l'île du volcan : `BLOB.cliffDark` repeinte aux teintes de ce sol, le dessus évidé pour laisser voir la
+   * roche (assets/atlas.ts, paintVolcanicCliff). Retour du 15 décembre 2026 : « la transition entre les falaises et le
+   * sol du biome volcan se voit beaucoup trop ».
+   */
+  cliff: { origin: t(VX + 13, VY + 8), inner: t(VX + 13, VY + 11) } as Blob,
+  /**
+   * Le bord de mer sur cette roche : `BLOB.island` (du sable cerné d'écume), son sable évidé, ourlé de deux pixels de roche
+   * mouillée (assets/atlas.ts, paintVolcanicShore). Là où la lave rejoint la mer, la roche va jusqu'à l'écume.
+   */
+  shore: { origin: t(VX + 3, VY + 5), inner: t(VX + 6, VY + 5) } as Blob,
   /** (Leur pied : le milieu de l'anneau de lave à leur base.) */
   rocks: ROCK_RECTS.map(([x, y, w, h]) => sprite(PLATES[7].x + x, PLATES[7].y + y, w, h, h - 3, 0)),
 } as const;

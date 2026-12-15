@@ -40,6 +40,25 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-15-volcan-ile',
+    date: '15 décembre 2026',
+    title: 'L’île du volcan retouchée',
+    sections: [
+      {
+        title: 'Le volcan',
+        items: [
+          'Le volcan monte un peu sur son île, et ses coulées finissent dans un lac de lave à son pied.',
+          'Les falaises de l’île prennent la couleur de sa roche : on ne voit plus de raccord.',
+          'La lave traverse la plage sur sa roche et s’arrête au bord de l’eau, dans un nuage de vapeur.',
+        ],
+        images: [
+          { src: '/game/patchnotes/volcan-ile.webp', caption: 'Le volcan dans son lac de lave', kind: 'shot' },
+          { src: '/game/patchnotes/volcan-embouchure.webp', caption: 'Là où la lave rejoint la mer', kind: 'shot' },
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-15-lave-roche',
     date: '15 décembre 2026',
     title: 'La lave et la roche du volcan',

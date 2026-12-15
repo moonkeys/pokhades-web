@@ -60,6 +60,8 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
     g.drawImage(atlas, vo[0] * TILE, vo[1] * TILE, 3 * TILE, 3 * TILE, bo[0] * TILE, bo[1] * TILE, 3 * TILE, 3 * TILE);
     g.drawImage(atlas, vi[0] * TILE, vi[1] * TILE, 2 * TILE, 2 * TILE, bi[0] * TILE, bi[1] * TILE, 2 * TILE, 2 * TILE);
     useLavaTexture(g.getImageData(...VOLCANIC.lava));
+    paintVolcanicCliff(g);
+    paintVolcanicShore(g);
   }
   if (fountain) composeJet(g, fountain);
   if (gym) composeMidLine(g);
@@ -75,6 +77,100 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
  * joueur) : des cerisiers en fleur, une grille de fer noir, une clôture d'acier, des cristaux violets.
  * Comme les étages de la tour, ce sont des dessins du tileset dont seule la couleur change.
  */
+/**
+ * La falaise de l'île du volcan (VOLCANIC.cliff) : celle de roche sombre (BLOB.cliffDark), dont le kaki tranchait sur la
+ * roche du joueur. Le dessus du plateau (les teintes de sa case du milieu, d'un seul tenant depuis le centre) devient
+ * transparent, sauf une bande de trois pixels le long du rebord : le sol de roche passe dessous. Le reste est repeint, par
+ * tranches de luminosité, aux teintes de ce sol, assombries pour la paroi.
+ */
+function paintVolcanicCliff(g: CanvasRenderingContext2D): void {
+  const [W, H, KEEP] = [3 * TILE, 5 * TILE, 3];
+  const src = BLOB.cliffDark.origin;
+  const img = g.getImageData(src[0] * TILE, src[1] * TILE, W, H);
+  const d = img.data;
+  const key = (j: number) => (d[j * 4] << 16) | (d[j * 4 + 1] << 8) | d[j * 4 + 2];
+  const top = new Set<number>();
+  for (let y = TILE; y < 2 * TILE; y++) for (let x = TILE; x < 2 * TILE; x++) top.add(key(y * W + x));
+  // Le dessus : depuis le milieu du 3 × 3, et depuis les quatre coins du carré des coins rentrants (2 × 2, dessous).
+  const seen = new Uint8Array(W * H);
+  const flood = (sx: number, sy: number, y0: number, y1: number) => {
+    const todo = [[sx, sy]];
+    while (todo.length) {
+      const [x, y] = todo.pop()!;
+      if (x < 0 || x >= W || y < y0 || y >= y1) continue;
+      const j = y * W + x;
+      if (seen[j] || d[j * 4 + 3] < 128 || !top.has(key(j))) continue;
+      seen[j] = 1;
+      todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+  };
+  flood(W / 2, W / 2, 0, W);
+  for (const [x, y] of [[0, W], [2 * TILE - 1, W], [0, H - 1], [2 * TILE - 1, H - 1]]) flood(x, y, W, H);
+  const rimNear = (x: number, y: number) => {
+    const [y0, y1] = y < W ? [0, W] : [W, H];
+    for (let dy = -KEEP; dy <= KEEP; dy++) {
+      for (let dx = -KEEP; dx <= KEEP; dx++) {
+        const [X, Y] = [x + dx, y + dy];
+        if (X < 0 || X >= W || Y < y0 || Y >= y1) continue;
+        if (!seen[Y * W + X] && d[(Y * W + X) * 4 + 3] > 128) return true;
+      }
+    }
+    return false;
+  };
+  const clear = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (seen[y * W + x] && !rimNear(x, y)) clear[y * W + x] = 1;
+  const lum = (j: number) => d[j * 4] * 0.3 + d[j * 4 + 1] * 0.59 + d[j * 4 + 2] * 0.11;
+  const kept: number[] = [];
+  for (let j = 0; j < W * H; j++) if (d[j * 4 + 3] > 128 && !clear[j]) kept.push(lum(j));
+  kept.sort((a, b) => a - b);
+  const RAMP = [[40, 30, 40], [56, 44, 54], [72, 58, 68], [88, 73, 83], [103, 88, 97], [118, 103, 111], [134, 119, 126], [156, 141, 147], [172, 158, 162]];
+  const cuts = RAMP.map((_, i) => kept[Math.floor(((i + 1) / RAMP.length) * (kept.length - 1))]);
+  for (let j = 0; j < W * H; j++) {
+    if (d[j * 4 + 3] < 128) continue;
+    if (clear[j]) {
+      d[j * 4 + 3] = 0;
+      continue;
+    }
+    let b = 0;
+    while (b < RAMP.length - 1 && lum(j) > cuts[b]) b++;
+    d.set(RAMP[b], j * 4);
+  }
+  const [ox, oy] = VOLCANIC.cliff.origin;
+  g.clearRect(ox * TILE, oy * TILE, W, H);
+  g.putImageData(img, ox * TILE, oy * TILE);
+}
+
+/**
+ * Le bord de mer sur la roche du volcan (VOLCANIC.shore) : le sable de `BLOB.island` devient transparent (la roche
+ * passe dessous), sauf ses deux pixels contre l'eau, repeints en roche mouillée. L'eau et l'écume restent.
+ */
+function paintVolcanicShore(g: CanvasRenderingContext2D): void {
+  const parts = [[BLOB.island.origin, VOLCANIC.shore.origin, 3], [BLOB.island.inner!, VOLCANIC.shore.inner!, 2]] as const;
+  for (const [from, to, n] of parts) {
+    const w = n * TILE;
+    const img = g.getImageData(from[0] * TILE, from[1] * TILE, w, w);
+    const d = img.data;
+    // (L'eau est bleue ; le sable, ses rides et ses grains blancs, non.)
+    const sand = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= w || d[(y * w + x) * 4 + 2] <= d[(y * w + x) * 4] + 15;
+    const out = new Uint8ClampedArray(d);
+    for (let y = 0; y < w; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!sand(x, y)) continue;
+        let near = 0;
+        for (let r = 1; r <= 2 && !near; r++) {
+          for (let dy = -r; dy <= r && !near; dy++) for (let dx = -r; dx <= r; dx++) if (!sand(x + dx, y + dy)) near = r;
+        }
+        const j = (y * w + x) * 4;
+        if (near === 1) out.set([48, 38, 46, 255], j);
+        else if (near === 2) out.set([72, 58, 68, 255], j);
+        else out[j + 3] = 0;
+      }
+    }
+    g.clearRect(to[0] * TILE, to[1] * TILE, w, w);
+    g.putImageData(new ImageData(out, w, w), to[0] * TILE, to[1] * TILE);
+  }
+}
+
 function paintValley(g: CanvasRenderingContext2D): void {
   const recolor = (from: readonly [number, number, number, number], to: readonly [number, number], palette: readonly string[], only: (r: number, gr: number, b: number) => boolean = () => true) => {
     const img = g.getImageData(...from);

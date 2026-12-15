@@ -2118,6 +2118,20 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## L'île du volcan retouchée (15 décembre 2026)
+
+Retour du joueur : « ajouter de la lave autour du volcan ? Remonter un peu le volcan. Quand la lave se jette dans la mer,
+c'est pas top, il n'y a pas de transition. Et la transition entre les falaises et le sol du biome volcan se voit beaucoup trop. »
+
+- **Le volcan** (`VENT`) remonte de deux cases. À son pied, un lac de lave en ellipse, à distance des rebords de l'île : ses
+  coulées y finissent, et le cône le cache à moitié.
+- **La falaise de l'île** (`VOLCANIC.cliff`, `paintVolcanicCliff`) : la roche sombre du jeu, repeinte aux teintes de la roche du
+  joueur. Son dessus est évidé, sauf une bande de trois pixels le long du rebord : le pavé passe dessous, le kaki disparaît.
+- **L'embouchure** : la roche suit la lave à travers la plage jusqu'à la mer. La coulée s'arrête une case avant l'eau, arrondie,
+  et fume. Le bord de mer y est de roche mouillée (`VOLCANIC.shore`, `paintVolcanicShore` : le sable de `BLOB.island` évidé).
+  Plus de palmier ni de galet clair sur cette roche.
+- Essayé sous `?debug` : le vallon entier et 14 à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
+
 ## La roche et la lave du joueur, le dash du Repaire (15 décembre 2026)
 
 « Voilà tout ce qu'il faut pour le tileset du biome volcan. » Cinq images Gemini au grain de 7,8 px : un bassin de lave, une
