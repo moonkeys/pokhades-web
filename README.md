@@ -2118,6 +2118,27 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le dojo, deuxième épreuve d'un habitat (18 décembre 2026)
+
+« Le dojo s'ouvre avec le combat et là tu as des épreuves, t'as un truc à faire » (`src/run/dojotrial.ts`).
+
+- **Mackogneur** se tient à droite de la porte de la salle au toit rouge, dès que le Tatami est bâti (`TRIAL_NPCS.fighting`).
+- **Une vraie salle** (`dojoRoom`, world/arena.ts) : celle de l'arène du Village, en plus petit, un grand tatami au milieu. Le
+  Repaire se range pendant l'épreuve (`Camp.clear`) et se recompose au retour, devant la porte.
+- **Trois épreuves à la suite**, soigné en entier entre deux :
+  1. *la frappe* : douze mannequins en 40 secondes, trois debout à la fois, qui se relèvent loin du joueur (`Combat.breakables`,
+     comme les arbres à baies) ;
+  2. *la mêlée* : trois élèves puis quatre, au niveau du joueur ;
+  3. *le maître* : Mackogneur en Pokémon de champion, deux barres, son arène autour de lui. Il retient ses coups (`MASTER_ATK`) : à
+     pleine force, un seul emportait la moitié des PV d'un Pokémon de base.
+- **Le score est un temps**, le chrono ne tourne que pendant les combats. La paie, une fois par run : 15 à 40 Baies et 1 à 3 Herbes
+  Pouvoir, un Nectar Ardent à la première victoire (`trialWon`, partagé avec le volcan).
+- On s'y bat avec son meneur seul. Pas d'XP (`Combat.givesXp`) : le niveau pris s'effacerait en sortant. À terre, compte épuisé ou
+  reparti par le paillasson : on se retrouve dehors, rien n'est perdu. Avec des invités en ligne, la porte reste fermée.
+- Le poste `trial` du camp sert maintenant plusieurs référents : espèce, titre et « ! » propres à chacun.
+- Essayé sous `?debug`, à la manette simulée : en esquivant, quatre victoires sur cinq (43 à 56 secondes, de 3 à 33 % des PV
+  restants) ; en martelant, la défaite. Abandon, compte épuisé, nouvelle run en pleine épreuve, duel d'une urne et Éruption vérifiés.
+
 ## L'Éruption, première épreuve d'un habitat (18 décembre 2026)
 
 « Un Pokémon référent pour chaque habitat […] tu lui parles et tu peux lancer une épreuve en mini-jeu […] le volcan qui rentre

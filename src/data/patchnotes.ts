@@ -40,6 +40,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-18-dojo',
+    date: '18 décembre 2026',
+    title: 'Le dojo ouvre ses portes',
+    sections: [
+      {
+        title: 'La deuxième épreuve du vallon',
+        items: [
+          'Au Tatami, Mackogneur garde la salle au toit rouge : parle-lui, et la porte s’ouvre. On y entre pour de vrai.',
+          'Trois épreuves à la suite : douze mannequins à casser avant la fin du compte, deux vagues d’élèves, puis le maître.',
+          'On est soigné entre deux épreuves, et perdre ne coûte rien. Le paillasson ramène dehors.',
+          'Plus tu es rapide, plus Mackogneur te donne de Baies et d’Herbes Pouvoir, une fois par run. Ton meilleur temps est gardé.',
+          'Un Nectar Ardent t’attend à la première victoire.',
+        ],
+        images: [
+          { src: '/game/patchnotes/dojo-frappe.webp', caption: 'Les mannequins, sous l’œil du maître', kind: 'shot' },
+          { src: '/game/patchnotes/dojo-maitre.webp', caption: 'Face à Mackogneur', kind: 'shot' },
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-18-eruption',
     date: '18 décembre 2026',
     title: 'Le volcan entre en éruption',

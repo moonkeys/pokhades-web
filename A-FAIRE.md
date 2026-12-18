@@ -29,12 +29,16 @@ sera tout le temps là, tu lui parles et tu peux lancer une épreuve en mini-jeu
 interagit, qui s'ouvre sur une épreuve :
 - Spectre : le portail du Cimetière s'ouvre après une mission, et mène ailleurs.
 - Psy : une tombe, ou le cristal, mène à un souterrain et à une autre épreuve.
-- Combat : le dojo s'ouvre par un combat, puis des épreuves.
+- Combat : le dojo s'ouvre par un combat, puis des épreuves. **Fait** (Mackogneur, `run/dojotrial.ts`).
 - La ferme (Normal), la Centrale (Électrik), la grotte de l'Éboulis et la mine (Roche, Acier) : chacun son élément.
 - Feu : le volcan entre en éruption, « un truc stylé ». **Fait** (Chartor, `run/eruption.ts`).
 Le cadre est posé avec la première, le volcan : `ValleyHome.trial` (où se tient le référent), `TRIAL_NPCS` (son espèce), le
-poste `trial` du camp, `Save.trials` (record, victoires, paie une fois par run), la bande `.trial-hud`. Restent les
-dix-sept autres ; le dojo et le portail du Cimetière sont les plus parlants.
+poste `trial` du camp, `Save.trials` (record, victoires, paie une fois par run), la bande `.trial-hud`. Le dojo y
+ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.enter`, `exit`) : de quoi faire le souterrain des Psy
+et l'autre côté du portail. Restent les seize autres ; le portail du Cimetière est le plus parlant.
+
+À juger en jeu, le dojo (18 décembre 2026, README) : la force du maître (`MASTER_ATK`, `MASTER_BARS`), le compte des mannequins
+(40 s), et l'arène de roche qui jaillit dans la salle quand le maître entre en lice. On y entre seul, sans ses invités en ligne.
 
 À juger en jeu, l'Éruption (18 décembre 2026, README) : la difficulté (trois cœurs, une minute ; sur deux parties,
 un joueur simulé qui esquive a gagné l'une et perdu l'autre), la paie, la musique du Conseil. En ligne, seul celui qui la lance la voit.

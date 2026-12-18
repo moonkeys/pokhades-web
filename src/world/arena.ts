@@ -3,7 +3,7 @@ import type { BiomeId } from '../data/species';
 import type { Ambiance } from './biomes';
 import { blobTile, findExits, type FlatDecor, type WorldMap } from './generate';
 import type { Paving } from './town';
-import { ARENA_BALL, BLOB, CAMP_PROPS, CAVE, FENCES, FLOWERS, GYM, LAMP, LANE, LILIES, PROPS, TILE, TOWER, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from './tiles';
+import { ARENA_BALL, BLOB, CAMP_PROPS, CAVE, DOJO_MAT, FENCES, FLOWERS, GYM, LAMP, LANE, LILIES, PROPS, TILE, TOWER, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from './tiles';
 
 // L'arène d'un champion (ajout, retour de test : « de vraies arènes, un endroit
 // précis pour chaque boss, toujours le même pour chaque biome… un cercle » ;
@@ -222,8 +222,11 @@ const DIAGONALS = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.
  * suivantes (noir, murs, lignes du terrain) se peignent par-dessus sans le
  * moindre joint. Les murs latéraux et le haut du paillasson, en partie
  * transparents, laissent ainsi voir le parquet dessous.
+ *
+ * `dojo` : la même salle de bois pour l'épreuve du Tatami (dojoRoom), plus petite, sans autre
+ * issue que son paillasson, un grand tatami à la place du terrain de Ligue.
  */
-function buildGym(world: WorldMap): void {
+function buildGym(world: WorldMap, dojo = false): void {
   const { w: W, h: H } = world;
   const N = W * H;
   const idx = (x: number, y: number) => y * W + x;
@@ -234,10 +237,10 @@ function buildGym(world: WorldMap): void {
   const hy = Math.round(world.hub.y);
   // Le parquet : colonnes X0-X1, rangées Y0-Y1 (le mur nord occupe les trois rangées au-dessus,
   // le paillasson déborde d'une rangée au sud, sur le noir).
-  const X0 = cc - 20;
-  const X1 = cc + 20;
-  const Y0 = 6;
-  const Y1 = H - 3;
+  const X0 = cc - (dojo ? 12 : 20);
+  const X1 = cc + (dojo ? 12 : 20);
+  const Y0 = dojo ? hy - 7 : 6;
+  const Y1 = dojo ? hy + 6 : H - 3;
   // Le terrain : 23 × 18 cases autour du carrefour.
   const FX0 = cc - 11;
   const FX1 = cc + 11;
@@ -250,8 +253,8 @@ function buildGym(world: WorldMap): void {
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const room = x >= X0 && x <= X1 && y >= Y0 && y <= Y1;
-      const north = x >= cc - 1 && x <= cc + 1 && y < Y0;
-      const side = y >= hy - 1 && y <= hy + 1 && (x < X0 || x > X1);
+      const north = !dojo && x >= cc - 1 && x <= cc + 1 && y < Y0;
+      const side = !dojo && y >= hy - 1 && y <= hy + 1 && (x < X0 || x > X1);
       if (room || north || side) walk[idx(x, y)] = 1;
       else isVoid[idx(x, y)] = 1;
     }
@@ -280,18 +283,25 @@ function buildGym(world: WorldMap): void {
 
   // Le mur nord, ouvert au milieu (le passage du nord), et ceux des couloirs de l'ouest et de l'est.
   northWall(X0 - 1, X1 + 1, Y0);
-  northWall(0, X0 - 1, hy - 1);
-  northWall(X1 + 1, W - 1, hy - 1);
-  // Les murs latéraux de la salle (interrompus par les couloirs) et ceux du passage du nord.
-  sideWall(X0 - 1, Y0, hy - 4, GYM.wallL);
-  sideWall(X0 - 1, hy + 2, Y1, GYM.wallL);
-  sideWall(X1 + 1, Y0, hy - 4, GYM.wallR);
-  sideWall(X1 + 1, hy + 2, Y1, GYM.wallR);
-  sideWall(cc - 2, 0, Y0 - 4, GYM.wallL);
-  sideWall(cc + 2, 0, Y0 - 4, GYM.wallR);
+  if (dojo) {
+    sideWall(X0 - 1, Y0, Y1, GYM.wallL);
+    sideWall(X1 + 1, Y0, Y1, GYM.wallR);
+    // Le grand tatami : cinq nattes sur quatre, bord à bord.
+    for (let y = hy - 4; y < hy + 4; y++) for (let x = cc - 7; x <= cc + 7; x++) set(x, y, [DOJO_MAT.tile[0] + ((x - cc + 7) % DOJO_MAT.w), DOJO_MAT.tile[1] + ((y - hy + 4) % DOJO_MAT.h)], 'floor');
+  } else {
+    northWall(0, X0 - 1, hy - 1);
+    northWall(X1 + 1, W - 1, hy - 1);
+    // Les murs latéraux de la salle (interrompus par les couloirs) et ceux du passage du nord.
+    sideWall(X0 - 1, Y0, hy - 4, GYM.wallL);
+    sideWall(X0 - 1, hy + 2, Y1, GYM.wallL);
+    sideWall(X1 + 1, Y0, hy - 4, GYM.wallR);
+    sideWall(X1 + 1, hy + 2, Y1, GYM.wallR);
+    sideWall(cc - 2, 0, Y0 - 4, GYM.wallL);
+    sideWall(cc + 2, 0, Y0 - 4, GYM.wallR);
+  }
 
   // Le terrain de combat, puis son emblème.
-  for (let y = FY0; y <= FY1; y++) {
+  for (let y = FY0; y <= FY1 && !dojo; y++) {
     for (let x = FX0; x <= FX1; x++) {
       const left = x === FX0;
       const right = x === FX1;
@@ -307,7 +317,7 @@ function buildGym(world: WorldMap): void {
       if (tile) set(x, y, tile, 'floor');
     }
   }
-  GYM.emblem.forEach((row, r) => row.forEach((tile, c) => set(cc - 1 + c, hy - 2 + r, tile, 'floor')));
+  if (!dojo) GYM.emblem.forEach((row, r) => row.forEach((tile, c) => set(cc - 1 + c, hy - 2 + r, tile, 'floor')));
   // Le paillasson de l'entrée : sa rangée du haut sur le parquet, celle du bas sur le noir.
   for (let c = 0; c < 3; c++) {
     set(cc - 1 + c, Y1, GYM.mat[0][c], 'floor');
@@ -338,8 +348,12 @@ function buildGym(world: WorldMap): void {
   place(TOWN_DECOR.statue, (cc - 3) * TILE, cc - 4, cc - 3, Y1 - 1);
   place(TOWN_DECOR.statue, (cc + 4) * TILE, cc + 3, cc + 4, Y1 - 1);
   const plant = TOWN_DECOR.pots[0];
-  for (const [x, y] of [[X0, Y0], [X1, Y0], [X0, Y1], [X1, Y1], [cc - 2, Y0], [cc + 2, Y0], [X0, hy - 2], [X0, hy + 2], [X1, hy - 2], [X1, hy + 2]]) {
-    place(plant, x * TILE + TILE / 2, x, x, y);
+  const pots = dojo ? [[X0, Y1], [X1, Y1]] : [[X0, Y0], [X1, Y0], [X0, Y1], [X1, Y1], [cc - 2, Y0], [cc + 2, Y0], [X0, hy - 2], [X0, hy + 2], [X1, hy - 2], [X1, hy + 2]];
+  for (const [x, y] of pots) place(plant, x * TILE + TILE / 2, x, x, y);
+  if (dojo) {
+    // Deux torches de part et d'autre du maître, deux aux coins du tatami ; le matériel contre le mur du fond.
+    for (const [x, y] of [[cc - 3, Y0 + 1], [cc + 3, Y0 + 1], [X0, hy], [X1, hy]]) place(CAMP_PROPS.torch, x * TILE + TILE / 2, x, x, y);
+    for (const [x, k] of [[X0, 0], [X0 + 1, 1], [X1 - 1, 1], [X1, 0]]) place(CAMP_PROPS.barrels[k], x * TILE + TILE / 2, x, x, Y0);
   }
   objects.sort((a, b) => a.y - b.y);
 
@@ -390,8 +404,21 @@ function buildGym(world: WorldMap): void {
   world.spawn = spawn;
   world.hub = { x: cc + 0.5, y: hy };
   world.entrySide = 'S';
-  world.exits = findExits(W, H, reachable, world.water, 'S');
-  world.layoutName = `Arène d'intérieur ${W}×${H}`;
+  world.exits = dojo ? [] : findExits(W, H, reachable, world.water, 'S');
+  world.layoutName = dojo ? 'Dojo du vallon' : `Arène d'intérieur ${W}×${H}`;
+  if (dojo) world.ambiance = DOJO_AMBIANCE;
+}
+
+/** La lumière du dojo : des torches dans une salle de bois. */
+const DOJO_AMBIANCE: Ambiance = { tint: '#ffb070', tintAlpha: 0.2, light: '#ffd9a0', lightAlpha: 0.08, desat: 0, vignette: 0.4, particles: 'motes', night: 0.42 };
+
+/**
+ * La salle de l'épreuve du Tatami (18 décembre 2026, run/dojotrial.ts ; demande du joueur : « le dojo s'ouvre avec le
+ * combat et là tu as des épreuves »). `world` : une arène du Village, refaite en entier.
+ */
+export function dojoRoom(world: WorldMap): WorldMap {
+  buildGym(world, true);
+  return world;
 }
 
 /**

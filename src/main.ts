@@ -18,6 +18,7 @@ import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
 import { inValley, VENT, VOLCANO_HEART, valleyOpen } from './run/valley';
+import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
@@ -127,7 +128,7 @@ import { BIOME_COLOR, BIOME_ORDER, BIOMES, REPAIRE, type Ambiance } from './worl
 import { generate, landReachable, type WorldMap, type WorldObject } from './world/generate';
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
-import { decorateArena, decorateTemple } from './world/arena';
+import { decorateArena, decorateTemple, dojoRoom } from './world/arena';
 import { CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
 import { net, type HostMsg, type Loadout, type RemotePick, type RemoteUi, type WorldKey } from './net/net';
 import { ClientField, NetIds, snapActor } from './net/sync';
@@ -588,8 +589,9 @@ async function boot(): Promise<void> {
   const outside = () => mode === 'run' && !outdoor;
   /** Les dangers du terrain : la lave du Volcan (avec Surf), les tourbillons des Rocailleux (run/hazards.ts). */
   const hazards = new Hazards(fx);
-  combat.breakables = (x, y, reach) => (outside() ? berries.hit(x, y, reach) : null);
-  combat.breakableNear = (x, y, reach) => (outside() ? berries.near(x, y, reach) : null);
+  // (Au dojo du vallon, ce sont les mannequins qu'on frappe : run/dojotrial.ts.)
+  combat.breakables = (x, y, reach) => (outside() ? berries.hit(x, y, reach) : dojoTrial.hit(x, y, reach));
+  combat.breakableNear = (x, y, reach) => (outside() ? berries.near(x, y, reach) : dojoTrial.near(x, y, reach));
   // Coffre de la salle (A-FAIRE 1.5) : des Baies et des ressources de
   // construction, versées tout de suite à la sauvegarde comme les Baies.
   const chests = new ChestSite(document.body, fx, {
@@ -1199,6 +1201,8 @@ async function boot(): Promise<void> {
   let potionWait = 0;
   /** Le gardien d'un étage et sa règle (TOWER_RULES), posée quand son Pokémon arrive (attach). */
   const towerRuleOf = new WeakMap<Actor, TowerRuleId>();
+  /** Ceux du dojo du vallon qui retiennent leurs coups : le facteur de leur attaque (run/dojotrial.ts). */
+  const heldBack = new WeakMap<Actor, number>();
   /**
    * La visée (Combat.aimed, retour du 8 décembre 2026) : essayée d'abord dans la tour du temple ;
    * `?visee` dans l'adresse (ou `pokhades.aimAll = true` sous ?debug) l'allume dans toutes les runs.
@@ -1286,6 +1290,12 @@ async function boot(): Promise<void> {
       // La règle du gardien de la tour (meta/temple.ts, TOWER_RULES), une fois ses bonus de boss posés.
       const rule = towerRuleOf.get(a);
       if (rule) applyTowerRule(a, mon, rule);
+      // Le maître du dojo retient ses coups (DojoTrial, MASTER_ATK) : c'est une leçon, pas une exécution.
+      const held = heldBack.get(a);
+      if (held) {
+        mon.mult.atk *= held;
+        mon.mult.spAtk *= held;
+      }
       // L'archétype dépend des capacités : le cerveau naît avec la fiche.
       a.brain = new EnemyBrain(a);
       // L'as d'un champion prend le jeu d'attaques choisi pour lui (data/champions.ts, ACE_MOVES) ;
@@ -2392,7 +2402,7 @@ async function boot(): Promise<void> {
 
   /** Les repères « ! » des gardiens qui ont du neuf (meta/news.ts). */
   function refreshNews(): void {
-    camp.setNews(campNews(save, camp.stations));
+    camp.setNews(campNews(save, camp.stations), freshNews(save, 'trial'));
   }
 
   /**
@@ -2597,50 +2607,152 @@ async function boot(): Promise<void> {
         runHud.toast('Le volcan a eu le dernier mot', `${Math.floor(held)} s`);
         return runHud.notify({ title: 'L’Éruption', text: `${Math.floor(held)} secondes sur ${ERUPTION_TIME}. Chartor t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
       }
-      const t = (save.trials.fire ??= { best: 0, wins: 0, paid: -1 });
-      const first = t.wins === 0;
-      const record = embers > t.best;
-      t.wins++;
-      t.best = Math.max(t.best, embers);
       sfx('victory');
       runHud.toast('Le volcan se rendort', `${embers} braise${embers > 1 ? 's' : ''}`);
-      if (record && !first) runHud.notify({ title: 'Record !', text: `${embers} braises : ton meilleur score au volcan.`, art, color: 'var(--yel)' });
-      if (t.paid !== save.runs) {
-        t.paid = save.runs;
-        const { baies, coal } = eruptionPay(embers);
-        save.baies += baies;
-        save.materials.charcoal = (save.materials.charcoal ?? 0) + coal;
-        runHud.notifyAll([
-          { title: 'Baies', text: 'La récompense de Chartor.', icon: 'berry', qty: `+${baies}`, color: 'var(--yel)' },
-          { title: MATERIALS.charcoal.name, text: 'Tiré des braises.', item: MATERIALS.charcoal.icon, qty: `+${coal}`, color: 'var(--yel)' },
-        ]);
-      }
-      if (first) {
-        save.materials['nectar-fire'] = (save.materials['nectar-fire'] ?? 0) + 1;
-        runHud.notifyAll([{ title: NECTARS['nectar-fire'].name, text: 'Première victoire ! À poser dans l’urne, juste à côté.', item: NECTARS['nectar-fire'].icon, qty: '+1', color: 'var(--yel)' }]);
-        // (L'invite de l'urne compte la réserve à la construction du camp : il se recompose, le volcan rendormi.)
-        eruptionRebuild = true;
-      }
-      writeSave(save);
+      const { baies, coal } = eruptionPay(embers);
+      // (L'invite de l'urne compte la réserve à la construction du camp : il se recompose, le volcan rendormi.)
+      if (trialWon('fire', embers, (a, b) => a > b, { who: 'Chartor', record: `${embers} braises : ton meilleur score au volcan.`, baies, mat: 'charcoal', n: coal, from: 'Tiré des braises.' })) eruptionRebuild = true;
     },
   });
+  /**
+   * Une épreuve d'habitat gagnée : le record (`better` : un score plus haut au volcan, un temps plus court au dojo), la
+   * paie une fois par run, un nectar du type à la toute première victoire. Rend true à cette première fois.
+   */
+  const trialWon = (type: keyof typeof TRIAL_NPCS, score: number, better: (a: number, b: number) => boolean, o: { who: string; record: string; baies: number; mat: string; n: number; from: string }): boolean => {
+    const art = TRIAL_NPCS[type];
+    const t = (save.trials[type] ??= { best: 0, wins: 0, paid: -1 });
+    const first = t.wins === 0;
+    const record = first || better(score, t.best);
+    t.wins++;
+    if (record) t.best = score;
+    if (record && !first) runHud.notify({ title: 'Record !', text: o.record, art, color: 'var(--yel)' });
+    if (t.paid !== save.runs) {
+      t.paid = save.runs;
+      save.baies += o.baies;
+      save.materials[o.mat] = (save.materials[o.mat] ?? 0) + o.n;
+      const m = MATERIALS[o.mat];
+      runHud.notifyAll([
+        { title: 'Baies', text: `La récompense de ${o.who}.`, icon: 'berry', qty: `+${o.baies}`, color: 'var(--yel)' },
+        { title: m.name, text: o.from, item: m.icon, qty: `+${o.n}`, color: 'var(--yel)' },
+      ]);
+    }
+    const id = nectarFor(type);
+    if (first && id) {
+      save.materials[id] = (save.materials[id] ?? 0) + 1;
+      runHud.notifyAll([{ title: NECTARS[id].name, text: 'Première victoire ! À poser dans l’urne, juste à côté.', item: NECTARS[id].icon, qty: '+1', color: 'var(--yel)' }]);
+    }
+    writeSave(save);
+    return first;
+  };
   let eruptionRebuild = false;
   // (Un joueur qui esquive bien et ramasse ce qu'il peut finit entre 30 et 50 braises.)
   const eruptionPay = (embers: number) => ({ baies: 15 + Math.min(25, Math.round(embers / 2)), coal: 1 + Math.min(3, Math.floor(embers / 12)) });
   const startEruption = () => {
-    if (eruption.active || duel || hostCamp || mode !== 'camp') return;
+    if (eruption.active || dojoTrial.active || duel || hostCamp || mode !== 'camp') return;
     const [hx, hy] = [Math.floor(world.hub!.x), Math.floor(world.hub!.y)];
     input.flush();
     audio.playMusic('bosselite');
     eruption.start(world, { vent: { x: VENT.x + hx, y: VENT.y + hy }, heart: { x: VOLCANO_HEART.x + hx, y: VOLCANO_HEART.y + hy } });
   };
-  /** Parler au référent d'un habitat : il propose son épreuve (celle du volcan, pour l'instant). */
-  const meetKeeper = () => {
-    const t = save.trials.fire;
+  /**
+   * L'épreuve du Tatami (18 décembre 2026, run/dojotrial.ts) : Mackogneur ouvre le dojo, et l'on entre dans sa salle, une
+   * carte à part (world/arena.ts, dojoRoom) ; le Repaire se range le temps de l'épreuve (Camp.clear) et se recompose au
+   * retour, devant la porte. On s'y bat seul, avec son meneur, comme au duel d'une urne. Rien n'y est perdu.
+   */
+  let dojoDoor = { x: 0, y: 0 };
+  const dojoTrial = new DojoTrial(document.body, fx, {
+    toast: (text, stamp) => runHud.toast(text, stamp),
+    enter: () => {
+      dojoDoor = { x: player.x, y: player.y };
+      camp.clear();
+      world = dojoRoom(generate(BIOMES.village, 4201, { arena: true }));
+      renderer.bake(world);
+      resetField();
+      player.x = player.prevX = world.spawn.x;
+      player.y = player.prevY = world.spawn.y - 0.5;
+      player.dir = 4;
+      combat.givesXp = false;
+      audio.playMusic('bossgym');
+      return world;
+    },
+    exit: () => {
+      combat.givesXp = true;
+      resetField();
+      enterCampKeep({ ...dojoDoor, dir: 0 });
+      audio.playMusic('camp');
+    },
+    spawn: (id, d, x, y, bars, atk) => {
+      const a = spawnEnemy(id, Math.max(1, (player.pokemon?.level ?? BASE_TEAM_LEVEL) + d), x, y, bars > 1 ? 'champion' : 'wild', false);
+      a.bars = a.barsLeft = bars;
+      heldBack.set(a, atk);
+      return a;
+    },
+    ring: (x, y) => combat.closeArena(x, y, 7, DUEL_ARENA[1]),
+    heal: () => {
+      const mon = player.pokemon;
+      if (!mon || mon.fainted) return;
+      mon.status = null;
+      if (mon.hp < mon.maxHp) fx.number('heal', player.x, player.y, Math.round(mon.maxHp - mon.hp));
+      mon.hp = mon.maxHp;
+    },
+    done: ({ won, left, stage, time: s }) => {
+      const art = TRIAL_NPCS.fighting;
+      const at = ['à la frappe', 'à la mêlée', 'face au maître'][stage];
+      if (left) return runHud.notify({ title: 'Le dojo', text: 'Tu quittes la salle. Mackogneur garde la porte : reviens quand tu veux.', art, color: 'var(--ink)' });
+      if (!won) return runHud.notify({ title: 'Le dojo', text: `Arrêté ${at}. Mackogneur t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
+      const { baies, herbs } = dojoPay(s);
+      const secs = Math.max(1, Math.round(s));
+      // (Le Repaire vient d'être recomposé, avant la paie : une fois de plus, que l'urne compte le nectar gagné.)
+      if (trialWon('fighting', secs, (a, b) => a < b, { who: 'Mackogneur', record: `${trialClock(secs)} : ton meilleur temps au dojo.`, baies, mat: 'power-herb', n: herbs, from: 'L’infusion du dojo.' }))
+        enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+    },
+  });
+  /** Plus on est rapide, mieux Mackogneur paie. (Les joueurs simulés qui gagnent mettent de 43 à 56 s.) */
+  const dojoPay = (s: number) => ({ baies: 15 + Math.max(0, Math.min(25, Math.round((120 - s) / 3))), herbs: 1 + (s < 90 ? 1 : 0) + (s < 60 ? 1 : 0) });
+  const startDojo = () => {
+    if (dojoTrial.active || eruption.active || duel || hostCamp || mode !== 'camp') return;
+    input.flush();
+    // (La salle n'existe que chez soi : les invités du Repaire resteraient devant une carte vide.)
+    if (net.guests.length) return runHud.notify({ title: 'Le dojo', text: 'On y entre seul : reviens quand tes invités seront partis.', art: TRIAL_NPCS.fighting, color: 'var(--ink)' });
+    dojoTrial.start();
+  };
+  const meetDojoMaster = () => {
+    const t = save.trials.fighting;
     const paid = t?.paid === save.runs;
-    markNewsSeen(save, 'trial');
+    const text = !t?.wins
+      ? 'Cette porte ne s’ouvre qu’à ceux qui frappent. Mes mannequins d’abord, mes élèves ensuite. Et s’il te reste du souffle, moi.'
+      : paid
+        ? `Encore ! Ton meilleur temps est de ${trialClock(t.best)}. J’ai déjà donné ce que j’avais pour cette run, mais mes élèves ont toujours des bras.`
+        : `Te revoilà. Ton meilleur temps est de ${trialClock(t.best)}. Mes élèves ont travaillé, depuis.`;
+    talkScreen.show(
+      TRIAL_NPCS.fighting,
+      'Mackogneur',
+      text,
+      [
+        { label: 'Entrer dans le dojo', pick: startDojo },
+        { label: 'Pas maintenant', pick: () => input.flush() },
+      ],
+      () => input.flush(),
+      paid
+        ? undefined
+        : [
+            { icon: MATERIALS['power-herb'].icon, label: 'Des Baies et des Herbes Pouvoir', desc: 'Plus tu es rapide, plus il y en a. Une fois par run.' },
+            ...(t?.wins ? [] : [{ icon: NECTARS['nectar-fire'].icon, label: 'Un Nectar Ardent', desc: 'À la première victoire.' }]),
+          ],
+    );
+  };
+  /** Parler au référent d'un habitat (`arg` : 1 + l'habitat, HABITATS) : il propose son épreuve. */
+  const meetKeeper = (arg = 1) => {
+    const type = HABITATS[arg - 1].type;
+    markNewsSeen(save, 'trial', type);
     writeSave(save);
     refreshNews();
+    if (type === 'fighting') meetDojoMaster();
+    else meetChartor();
+  };
+  const meetChartor = () => {
+    const t = save.trials.fire;
+    const paid = t?.paid === save.runs;
     const text = !t?.wins
       ? `Pff… Tu sens le sol qui tremble ? Il se réveille. Tiens ${ERUPTION_TIME} secondes sur son île, et il se rendormira. Ce qui tombe du ciel est marqué au sol. Les braises, elles, sont pour toi.`
       : paid
@@ -2746,7 +2858,7 @@ async function boot(): Promise<void> {
     if (station === 'feats' && hostCamp) return;
     if (station === 'visitor') return meetVisitor(arg);
     if (station === 'recruit') return void meetCandidate(arg);
-    if (station === 'trial') return meetKeeper();
+    if (station === 'trial') return meetKeeper(arg);
     if (save.intros.includes(station)) return openScreen();
     save.intros.push(station);
     writeSave(save);
@@ -4208,6 +4320,8 @@ async function boot(): Promise<void> {
             ? cave.guardianTitle
             : duel && champ === duel.foe
               ? `Visiteur de « ${HABITATS[duel.arg - 1].name} »`
+              : dojoTrial.inside
+              ? 'Maître du dojo'
               : templeRun
               ? champ.role === 'boss'
                 ? `Gardien de l’étage ${run.templeFloor + 1}${run.templeRules[run.templeFloor] ? ` · ${towerRule(run.templeRules[run.templeFloor]).name}` : ''}`
@@ -4732,7 +4846,7 @@ async function boot(): Promise<void> {
     const raw = input.sample();
     // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
     // (Niché dans un nid du vallon, Camp.nesting : il dort, une direction le réveille.)
-    const sample = mode === 'camp' && (camp.riding || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : raw;
+    const sample = mode === 'camp' && (camp.riding || dojoTrial.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
@@ -4762,7 +4876,7 @@ async function boot(): Promise<void> {
     // Au Repaire, le dash revient quatre fois plus vite (15 décembre 2026, demande du joueur : « quand on est dans le hub,
     // on peut dash vraiment plus souvent »). On s'y promène, on ne s'y bat pas.
     // (Pas pendant une épreuve : un dash traverse tout, il n'y aurait plus rien à esquiver.)
-    player.dashRate = mode === 'camp' && !eruption.active ? HUB_DASH_RATE : 1;
+    player.dashRate = mode === 'camp' && !eruption.active && !dojoTrial.active ? HUB_DASH_RATE : 1;
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
@@ -4880,8 +4994,8 @@ async function boot(): Promise<void> {
     }
     if (outside()) pension.update(dt, roomSample, player, Math.random);
     else pension.hide();
-    camp.quiet = eruption.active;
-    camp.update(dt, dialogue.open || eruption.active ? { ...sample, interact: false } : sample, player, world);
+    camp.quiet = eruption.active || dojoTrial.active;
+    camp.update(dt, dialogue.open || camp.quiet ? { ...sample, interact: false } : sample, player, world);
     if (eruption.active) {
       if (mode === 'camp') eruption.update(dt, player, world);
       else eruption.stop();
@@ -4894,6 +5008,12 @@ async function boot(): Promise<void> {
         eruptionRebuild = false;
       }
     }
+    if (dojoTrial.active) {
+      if (mode === 'camp') dojoTrial.update(dt, sample, player, world);
+      else dojoTrial.stop();
+      document.body.classList.toggle('trial-on', dojoTrial.active);
+      if (!dojoTrial.active) combat.givesXp = true;
+    } else if (dojoTrial.fade > 0) dojoTrial.fade = Math.max(0, dojoTrial.fade - dt * 2);
     if (trainer?.gone) trainer = null;
     // K.O. : retirés après leur fondu.
     wild = wild.filter((a) => a.deathT < DEATH_TIME);
@@ -4907,7 +5027,8 @@ async function boot(): Promise<void> {
       runHud.notify({ title: 'K.O.', text: `${fallen.pokemon?.name ?? '?'} est K.O. — ${player.pokemon?.name ?? '?'} prend le relais.`, art: fallen.speciesId, ko: true, color: 'var(--ink)' });
     } else if (player.deathT >= 0 && endT < 0 && relay < 0 && revivesFor(player) <= 0 && !team.some((m) => m.remote && m.deathT < 0)) {
       // Au Repaire, seul le duel d'une urne met l'équipe à terre : il est perdu, rien de plus.
-      if (mode === 'camp') endDuel('Ton équipe est à terre. Le visiteur retourne près de l’urne : reviens le défier.');
+      if (mode === 'camp' && dojoTrial.active) dojoTrial.lost();
+      else if (mode === 'camp') endDuel('Ton équipe est à terre. Le visiteur retourne près de l’urne : reviens le défier.');
       else defeat();
     }
     // Le duel s'arrête si l'on s'en va (au-delà de DUEL_LEAVE cases), ou si le camp a changé sous lui.
@@ -4992,14 +5113,14 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras()];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras()];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
     renderer.setWide(mode === 'camp' && Boolean(world.zones?.length) && inValley(player.x, player.y), frameDt);
     renderer.lift = eruption.lift;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : null;
-    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
+    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...dojoTrial.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
     document.body.classList.toggle('modal', paused());
@@ -5040,7 +5161,7 @@ async function boot(): Promise<void> {
     runHud.setRevives(mode === 'run' && level(save, 'revives') > 0 ? revives : null);
     // Au Repaire, les places : combien de Pokémon il loge sur combien, et ceux qui attendent qu'on
     // leur parle (retour de test : « avoir un moyen de voir combien t'as de place dans ton hub »).
-    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : campPlaces(), save.baies, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0, 'Baies');
+    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : dojoTrial.inside ? 'Le dojo' : campPlaces(), save.baies, Math.max(dojoTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
     else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade, camp.fade));
     if (frameDt > 0) fps += (1 / frameDt - fps) * 0.05;
     const name = player.info?.name ?? '…';
@@ -5082,6 +5203,7 @@ async function boot(): Promise<void> {
         },
         camp,
         eruption,
+        dojoTrial,
         /** Jeu en ligne : la scène reçue (invité), le décor de la salle (hôte), la session. */
         netDebug: () => ({ scene: hostScene, extras: runExtras().length, net, field }),
         /** Jeu en ligne, pour les tests à deux onglets (deux origines : deux sauvegardes) : héberger, rejoindre, partir. */

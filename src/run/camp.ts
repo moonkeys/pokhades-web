@@ -212,15 +212,20 @@ export const STATIONS: Record<Station, { id: number; type: string; title: string
     intro: 'Cinq étages, cinq terrains. Au sommet de chacun, un gardien. Monte, si tu l’oses.',
   },
   // Les référents des habitats (18 décembre 2026) : toujours là, ils lancent l'épreuve de leur habitat
-  // (`arg` : 1 + l'habitat, HABITATS). Chartor le premier, au pied du volcan (run/eruption.ts).
+  // (`arg` : 1 + l'habitat, HABITATS ; l'espèce et le titre de chacun dans TRIALS).
   trial: {
-    id: TRIAL_NPCS.fire,
-    type: 'fire',
-    title: 'Épreuve du volcan',
-    kicker: 'le gardien du volcan',
+    id: 0,
+    type: 'normal',
+    title: 'Épreuve',
+    kicker: 'le gardien de l’habitat',
     intro: '',
   },
 };
+/** Le nom de l'épreuve de chaque habitat : Chartor au volcan (run/eruption.ts), Mackogneur au dojo (run/dojotrial.ts). */
+const TRIALS: Record<keyof typeof TRIAL_NPCS, string> = { fire: 'Épreuve du volcan', fighting: 'Épreuves du dojo' };
+/** L'habitat d'un référent (`arg` : 1 + l'habitat). */
+const trialType = (arg = 1) => HABITATS[arg - 1].type as keyof typeof TRIAL_NPCS;
+const postTitle = (p: { station: Station; arg?: number }) => (p.station === 'trial' ? TRIALS[trialType(p.arg)] : STATIONS[p.station].title);
 
 /**
  * Le gardien d'un poste : le bâtisseur évolue avec le nombre d'aménagements
@@ -1462,7 +1467,7 @@ export class Camp {
       news.className = 'room-label camp-news';
       news.hidden = true;
       this.layer.append(news);
-      const id = station === 'visitor' && arg ? (craft.habitatLures?.[HABITATS[arg - 1].type]?.visitor ?? 0) : stationId(station, built, craft.nectar?.visitor, craft.candidates[arg ?? 0]?.species);
+      const id = station === 'visitor' && arg ? (craft.habitatLures?.[HABITATS[arg - 1].type]?.visitor ?? 0) : station === 'trial' ? TRIAL_NPCS[trialType(arg)] : stationId(station, built, craft.nectar?.visitor, craft.candidates[arg ?? 0]?.species);
       const wander = station === 'recruit' ? { home: spot, radius: 2.2, goal: spot, wait: Math.random() * 2 } : undefined;
       this.posts.push({ station, actor: this.spawn(id, spot, rest, ['Idle']), rest, news, arg, wander });
     }
@@ -2210,7 +2215,7 @@ export class Camp {
 
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.quiet ? '' : this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.quiet ? '' : this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${postTitle(n)}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;
@@ -2427,9 +2432,9 @@ export class Camp {
   }
 
   /** Allume le repère « ! » des postes qui ont du neuf, éteint les autres. */
-  setNews(news: ReadonlySet<string>): void {
+  setNews(news: ReadonlySet<string>, trials: ReadonlySet<string>): void {
     // (Le visiteur d'une urne du vallon n'est là qu'une fois arrivé : il a toujours sa pastille.)
-    for (const p of this.posts) p.news.hidden = !news.has(p.station) && !(p.station === 'visitor' && p.arg);
+    for (const p of this.posts) p.news.hidden = !(p.station === 'trial' ? trials.has(trialType(p.arg)) : news.has(p.station)) && !(p.station === 'visitor' && p.arg);
   }
 
   placeLabels(proj: Projector): void {
@@ -2464,7 +2469,7 @@ export class Camp {
     const out: PlanMark[] = [];
     for (const p of this.posts) {
       if (p.station === 'recruit' || p.station === 'visitor') continue;
-      out.push({ x: p.actor.x, y: p.actor.y, label: STATIONS[p.station].title, kind: 'post' });
+      out.push({ x: p.actor.x, y: p.actor.y, label: postTitle(p), kind: 'post' });
     }
     if (this.fire.x) out.push({ x: this.fire.x, y: this.fire.y, label: 'Feu de camp', kind: 'place' });
     if (this.ferries.length) for (const f of this.ferries) out.push({ x: f.stand.x, y: f.stand.y, label: 'Lokhlass', kind: 'place' });

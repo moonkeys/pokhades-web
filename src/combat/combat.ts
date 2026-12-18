@@ -409,6 +409,8 @@ export class Combat {
   /** Bilan de run (meta/runstats.ts) : PV ôtés à un ennemi par `by` (null : on ne sait pas qui), et PV perdus par un membre. */
   dealtBy: (by: Actor | null, amount: number) => void = () => {};
   taken: (member: Actor, amount: number) => void = () => {};
+  /** Les K.O. donnent de l'XP. Pas au dojo du vallon : le niveau pris s'effacerait en sortant, une évolution aussi. */
+  givesXp = true;
   /**
    * Ce qui se casse sans être un ennemi (arbres à baies, run/berries.ts) :
    * un coup porté en (x, y) avec une allonge en cases ; rend le point touché,
@@ -2040,7 +2042,7 @@ export class Combat {
     // Les dons de K.O. (Colère du Volcan, Vide, Ascendant…) partent de celui qui achève, ou du Pokémon mené.
     this.hooks.onKill(by ?? this.player, e, this.enemies);
     // XP : niveau de l'ennemi × 12 (EnemyAI.gd:1365), augmentée par Cendres.
-    if (!e.pokemon) return;
+    if (!e.pokemon || !this.givesXp) return;
     const xp = Math.max(1, Math.floor(e.pokemon.level * XP_MULTIPLIER * this.hooks.xpMult()));
     const earners = new Set(e.hitBy);
     if (by) earners.add(by);

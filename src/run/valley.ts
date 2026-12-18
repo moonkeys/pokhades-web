@@ -1564,6 +1564,9 @@ class Plot {
     this.put(TOWN_DECOR.crates, -29.4, 73.6);
     this.put(CAMP_PROPS.barrels[1], -28.4, 74);
     this.urnAt(-36.5, 69.4);
+    // Mackogneur, le maître du dojo (18 décembre 2026, run/dojotrial.ts) : au pied de la salle, à droite de sa porte, entre
+    // le tatami de l'urne et celui d'à côté. (Sous le portique, son toit lui passait sur la tête.)
+    this.home.trial = { x: -34, y: 68.3 };
   }
   /**
    * Falaise : le sanctuaire de la lune noire, avec les décors peints par le joueur (DARK_ART). On monte entre deux Absol

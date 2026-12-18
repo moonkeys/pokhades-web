@@ -87,9 +87,10 @@ export const SHOP_IDLER = 79;
 /**
  * Les référents des habitats du vallon (18 décembre 2026, demande du joueur : « un Pokémon référent pour chaque
  * habitat, lui il sera tout le temps là, tu lui parles et tu peux lancer une épreuve »), par type d'habitat.
- * Chartor, une tortue qui fume, veille sur le volcan (run/eruption.ts).
+ * Chartor, une tortue qui fume, veille sur le volcan (run/eruption.ts) ; Mackogneur tient la porte du dojo, et l'on
+ * finit par le battre (run/dojotrial.ts).
  */
-export const TRIAL_NPCS = { fire: 324 } as const;
+export const TRIAL_NPCS = { fire: 324, fighting: 68 } as const;
 
 export const CAMP_NPCS = { start: 149, team: 137, builder: 532, moves: 122, upgrades: 65, items: 52, online: 18, missions: 229, quests: 115, lore: 465, garden: 192, craft: 235, feats: 178 } as const;
 

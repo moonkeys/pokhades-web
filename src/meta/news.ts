@@ -71,7 +71,10 @@ export function campNews(save: Save, stations: readonly string[]): Set<string> {
   return new Set(stations.filter((s) => fresh(save, s).size > 0));
 }
 
-/** On vient d'ouvrir le poste : ce qui y est apparu est vu. */
-export function markSeen(save: Save, station: string): void {
-  save.newsSeen[station] = offer(save, station).join();
+/** On vient d'ouvrir le poste : ce qui y est apparu est vu (`only` : cet identifiant seul, un référent parmi d'autres). */
+export function markSeen(save: Save, station: string, only?: string): void {
+  if (only) {
+    const left = fresh(save, station);
+    save.newsSeen[station] = offer(save, station).filter((id) => id === only || !left.has(id)).join();
+  } else save.newsSeen[station] = offer(save, station).join();
 }
