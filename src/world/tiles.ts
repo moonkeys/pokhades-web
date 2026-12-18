@@ -439,6 +439,12 @@ export const DARK_ART = {
   tree: plate(0, 263, 83, 85, 82, 1, { glow: '255,70,60', glowAt: [59, 57, 32] }),
   altar: plate(0, 348, 46, 43, 42, 3, { glow: '190,110,255', glowAt: [23, 6, 28] }),
 } as const;
+/**
+ * L'arche du Cimetière (18 décembre 2026, run/ghosttrial.ts) : celle des Ténèbres, ses runes et ses veines repeintes en feu
+ * spectral (assets/atlas.ts, paintValley), dans la place libre à droite des Dragons. Derrière elle, la porte et la lune ;
+ * sans lueur à elle : fermée, elle est éteinte.
+ */
+export const GHOST_ARCH: SpriteDef = sprite(1760, PLATES_TOP, 109, 127, 102, 0);
 /** Le Sanctuaire psychique : le grand cristal sur son anneau, les colonnes à l'œil d'or et leurs sœurs brisées. */
 export const PSYCHIC_ART = {
   /** L'anneau gravé seul : le cristal flotte au-dessus (14 décembre 2026 : « le cristal là qui flotte, tu peux le faire flotter un peu »). */

@@ -1,9 +1,9 @@
 import { hash2 } from '../core/rng';
 import type { BiomeId } from '../data/species';
 import type { Ambiance } from './biomes';
-import { blobTile, findExits, type FlatDecor, type WorldMap } from './generate';
+import { blobTile, cleanThin, findExits, useGrid, type FlatDecor, type WorldMap } from './generate';
 import type { Paving } from './town';
-import { ARENA_BALL, BLOB, CAMP_PROPS, CAVE, DOJO_MAT, FENCES, FLOWERS, GYM, LAMP, LANE, LILIES, PROPS, TILE, TOWER, TOWN_DECOR, TREES, type Blob, type SpriteDef, type Tile } from './tiles';
+import { ALTAR_PROPS, ARENA_BALL, BLOB, CAMP_PROPS, CAVE, DARK_ART, DOJO_MAT, FENCES, FLOWERS, GHOST_ARCH, GRAVES, GROUND, GYM, LAMP, LANE, LILIES, PROPS, TILE, TOWER, TOWN_DECOR, TREES, VALLEY_ART, VOLCANIC, VOLCANO, type Blob, type SpriteDef, type Tile } from './tiles';
 
 // L'arène d'un champion (ajout, retour de test : « de vraies arènes, un endroit
 // précis pour chaque boss, toujours le même pour chaque biome… un cercle » ;
@@ -358,8 +358,18 @@ function buildGym(world: WorldMap, dojo = false): void {
   objects.sort((a, b) => a.y - b.y);
 
   // On arrive sur le paillasson ; la zone atteignable et les sorties se recalculent sur la salle.
-  const spawn = { x: cc + 0.5, y: Y1 + 0.9 };
-  const reachable = new Uint8Array(N);
+  closeRoom(world, { walk, blocked, objects, paving, spawn: { x: cc + 0.5, y: Y1 + 0.9 }, hub: { x: cc + 0.5, y: hy } });
+  if (!dojo) world.exits = findExits(W, H, world.reachable, world.water, 'S');
+  world.layoutName = dojo ? 'Dojo du vallon' : `Arène d'intérieur ${W}×${H}`;
+  if (dojo) world.ambiance = DOJO_AMBIANCE;
+}
+
+/** Une carte refaite en salle close : on ne garde de la clairière que sa taille. Aucune sortie, à l'appelant d'en chercher. */
+function closeRoom(world: WorldMap, room: { walk: Uint8Array; blocked: ArrayLike<number>; objects: WorldMap['objects']; paving: Paving[]; spawn: { x: number; y: number }; hub: { x: number; y: number } }): void {
+  const { w: W, h: H } = world;
+  const { walk, blocked, spawn } = room;
+  const idx = (x: number, y: number) => y * W + x;
+  const reachable = new Uint8Array(W * H);
   const queue = [idx(Math.floor(spawn.x), Math.floor(spawn.y))];
   reachable[queue[0]] = 1;
   while (queue.length) {
@@ -391,7 +401,7 @@ function buildGym(world: WorldMap, dojo = false): void {
   world.cliff = null;
   world.cliff2 = null;
   world.stairs = [];
-  world.objects = objects;
+  world.objects = room.objects;
   world.flat = [];
   world.lilies = [];
   world.fountains = [];
@@ -400,13 +410,11 @@ function buildGym(world: WorldMap, dojo = false): void {
   world.chest = null;
   world.cave = null;
   world.front = null;
-  world.paving = paving;
+  world.paving = room.paving;
   world.spawn = spawn;
-  world.hub = { x: cc + 0.5, y: hy };
+  world.hub = room.hub;
   world.entrySide = 'S';
-  world.exits = dojo ? [] : findExits(W, H, reachable, world.water, 'S');
-  world.layoutName = dojo ? 'Dojo du vallon' : `Arène d'intérieur ${W}×${H}`;
-  if (dojo) world.ambiance = DOJO_AMBIANCE;
+  world.exits = [];
 }
 
 /** La lumière du dojo : des torches dans une salle de bois. */
@@ -420,6 +428,134 @@ export function dojoRoom(world: WorldMap): WorldMap {
   buildGym(world, true);
   return world;
 }
+
+/** L'Envers : presque rien n'y luit (run/ghosttrial.ts pose le noir par-dessus, sauf autour de soi). */
+const UNDER_AMBIANCE: Ambiance = { tint: '#5a6ab8', tintAlpha: 0.45, light: '#8fb0ff', lightAlpha: 0.04, desat: 0.35, vignette: 0.3, particles: 'wisps', night: 0.7 };
+
+/**
+ * L'Envers (18 décembre 2026, run/ghosttrial.ts ; « il faut que le portail s'ouvre, et ça t'emmène quelque part ») : le
+ * cimetière de l'autre côté, une île de cendre dans le noir, son arche au milieu. Des stèles, des arbres morts, des
+ * gargouilles et des bouts de grille, semés au hasard (`seed`) : on ne l'apprend pas par cœur. `world` : une arène du
+ * Village, refaite en entier.
+ */
+export function underRoom(world: WorldMap, seed: number): WorldMap {
+  const { w: W, h: H } = world;
+  const N = W * H;
+  const idx = (x: number, y: number) => y * W + x;
+  const cc = Math.floor(W / 2);
+  const cy = Math.round(H / 2);
+  const walk = new Uint8Array(N);
+  for (let y = 2; y < H - 2; y++)
+    for (let x = 2; x < W - 2; x++) {
+      const a = Math.atan2(y + 0.5 - cy, x + 0.5 - cc);
+      // Un bord qui ondule, sans île à part.
+      const r = 1 + 0.07 * Math.sin(a * 5 + seed) + 0.05 * Math.sin(a * 9 + seed * 2.3);
+      if (Math.abs((x + 0.5 - cc) / (21 * r)) ** 2.6 + Math.abs((y + 0.5 - cy) / (14.5 * r)) ** 2.6 < 1) walk[idx(x, y)] = 1;
+    }
+  const blocked = walk.map((v) => (v ? 0 : 1));
+  const objects: WorldMap['objects'] = [];
+  // L'arche, au milieu ; on en sort devant. (Ses sept cases barrent, la porte comprise : on la prend par devant.)
+  const hub = { x: cc + 0.5, y: cy + 0.98 };
+  objects.push({ sprite: GHOST_ARCH, x: hub.x * TILE, y: Math.round(hub.y * TILE), fades: true });
+  for (let x = cc - 3; x <= cc + 3; x++) blocked[idx(x, cy)] = 1;
+  const props: { sp: SpriteDef; n: number; gap: number }[] = [
+    { sp: GRAVES[0], n: 16, gap: 2.6 },
+    { sp: GRAVES[1], n: 16, gap: 2.6 },
+    { sp: ALTAR_PROPS.tall, n: 4, gap: 3.4 },
+    { sp: DARK_ART.tree, n: 3, gap: 4.5 },
+    { sp: DARK_ART.spire, n: 5, gap: 3.4 },
+    { sp: TREES.dead[0], n: 6, gap: 3 },
+    { sp: VALLEY_ART.crystals[0], n: 4, gap: 3 },
+  ];
+  const taken: { x: number; y: number; gap: number }[] = [];
+  let h = seed;
+  for (const { sp, n, gap } of props)
+    for (let done = 0, tries = 0; done < n && tries < 60 * n; tries++) {
+      const x = 4 + Math.floor(hash2(h++, 7, seed) * (W - 8));
+      const y = 4 + Math.floor(hash2(h++, 11, seed) * (H - 8));
+      // Autour de la porte, rien : on en part vite, on y revient vite.
+      if (Math.hypot((x - cc) / 1.2, y - cy) < 5.5 || taken.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.2) < Math.max(gap, p.gap))) continue;
+      const half = Math.max(1, Math.round(sp.trunk));
+      const x0 = x - Math.floor(half / 2);
+      // Pas au bord : rien ne doit y enfermer un passage.
+      if (![-2, -1, 0, 1, 2].every((dy) => [-2, 0, 2].every((dx) => walk[idx(x + dx, y + dy)]))) continue;
+      objects.push({ sprite: sp, x: half % 2 ? x * TILE + TILE / 2 : x * TILE, y: (y + 1) * TILE - 1, fades: sp.rect[3] > 40 });
+      for (let i = 0; i < half; i++) blocked[idx(x0 + i, y)] = 1;
+      taken.push({ x, y, gap });
+      done++;
+    }
+  objects.sort((a, b) => a.y - b.y);
+  // De la cendre ; des dalles de basalte devant la porte, en parvis.
+  const paved = (x: number, y: number) => Math.hypot((x + 0.5 - hub.x) / 5, (y + 0.5 - cy - 1.5) / 3) < 1;
+  const paving: Paving[] = [
+    { mask: walk.map((v) => (v ? 0 : 1)), tile: GYM.void },
+    { mask: walk.map((v, i) => (v && !paved(i % W, Math.floor(i / W)) ? 1 : 0)), tile: GROUND.ash[0] },
+    ...VALLEY_ART.paving.dark.map((tile, k) => ({ mask: walk.map((v, i) => (v && paved(i % W, Math.floor(i / W)) && (Math.floor(i / W) % 2) * 2 + (i % W % 2) === k ? 1 : 0)), tile })),
+  ];
+  closeRoom(world, { walk, blocked, objects, paving, spawn: { x: hub.x, y: hub.y + 1.3 }, hub });
+  world.decals = [];
+  world.layoutName = 'L’Envers du Cimetière';
+  world.ambiance = UNDER_AMBIANCE;
+  return world;
+}
+
+/** Une case (dx, dy depuis le pied du volcan, VOLCANO) que son cône cache. Il s'évase jusqu'à mi-pied, puis se referme devant. */
+const underCone = (dx: number, dy: number): boolean => {
+  const [x, y] = [Math.abs(dx + 0.5), dy + 0.5];
+  return y > -8.6 && y < 0.3 && x < (y > -1.5 ? 5.3 - (y + 1.5) * 2.2 : 5.3 - (-1.5 - y) * 0.62);
+};
+/** Le lac de lave au pied du volcan : tout autour du cône, ses coulées s'y jettent. `w` : l'ondulation de son bord (-1 à 1). */
+export const moat = (dx: number, dy: number, w: number): boolean => Math.hypot((dx + 0.5) / (7.5 + w * 0.6), (dy + 1.7) / (4 + w * 0.3)) < 1 && !underCone(dx, dy);
+
+/** Le terrain de l'Éruption : le rouge du brasier, qui vient de la lave tout autour. */
+const CRATER_AMBIANCE: Ambiance = { tint: '#ff7a4a', tintAlpha: 0.22, light: '#ffb070', lightAlpha: 0.06, desat: 0, vignette: 0.25, particles: 'embers', night: 0.4 };
+
+/**
+ * Le terrain de l'Éruption (18 décembre 2026, run/eruption.ts ; « tout le terrain s'agrandit, un terrain un peu imaginaire, et
+ * le volcan lâche des trucs tout autour ») : une grande plaine de roche dans une mer de lave, le volcan au milieu, dont on
+ * fait le tour. `hub` est le pied du cône. `world` : une arène du Village, refaite en entier.
+ */
+export function craterRoom(world: WorldMap): WorldMap {
+  const { w: W, h: H } = world;
+  const N = W * H;
+  const cc = Math.floor(W / 2);
+  const cy = Math.floor(H / 2);
+  const hub = { x: cc + 0.5, y: cy + 2 };
+  const land = new Uint8Array(N);
+  const lava = new Uint8Array(N);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const a = Math.atan2(y + 0.5 - cy, x + 0.5 - cc);
+      const r = 1 + 0.05 * Math.sin(a * 4 + 1) + 0.04 * Math.sin(a * 9 + 2);
+      const rock = Math.abs((x + 0.5 - cc) / (CRATER.rx * r)) ** 2.4 + Math.abs((y + 0.5 - cy) / (CRATER.ry * r)) ** 2.4 < 1;
+      if (!rock || moat(x - cc, y - cy - 2, Math.sin(x * 1.1) * Math.cos(y * 0.9))) lava[y * W + x] = 1;
+      land[y * W + x] = 1;
+    }
+  useGrid(W, H);
+  cleanThin(lava, () => false);
+  const walk = lava.map((v, i) => (v || underCone((i % W) - cc, Math.floor(i / W) - cy - 2) ? 0 : 1));
+  const objects: WorldMap['objects'] = [{ sprite: VOLCANO.awake, x: hub.x * TILE, y: hub.y * TILE, fades: true }];
+  // Ses rochers, au large : jamais contre la berge.
+  for (let y = 2; y < H - 2; y++)
+    for (let x = 2; x < W - 2; x++) {
+      if (hash2(x, y, 183) > 0.05 || ![-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => lava[(y + dy) * W + x + dx]))) continue;
+      objects.push({ sprite: VOLCANIC.rocks[Math.floor(hash2(x, y, 184) * VOLCANIC.rocks.length)], x: (x + 0.5) * TILE, y: (y + 0.85) * TILE, fades: false });
+    }
+  objects.sort((a, b) => a.y - b.y);
+  closeRoom(world, { walk, blocked: walk.map((v) => (v ? 0 : 1)), objects, paving: [], spawn: { x: hub.x, y: hub.y + 5.5 }, hub });
+  // (closeRoom fait du sol un chemin, et un chemin passe devant les allées.)
+  world.path.fill(0);
+  world.lanes = [{ mask: land, fill: VOLCANIC.floor }];
+  world.decals = [];
+  for (let i = 0; i < N; i++) if (lava[i]) world.decals.push({ tile: blobTile(lava, i % W, Math.floor(i / W), BLOB.lava), x: i % W, y: Math.floor(i / W) });
+  world.lava = lava;
+  world.chimneys = [{ x: hub.x * TILE, y: (hub.y - 7.2) * TILE, color: '#6b5a58', size: 2.1 }];
+  world.layoutName = 'Le volcan réveillé';
+  world.ambiance = CRATER_AMBIANCE;
+  return world;
+}
+/** Ses demi-axes (cases). */
+export const CRATER = { rx: 21, ry: 14.5 } as const;
 
 /**
  * La tour du temple (run/room.ts, special `temple` ; meta/temple.ts, TEMPLE_FLOORS). Retour du 27

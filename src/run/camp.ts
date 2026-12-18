@@ -221,8 +221,8 @@ export const STATIONS: Record<Station, { id: number; type: string; title: string
     intro: '',
   },
 };
-/** Le nom de l'épreuve de chaque habitat : Chartor au volcan (run/eruption.ts), Mackogneur au dojo (run/dojotrial.ts). */
-const TRIALS: Record<keyof typeof TRIAL_NPCS, string> = { fire: 'Épreuve du volcan', fighting: 'Épreuves du dojo' };
+/** Le nom de l'épreuve de chaque habitat : Chartor au volcan (run/eruption.ts), Mackogneur au dojo (run/dojotrial.ts), Ectoplasma au portail (run/ghosttrial.ts). */
+const TRIALS: Record<keyof typeof TRIAL_NPCS, string> = { fire: 'Épreuve du volcan', fighting: 'Épreuves du dojo', ghost: 'Le portail de l’Envers' };
 /** L'habitat d'un référent (`arg` : 1 + l'habitat). */
 const trialType = (arg = 1) => HABITATS[arg - 1].type as keyof typeof TRIAL_NPCS;
 const postTitle = (p: { station: Station; arg?: number }) => (p.station === 'trial' ? TRIALS[trialType(p.arg)] : STATIONS[p.station].title);
@@ -561,6 +561,8 @@ export class Camp {
   private ferries: { stand: Spot; dir: number; boat: Spot; actor: Actor }[] = [];
   /** La rive où il attend (indice dans `ferries`) : un seul Lokhlass à la fois, du côté du joueur. */
   private berth = 0;
+  /** Le pied de l'arche du Cimetière, s'il est bâti (run/ghosttrial.ts). */
+  portal: Spot | null = null;
   /** Les mannequins du Tatami qu'aucun habitant ne frappe (pied, en cases). */
   private idleDummies: Spot[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
@@ -654,6 +656,7 @@ export class Camp {
     this.ferries = [];
     this.berth = 0;
     this.valleySpots = [];
+    this.portal = null;
     this.idleDummies = [];
     this.atFerry = -1;
     this.crossing = null;
@@ -1461,6 +1464,7 @@ export class Camp {
       if (!h.urn || !l || l.left > 0) continue;
       posts.push(['visitor', place.freeSpot(Math.floor(h.urn.x - 1.5), Math.floor(h.urn.y) + 1, 3), 0, 1 + HABITATS.indexOf(h.habitat)]);
     }
+    this.portal = valleyHomes.find((h) => h.portal)?.portal ?? null;
     for (const h of valleyHomes) if (h.trial) posts.push(['trial', h.trial, 0, 1 + HABITATS.indexOf(h.habitat)]);
     for (const [station, spot, rest, arg] of posts) {
       const news = document.createElement('div');

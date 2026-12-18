@@ -1,4 +1,4 @@
-import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GYM, LANE, PLATES, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, DARK_ART, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GHOST_ARCH, GYM, LANE, PLATES, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 import { useLavaTexture } from '../render/lavaflow';
 
@@ -200,6 +200,10 @@ function paintValley(g: CanvasRenderingContext2D): void {
   g.drawImage(g.canvas, ...shroom[0], ...shroom[1]);
   const violet = ['#35195e', '#6a3bb0', '#a474ec', '#d9b8ff', '#f6ecff'];
   [CAVE.crystal.rect, PROPS.iceCrystals[1].rect].forEach((rect, k) => recolor(rect, [VALLEY_ART.crystals[k].rect[0], VALLEY_ART.crystals[k].rect[1]], violet));
+  // L'arche du Cimetière : celle des Ténèbres, ses traits de couleur seuls (la pierre est grise).
+  const { arch } = DARK_ART;
+  g.drawImage(g.canvas, ...arch.rect, ...GHOST_ARCH.rect);
+  recolor(arch.rect, [GHOST_ARCH.rect[0], GHOST_ARCH.rect[1]], ['#123f5c', '#1f86b0', '#58d6f0', '#d8fbff'], (r, gr, b) => Math.max(r, gr, b) - Math.min(r, gr, b) > 45);
   // Ténèbres, Dragon et Psy : le cercle runique, les traits seuls, sans son dallage vert.
   const rune = (r: number, gr: number, b: number) => b > 150 && b > gr * 0.85 && b > r;
   const runes: Record<keyof typeof VALLEY_ART.circles, readonly string[]> = { dark: ['#5c1236', '#a81f52', '#f0508a'], psychic: ['#7a3fc0', '#b57cf0', '#ecd2ff'], dragon: ['#8a5a12', '#d69a2c', '#ffe08a'] };

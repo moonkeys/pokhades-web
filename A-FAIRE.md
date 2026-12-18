@@ -27,7 +27,7 @@ gemmes des dragons, le duel du Tatami.
 Précisé le 18 décembre 2026 : « à chaque fois qu'on a un Pokémon, il y a un Pokémon référent pour chaque habitat. Lui, il
 sera tout le temps là, tu lui parles et tu peux lancer une épreuve en mini-jeu ». Chaque habitat a un élément avec lequel on
 interagit, qui s'ouvre sur une épreuve :
-- Spectre : le portail du Cimetière s'ouvre après une mission, et mène ailleurs.
+- Spectre : le portail du Cimetière s'ouvre après une mission, et mène ailleurs. **Fait** (Ectoplasma, `run/ghosttrial.ts`).
 - Psy : une tombe, ou le cristal, mène à un souterrain et à une autre épreuve.
 - Combat : le dojo s'ouvre par un combat, puis des épreuves. **Fait** (Mackogneur, `run/dojotrial.ts`).
 - La ferme (Normal), la Centrale (Électrik), la grotte de l'Éboulis et la mine (Roche, Acier) : chacun son élément.
@@ -35,16 +35,19 @@ interagit, qui s'ouvre sur une épreuve :
 Le cadre est posé avec la première, le volcan : `ValleyHome.trial` (où se tient le référent), `TRIAL_NPCS` (son espèce), le
 poste `trial` du camp, `Save.trials` (record, victoires, paie une fois par run), la bande `.trial-hud`. Le dojo y
 ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.enter`, `exit`) : de quoi faire le souterrain des Psy
-et l'autre côté du portail. Restent les seize autres ; le portail du Cimetière est le plus parlant.
+(main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Restent les quinze autres.
 
 À juger en jeu, le dojo (18 décembre 2026, README) : la force du maître (`MASTER_ATK`, `MASTER_BARS`), le compte des mannequins
 (40 s), et l'arène de roche qui jaillit dans la salle quand le maître entre en lice. On y entre seul, sans ses invités en ligne.
 
-À juger en jeu, l'Éruption (18 décembre 2026, README) : la difficulté (trois cœurs, une minute ; sur deux parties,
-un joueur simulé qui esquive a gagné l'une et perdu l'autre), la paie, la musique du Conseil. En ligne, seul celui qui la lance la voit.
+À juger en jeu, l'Éruption (18 décembre 2026, README) : la difficulté sur le terrain agrandi (sur quatre parties, un joueur simulé
+qui esquive en a gagné trois), la lecture des braises et des pièges, la paie. On y va seul, sans ses invités en ligne.
+
+À juger en jeu, l'Envers (18 décembre 2026, README) : le noir (trop, pas assez ?), le pas des spectres (`PACE`), le nombre d'âmes
+pour que le retour compte (`SOULS_MIN`), la recherche des feux follets.
 
 À juger en jeu (18 décembre 2026, README) : le Perchoir sans neige jusqu'au coin nord-est, la montagne qui finit sur ses
-falaises, le lagon de l'Eau au sud-ouest, la Dune plus haute, le pont et ses flambeaux, la barrière de rochers en mer, le
+falaises, le lagon de l'Eau au sud-ouest, la Dune plus haute, le pont, la barrière de rochers en mer, le
 volcan plus au nord. Agrandir le volcan lui-même voudrait une image plus grande (le pixel art ne s'agrandit pas bien).
 
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations

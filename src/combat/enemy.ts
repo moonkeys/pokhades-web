@@ -212,8 +212,12 @@ export class EnemyBrain {
     return (this.actor.role === 'wild' ? WILD_COOLDOWN : ATTACK_COOLDOWN * (this.actor.role === 'boss' ? ACE_COOLDOWN_MULT : BOSS_COOLDOWN_MULT) * rage) * this.actor.cooldownMult;
   }
 
+  /** Portée au contact, raccourcie au dojo (Actor.reachCap). */
+  private get melee(): number {
+    return Math.min(this.actor.reachCap, ATTACK_RANGE);
+  }
   get attackRange(): number {
-    return this.ranged ? RANGED_RANGE : ATTACK_RANGE;
+    return Math.min(this.actor.reachCap, this.ranged ? RANGED_RANGE : ATTACK_RANGE);
   }
 
   /** Durée totale de l'anticipation en cours (pour le rendu). */
@@ -298,7 +302,7 @@ export class EnemyBrain {
       a.steerVy = this.chargeDy * CHARGE_SPEED * mon.speedMult;
       const t = this.findTarget(team, combat, world);
       // Arrivé au contact : la ruée s'arrête et le coup part sans nouvelle anticipation.
-      if (t && Math.hypot(t.x - a.x, t.y - a.y) <= ATTACK_RANGE * 0.9) {
+      if (t && Math.hypot(t.x - a.x, t.y - a.y) <= this.melee * 0.9) {
         this.chargeT = 0;
         this.stop();
         this.doAttack(t, combat);
@@ -349,13 +353,13 @@ export class EnemyBrain {
         // le laissait fuir contre le mur sans jamais riposter.
         // Un Pokémon de champion ne recule pas (retour de test du 17 novembre 2026 : « il recule,
         // et après il attaque ») : il tient sa position et tire.
-        if (d < KITE_MIN && !this.cornered() && this.actor.role === 'wild') this.flee(target, 0.95);
+        if (d < KITE_MIN && a.reachCap === Infinity && !this.cornered() && this.actor.role === 'wild') this.flee(target, 0.95);
         else if (d < KITE_MIN) this.holdAndAttack(target);
-        else if (d > RANGED_RANGE) this.approach(target, 1, dt, world);
+        else if (d > this.attackRange) this.approach(target, 1, dt, world);
         else this.holdAndAttack(target);
         break;
       case 'charger':
-        if (d <= ATTACK_RANGE) this.holdAndAttack(target);
+        if (d <= this.melee) this.holdAndAttack(target);
         else if (d < CHARGE_RANGE && this.attackT <= 0) {
           this.chargePending = true;
           this.startWindup(target, CHARGE_WINDUP);
@@ -364,7 +368,7 @@ export class EnemyBrain {
       case 'skirmisher':
         if (this.retreatT > 0) {
           if (d < SKIRMISH_RETREAT_DIST) this.flee(target, 1.1);
-        } else if (d > ATTACK_RANGE) this.approach(target, 1.15, dt, world);
+        } else if (d > this.melee) this.approach(target, 1.15, dt, world);
         else this.holdAndAttack(target);
         break;
       case 'support':
@@ -591,7 +595,7 @@ export class EnemyBrain {
    */
   private choose(dist: number): Move | null {
     if (this.actor.role === 'wild') return null;
-    const near = dist <= ATTACK_RANGE * RANGE_SLACK;
+    const near = dist <= this.melee * RANGE_SLACK;
     const ok = this.offense().filter((m) => near || m.damageClass === 'special');
     if (!ok.length) return null;
     let m = ok[Math.floor(Math.random() * ok.length)];
@@ -706,7 +710,7 @@ export class EnemyBrain {
       return;
     }
     // Qui se colle à lui prend un coup (retour de test : « je l'attaque en boucle, il ne réagit pas »).
-    const close = team.find((m) => m.pokemon && !m.pokemon.fainted && m.deathT < 0 && Math.hypot(m.x - a.x, m.y - a.y) <= ATTACK_RANGE);
+    const close = team.find((m) => m.pokemon && !m.pokemon.fainted && m.deathT < 0 && Math.hypot(m.x - a.x, m.y - a.y) <= this.melee);
     if (close && this.attackT <= 0) {
       this.doAttack(close, combat);
       return;

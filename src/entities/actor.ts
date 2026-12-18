@@ -183,6 +183,11 @@ export class Actor {
    * plus fréquentes, coups plus rapprochés (enemy.ts), et une lueur rouge (renderer).
    */
   enraged = false;
+  /**
+   * Portée la plus longue de ses attaques (cases). Sans limite partout, sauf au dojo du vallon, où l'on se bat au corps à
+   * corps, élèves et maître compris (main.ts ; retour du 18 décembre 2026 : « il faut vraiment être au corps à corps »).
+   */
+  reachCap = Infinity;
   /** Caché dans l'herbe haute : ni dessiné, ni visé par les tirs. */
   hidden = false;
   /**

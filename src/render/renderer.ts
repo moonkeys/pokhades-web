@@ -896,7 +896,8 @@ export class Renderer {
    * intérieur pour la portée minimale des grosses attaques spéciales.
    */
   private drawRangeRing(player: Actor, combat: Combat, alpha: number): void {
-    if (!player.pokemon?.moves.length || player.swimming) return;
+    // (Au corps à corps imposé, l'anneau ne dit rien : « les rayons d'action, on s'en fout ».)
+    if (!player.pokemon?.moves.length || player.swimming || player.reachCap < Infinity) return;
     const b = this.bctx;
     const k = this.k;
     const cx = (lerp(player.prevX, player.x, alpha) * TILE - this.camX) * k;

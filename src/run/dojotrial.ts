@@ -7,6 +7,7 @@ import type { CombatFx } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
 import { TILE } from '../world/tiles';
 import { drawDummy } from './shop';
+import { trialHud, type TrialHud } from './trialhud';
 
 // L'épreuve du Tatami (18 décembre 2026, demande du joueur : « par exemple dojo, le dojo s'ouvre avec le combat et
 // là tu as des épreuves, t'as un truc à faire »). Mackogneur garde la porte de la salle au toit rouge : on accepte, elle
@@ -35,7 +36,7 @@ const PUPILS = [56, 66, 236, 296, 447];
 const MASTER_LEVELS = 0;
 const MASTER_BARS = 2;
 /** Il retient ses coups : à pleine force, un seul emportait la moitié des PV d'un Pokémon de base (130 d'Attaque). */
-const MASTER_ATK = 0.5;
+const MASTER_ATK = 0.42;
 /** Le fondu de la porte, l'annonce d'une épreuve, et la pause après la victoire (s). */
 const FADE = 0.45;
 const CALL = 2.2;
@@ -94,36 +95,14 @@ export class DojoTrial {
   /** On a quitté le paillasson depuis l'arrivée : y revenir propose de partir. */
   private strayed = false;
   private room: WorldMap | null = null;
-  private readonly hud: HTMLElement;
-  private readonly pips: HTMLElement;
-  private readonly count: HTMLElement;
-  private readonly gauge: HTMLElement;
-  private readonly bar: HTMLElement;
-  private readonly prompt: HTMLElement;
+  private readonly hud: TrialHud;
 
   constructor(
     parent: HTMLElement,
     private readonly fx: CombatFx,
     private readonly hooks: DojoTrialHooks,
   ) {
-    const el = (tag: string, cls: string, to: HTMLElement, text = '') => {
-      const e = document.createElement(tag);
-      e.className = cls;
-      e.textContent = text;
-      to.append(e);
-      return e;
-    };
-    this.hud = el('div', 'trial-hud', parent);
-    this.hud.hidden = true;
-    const who = el('div', 'who', this.hud);
-    this.pips = el('span', 'trial-hearts', who);
-    el('span', 'da-tape', who, 'LE DOJO');
-    this.count = el('span', 'da-stamp', who);
-    this.gauge = el('div', 'da-gauge', this.hud);
-    this.bar = el('b', '', this.gauge);
-    this.prompt = el('div', 'shop-prompt da-paper', parent);
-    this.prompt.hidden = true;
-    el('div', 'shop-hint', this.prompt, '[E] Quitter le dojo');
+    this.hud = trialHud(parent, 'LE DOJO');
   }
 
   get active(): boolean {
@@ -155,8 +134,8 @@ export class DojoTrial {
     this.npcs.length = 0;
     this.dummies = [];
     this.foes = [];
-    this.hud.hidden = true;
-    this.prompt.hidden = true;
+    this.hud.root.hidden = true;
+    this.hud.ask('');
   }
 
   /** Le joueur est à terre. */
@@ -174,7 +153,7 @@ export class DojoTrial {
       if (this.t < FADE) return;
       this.room = this.hooks.enter();
       this.seat(this.room);
-      this.hud.hidden = false;
+      this.hud.root.hidden = false;
       return this.call(0);
     }
     if (this.phase === 'leave') {
@@ -198,7 +177,7 @@ export class DojoTrial {
     const onMat = Math.abs(player.x - c.x) < 1.6 && player.y > c.y + 6.1;
     if (!onMat) this.strayed = true;
     const atMat = this.strayed && onMat && this.phase !== 'bow' && player.deathT < 0;
-    this.prompt.hidden = !atMat;
+    this.hud.ask(atMat ? '[E] Quitter le dojo' : '');
     if (atMat && input.interact) {
       this.gone = true;
       return this.end(false);
@@ -256,7 +235,8 @@ export class DojoTrial {
     let bd = reach;
     if (this.phase !== 'dummies') return null;
     for (const d of this.dummies) {
-      const l = Math.hypot(d.x - x, d.y - 0.4 - y);
+      // (De son pied à son ventre : au corps à corps, frappé par en dessous, il était hors de portée.)
+      const l = Math.hypot(d.x - x, Math.max(0, Math.abs(d.y - 0.3 - y) - 0.3));
       if (l <= bd) {
         bd = l;
         best = d;
@@ -317,7 +297,7 @@ export class DojoTrial {
     this.won = won;
     this.phase = 'leave';
     this.t = 0;
-    this.prompt.hidden = true;
+    this.hud.ask('');
     sfx('doorExit');
   }
 
@@ -357,10 +337,10 @@ export class DojoTrial {
   private refresh(): void {
     const done = this.won ? 3 : this.stage;
     const set = (e: HTMLElement, s: string) => e.textContent !== s && (e.textContent = s);
-    set(this.pips, '●'.repeat(done) + '○'.repeat(3 - done));
-    set(this.count, this.phase === 'dummies' ? `${this.broken}/${DUMMIES} · ${Math.max(0, Math.ceil(DUMMY_TIME - this.t))} s` : clock(this.time));
-    this.hud.hidden = this.phase === 'master';
+    set(this.hud.marks, '●'.repeat(done) + '○'.repeat(3 - done));
+    set(this.hud.count, this.phase === 'dummies' ? `${this.broken}/${DUMMIES} · ${Math.max(0, Math.ceil(DUMMY_TIME - this.t))} s` : clock(this.time));
+    this.hud.root.hidden = this.phase === 'master';
     const left = this.phase === 'dummies' ? 1 - this.t / DUMMY_TIME : this.phase === 'pupils' ? this.foes.filter((f) => f.deathT < 0).length / this.foes.length : 1;
-    this.bar.style.width = `${Math.max(0, left) * 100}%`;
+    this.hud.bar.style.width = `${Math.max(0, left) * 100}%`;
   }
 }

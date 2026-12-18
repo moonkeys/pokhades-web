@@ -1,21 +1,30 @@
 import { sfx } from '../audio/audio';
-import type { Actor } from '../entities/actor';
+import { loadSheet } from '../assets/pmd';
+import { TRIAL_NPCS } from '../data/species';
+import { Actor } from '../entities/actor';
+import type { InputSample } from '../input/input';
 import type { CombatFx } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
 import { TILE, VOLCANIC } from '../world/tiles';
+import { trialHud, type TrialHud } from './trialhud';
 
 // ── L'Éruption, l'épreuve du volcan (18 décembre 2026) ───────────────────────────────────────────
 // Demande du joueur : « un Pokémon référent pour chaque habitat […] tu lui parles et tu peux lancer une
 // épreuve en mini-jeu […] le volcan qui rentre en éruption, un truc stylé ». Première des épreuves des
 // habitats : on parle à Chartor, au pied du cône, et le volcan se réveille pour de bon.
 //
-// Une minute à tenir sur l'île, avec trois cœurs :
-//   - les bombes sortent du cratère, montent en cloche et retombent sur leur marque. On les suit des yeux
-//     d'un bout à l'autre (pas de pluie venue de nulle part) ;
+// Retour du même jour : « tout le terrain s'agrandit, un terrain un peu imaginaire, et le volcan lâche des trucs tout autour.
+// Il faut récupérer les braises ; et des fois c'est pas des braises, c'est des pièges ». On se bat donc sur une carte à part
+// (world/arena.ts, craterRoom) : l'île pousse sous les pieds, la roche gagne sur la lave, et le volcan est au milieu.
+//
+// Une minute à tenir, avec trois cœurs. Tout sort du cratère, monte en cloche et retombe sur sa marque (pas de pluie venue de
+// nulle part), et se lit à sa couleur :
+//   - les braises, en or : on les ramasse avant qu'elles ne refroidissent. Tenir suffit pour gagner, elles font le score ;
+//   - les roches, en rouge : elles éclatent en touchant le sol ;
+//   - les pièges, en violet : une braise noire, qui se pose là où elles tombent, bat, et saute. Y toucher la fait sauter ;
 //   - les failles : une fêlure court au sol, rougit, puis crache sa lave d'un bout à l'autre ;
-//   - les salves, dans les vingt dernières secondes : un anneau de bombes se referme autour du joueur.
-// Une bombe qui éclate laisse souvent une braise, qui refroidit vite : tenir suffit pour gagner, les braises
-// font le score. C'est ce qui oblige à retourner là où ça tombe, au lieu de tourner au large.
+//   - les bouquets, deux fois : une volée de braises d'un coup, mêlée de pièges ;
+//   - les salves, dans les vingt dernières secondes : un anneau de roches se referme autour du joueur.
 //
 // Rien ici ne touche aux PV du Pokémon : l'épreuve a ses cœurs à elle, et l'on ne tombe pas K.O. au Repaire.
 // L'esquive vaut comme en combat (un dash traverse tout), mais main.ts rend au dash sa lenteur de run : au
@@ -23,7 +32,10 @@ import { TILE, VOLCANIC } from '../world/tiles';
 
 /** Durée de l'épreuve (s), et de ce qui la précède (le grondement, le compte à rebours) et la suit. */
 export const ERUPTION_TIME = 60;
-const WARN = 3.6;
+const WARN = 4.2;
+/** Le temps (s) que met la roche à gagner sur la lave : personne ne bouge. */
+const GROW = 2.2;
+const FADE = 0.45;
 const OUTRO = 3.2;
 const HEARTS = 3;
 /** Après un coup, le temps (s) où rien ne touche. */
@@ -32,13 +44,18 @@ const MERCY = 1.4;
 const FLAT = 0.55;
 /** Le cratère, au-dessus du pied du cône (cases) : VOLCANO, 106 px au-dessus de son pied. */
 const CRATER_H = 6.6;
-/** L'arène : l'ellipse (cases) où tombent les bombes, autour du milieu de l'île ; au-delà de LEAVE, on abandonne. */
-const ARENA = { rx: 9.6, ry: 6.2 } as const;
-const LEAVE = 1.45;
-const EMBER_LIFE = 5.5;
+/** Ce qui ne vise pas le joueur tombe à moins de NEAR cases de lui : le terrain est grand, le reste ne se verrait pas. */
+const NEAR = 10;
+const EMBER_LIFE = 7;
+/** Un piège : le temps avant qu'il ne saute, et son souffle (cases). */
+const TRAP_LIFE = 3.4;
+const TRAP_R = 1.9;
 const EMBER_REACH = 0.95;
 const GRAVITY = 15;
+/** L'île est plus large que haute. */
+const SQUASH = 0.7;
 
+type Kind = 'rock' | 'ember' | 'trap';
 interface Bomb {
   x: number;
   y: number;
@@ -49,6 +66,7 @@ interface Bomb {
   arc: number;
   spin: number;
   rock: number;
+  kind: Kind;
 }
 interface Crack {
   pts: { x: number; y: number; jag: number; done: boolean }[];
@@ -80,7 +98,7 @@ const CRACK_R = 0.85;
 
 export interface EruptionResult {
   won: boolean;
-  /** Parti de l'île avant la fin : ni victoire ni défaite. */
+  /** Parti avant la fin : ni victoire ni défaite. */
   left: boolean;
   embers: number;
   time: number;
@@ -88,32 +106,28 @@ export interface EruptionResult {
 export interface EruptionHooks {
   shake(n: number): void;
   toast(text: string, stamp?: string): void;
+  /** Le terrain agrandi (craterRoom), et le retour devant Chartor. */
+  enter(): WorldMap;
+  exit(): void;
   done(r: EruptionResult): void;
-}
-export interface EruptionSpot {
-  /** Le pied du volcan, et le milieu de l'arène (cases). */
-  vent: { x: number; y: number };
-  heart: { x: number; y: number };
 }
 
 type Extra = { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void };
 
+/** La couleur de chaque marque au sol. */
+const MARK: Record<Kind, string> = { rock: '#ff6a20', ember: '#ffd65a', trap: '#b45aff' };
+/** Un piège : du noir au violet vif. */
+const DUD = ['#ffd6ff', '#e07aff', '#9a3ad8', '#4a1a6a', '#1c0f26'];
 const LAVA = ['#fff0a8', '#ffc24a', '#ff8a2a', '#f0521c', '#b02a10'];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
 /** Les rochers à lancer : ceux de la planche du joueur (VOLCANIC.rocks), les petits seulement. */
 const BOMB_ROCKS = VOLCANIC.rocks.filter((r) => r.rect[2] <= 28);
 
-const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
-  const e = document.createElement(tag);
-  e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  parent?.append(e);
-  return e;
-};
-
 export class Eruption {
-  private state: 'off' | 'warn' | 'on' | 'end' = 'off';
+  fade = 0;
+  readonly npcs: Actor[] = [];
+  private state: 'off' | 'door' | 'warn' | 'on' | 'end' | 'leave' = 'off';
   private t = 0;
   private hearts = HEARTS;
   private embersGot = 0;
@@ -122,22 +136,26 @@ export class Eruption {
   private bombs: Bomb[] = [];
   private cracks: Crack[] = [];
   private embers: Ember[] = [];
+  private traps: Ember[] = [];
   private sparks: Spark[] = [];
   private nextBomb = 0;
   private nextCrack = 0;
   private nextRing = 0;
+  private nextEmber = 0;
+  private nextTrap = 0;
+  private nextBouquet = 0;
+  private gone = false;
+  private held = 0;
   private rumble = 0;
   private counted = 4;
   /** La lueur du ciel : 0, l'ordinaire ; 1, l'éruption à son comble. */
   private heat = 0;
-  private spot: EruptionSpot = { vent: { x: 0, y: 0 }, heart: { x: 0, y: 0 } };
+  /** Le pied du volcan. */
+  private vent = { x: 0, y: 0 };
   private world: WorldMap | null = null;
   /** La fumée du volcan (WorldMap.chimneys), à rendre telle quelle à la fin. */
   private plume: { c: { x: number; y: number; color: string; size?: number }; color: string; size?: number } | null = null;
-  private readonly hud: HTMLElement;
-  private readonly heartsEl: HTMLElement;
-  private readonly bar: HTMLElement;
-  private readonly count: HTMLElement;
+  private readonly hud: TrialHud;
 
   constructor(
     parent: HTMLElement,
@@ -145,14 +163,7 @@ export class Eruption {
     private readonly fx: CombatFx,
     private readonly hooks: EruptionHooks,
   ) {
-    this.hud = el('div', 'trial-hud', parent);
-    this.hud.hidden = true;
-    const who = el('div', 'who', this.hud);
-    this.heartsEl = el('span', 'trial-hearts', who);
-    el('span', 'da-tape', who, 'L’ÉRUPTION');
-    this.count = el('span', 'da-stamp', who);
-    const gauge = el('div', 'da-gauge', this.hud);
-    this.bar = el('b', '', gauge);
+    this.hud = trialHud(parent, 'L’ÉRUPTION');
   }
 
   get active(): boolean {
@@ -163,21 +174,48 @@ export class Eruption {
     return 2.6 * Math.min(1, this.heat * 1.8);
   }
 
-  start(world: WorldMap, spot: EruptionSpot): void {
+  /** Sur le terrain agrandi (et non encore devant Chartor). */
+  get inside(): boolean {
+    return this.world !== null;
+  }
+  /** Le voile passe, ou la roche pousse : plus rien ne répond. */
+  get frozen(): boolean {
+    return this.state === 'door' || this.state === 'leave' || (this.state === 'warn' && this.t < GROW);
+  }
+
+  start(): void {
     this.stop();
-    this.world = world;
-    this.spot = spot;
-    this.state = 'warn';
+    this.state = 'door';
     this.t = 0;
     this.hearts = HEARTS;
     this.embersGot = 0;
     this.mercy = 0;
     this.counted = 4;
     this.rumble = 0;
-    this.won = false;
-    const c = world.chimneys?.find((p) => Math.hypot(p.x / TILE - spot.vent.x, p.y / TILE - (spot.vent.y - 7.2)) < 2);
+    this.won = this.gone = false;
+    sfx('quake');
+  }
+
+  private arrive(): void {
+    const world = this.hooks.enter();
+    this.world = world;
+    this.vent = { ...world.hub };
+    const c = world.chimneys?.[0];
     if (c) this.plume = { c, color: c.color, size: c.size };
-    this.hud.hidden = false;
+    // Chartor regarde, au sud ; c'est à lui qu'on parle pour s'arrêter.
+    const a = new Actor(TRIAL_NPCS.fire, world.hub.x, world.hub.y + 10.4);
+    a.dir = 4;
+    void loadSheet(a.speciesId, ['Idle']).then((s) => {
+      a.sheet = s;
+      a.setPose(['Idle']);
+    });
+    this.npcs.push(a);
+    this.state = 'warn';
+    this.t = 0;
+    this.hud.root.hidden = false;
+    this.hooks.toast('L’île s’agrandit…');
+    this.hooks.shake(0.3);
+    sfx('quake');
     this.refresh();
   }
 
@@ -194,16 +232,35 @@ export class Eruption {
     this.bombs = [];
     this.cracks = [];
     this.embers = [];
+    this.traps = [];
     this.sparks = [];
-    this.hud.hidden = true;
+    this.npcs.length = 0;
+    this.fade = 0;
+    this.hud.root.hidden = true;
+    this.hud.ask('');
   }
 
-  update(dt: number, player: Actor, world: WorldMap): void {
+  update(dt: number, input: InputSample, player: Actor, world: WorldMap): void {
     if (this.state === 'off') return;
-    if (world !== this.world) return this.stop();
+    if (this.world && world !== this.world) return this.stop();
     this.t += dt;
+    if (this.state === 'door' || this.state === 'leave') {
+      this.fade = Math.min(1, this.t / FADE);
+      if (this.t < FADE) return;
+      if (this.state === 'door') return this.arrive();
+      const r: EruptionResult = { won: this.won, left: this.gone, embers: this.embersGot, time: this.held };
+      this.stop();
+      this.hooks.exit();
+      this.fade = 1;
+      return this.hooks.done(r);
+    }
+    this.fade = Math.max(0, this.fade - dt / FADE);
+    for (const n of this.npcs) {
+      n.tickTimers(dt);
+      n.animT += dt;
+    }
     this.mercy = Math.max(0, this.mercy - dt);
-    const { vent, heart } = this.spot;
+    const { vent } = this;
     const want = this.state === 'warn' ? (this.t / WARN) * 0.5 : this.state === 'on' ? 0.6 + 0.4 * (this.t / ERUPTION_TIME) : Math.max(0, 1 - this.t / OUTRO);
     this.heat += (want - this.heat) * Math.min(1, dt * 4);
     if (this.plume) {
@@ -215,6 +272,7 @@ export class Eruption {
 
     if (this.state === 'warn') {
       this.tremble(dt, 0.04 + 0.05 * (this.t / WARN));
+      if (this.t < GROW) this.spread(dt);
       // Trois, deux, un : sur les trois dernières secondes du grondement.
       const left = Math.ceil(WARN - this.t);
       if (left < this.counted && left > 0 && left <= 3) {
@@ -225,17 +283,22 @@ export class Eruption {
       if (this.t >= WARN) {
         this.state = 'on';
         this.t = 0;
-        this.nextBomb = 0.2;
-        this.nextCrack = 14;
-        this.nextRing = 38;
-        this.hooks.toast('Tiens bon, et ramasse les braises !', `${ERUPTION_TIME} s`);
+        this.nextBomb = 2.5;
+        this.nextEmber = 0.2;
+        this.nextTrap = 7;
+        this.nextCrack = 16;
+        this.nextBouquet = 20;
+        this.nextRing = 40;
+        this.hooks.toast('Ramasse l’or, fuis le violet !', `${ERUPTION_TIME} s`);
         this.hooks.shake(0.35);
         sfx('quake');
         this.burst(vent.x, vent.y, CRATER_H, 60, 9);
       }
     } else if (this.state === 'on') {
-      // Hors de l'île : le volcan se rendort.
-      if (Math.hypot((player.x - heart.x) / ARENA.rx, (player.y - heart.y) / ARENA.ry) > LEAVE) return this.finish(false, true);
+      const keeper = this.npcs[0];
+      const near = Boolean(keeper) && Math.hypot(player.x - keeper.x, player.y - keeper.y) < 1.8;
+      this.hud.ask(near ? '[E] Chartor : s’arrêter là' : '');
+      if (near && input.interact) return this.finish(false, true);
       this.tremble(dt, 0.05);
       this.throwThings(player);
       this.strike(dt, player);
@@ -248,61 +311,94 @@ export class Eruption {
       this.bombs = this.bombs.filter((b) => b.t < b.dur);
       // Gagné : le bouquet final, qui retombe en étincelles.
       if (this.won && Math.random() < dt * 5) this.burst(vent.x + rand(-1, 1), vent.y, CRATER_H + rand(0, 3), 26, rand(6, 10));
-      if (this.t >= OUTRO) return this.stop();
+      if (this.t >= (this.gone ? 0 : OUTRO)) {
+        this.state = 'leave';
+        this.t = 0;
+        return;
+      }
     }
     this.refresh();
   }
 
   private finish(won: boolean, left: boolean): void {
-    const time = Math.min(ERUPTION_TIME, this.t);
+    this.held = Math.min(ERUPTION_TIME, this.t);
+    this.gone = left;
+    this.hud.ask('');
     this.state = 'end';
     this.t = 0;
     this.won = won;
     // (Ce qui vole encore finit sa course sans toucher personne ; les failles se referment.)
     this.cracks = [];
+    this.traps = [];
     if (won) {
       // Les braises encore chaudes reviennent au vainqueur.
       this.embersGot += this.embers.length;
       for (const e of this.embers) this.burst(e.x, e.y, 0.2, 8, 4);
       this.hooks.shake(0.5);
       sfx('quake');
+      sfx('victory');
+      this.hooks.toast('Le volcan se rendort', `${this.embersGot} braise${this.embersGot > 1 ? 's' : ''}`);
+    } else if (!left) {
+      sfx('faint');
+      this.hooks.toast('Le volcan a eu le dernier mot', `${Math.floor(this.held)} s`);
     }
     this.embers = [];
     this.refresh();
-    this.hooks.done({ won, left, embers: this.embersGot, time });
   }
 
   // ── Ce que lance le volcan ──
 
-  /**
-   * Où l'on peut tomber : une case de l'arène où l'on marche. `far` : ce qui vise le joueur le suit jusqu'au bord où
-   * l'on abandonne (sinon le bas des marches, hors de l'ellipse, était un abri).
-   */
-  private open(x: number, y: number, far = false): boolean {
+  /** Où l'on peut tomber : une case du terrain où l'on marche. */
+  private open(x: number, y: number): boolean {
     const w = this.world!;
-    const { heart } = this.spot;
-    if (Math.hypot((x - heart.x) / ARENA.rx, (y - heart.y) / ARENA.ry) > (far ? LEAVE : 1)) return false;
-    const i = Math.floor(y) * w.w + Math.floor(x);
-    return !w.blocked[i] && !w.water[i] && Boolean(w.inside[i]);
+    return w.reachable[Math.floor(y) * w.w + Math.floor(x)] === 1;
+  }
+  /** Une place au hasard autour du joueur, entre `r0` et `r1` cases ; null si le sort n'en trouve pas. */
+  private around(player: Actor, r0: number, r1: number): { x: number; y: number } | null {
+    for (let i = 0; i < 14; i++) {
+      const a = rand(0, Math.PI * 2);
+      const r = rand(r0, r1);
+      const [x, y] = [player.x + Math.cos(a) * r, player.y + Math.sin(a) * r * 0.75];
+      if (this.open(x, y)) return { x, y };
+    }
+    return null;
   }
 
   private throwThings(player: Actor): void {
     const u = this.t / ERUPTION_TIME;
-    // Les dernières bombes doivent toucher le sol avant la fin.
-    if (this.t > ERUPTION_TIME - 1.4) return;
+    // Les dernières roches doivent toucher le sol avant la fin.
+    if (this.t > ERUPTION_TIME - 1.6) return;
+    const toss = (kind: Kind, r0: number, r1: number, dur: number) => {
+      const p = this.around(player, r0, r1);
+      if (p) this.bomb(p.x, p.y, kind === 'rock' ? rand(1.15, 1.5) + 0.35 * u : 0.8, dur, kind);
+    };
+    if (this.t >= this.nextEmber) {
+      this.nextEmber = this.t + rand(0.9, 1.5);
+      toss('ember', 3, NEAR, rand(1.2, 1.6));
+    }
     if (this.t >= this.nextBomb) {
-      this.nextBomb = this.t + (1.05 - 0.6 * u) * rand(0.75, 1.25);
+      this.nextBomb = this.t + (1.15 - 0.6 * u) * rand(0.75, 1.25);
       // Une sur deux vise le joueur (un peu à côté, ou devant lui s'il court) ; les autres ferment le terrain.
-      const aimed = Math.random() < 0.5;
-      for (let i = 0; i < 12; i++) {
-        const lead = player.moving ? rand(0, 1.6) : 0;
-        const a = (player.dir * Math.PI) / 4;
-        const x = aimed ? player.x + Math.sin(a) * lead + rand(-0.6, 0.6) : this.spot.heart.x + rand(-1, 1) * ARENA.rx;
-        const y = aimed ? player.y + Math.cos(a) * lead + rand(-0.4, 0.4) : this.spot.heart.y + rand(-1, 1) * ARENA.ry;
-        if (!this.open(x, y, aimed)) continue;
-        this.bomb(x, y, rand(1.15, 1.5) + 0.35 * u, 1.75 - 0.45 * u);
-        break;
-      }
+      const a = (player.dir * Math.PI) / 4;
+      const lead = player.moving ? rand(0, 1.6) : 0;
+      const [x, y] = [player.x + Math.sin(a) * lead + rand(-0.6, 0.6), player.y + Math.cos(a) * lead + rand(-0.4, 0.4)];
+      if (Math.random() < 0.5 && this.open(x, y)) this.bomb(x, y, rand(1.15, 1.5) + 0.35 * u, 1.75 - 0.45 * u, 'rock');
+      else toss('rock', 2, NEAR * 0.8, 1.75 - 0.45 * u);
+    }
+    if (this.t >= this.nextTrap) {
+      this.nextTrap = this.t + 4.6 - 2.2 * u;
+      // Près d'une braise, s'il y en a une : c'est elle qu'il garde.
+      const e = this.embers.length ? pick(this.embers) : null;
+      const at = e && { x: e.x + rand(-1.6, 1.6), y: e.y + rand(-1, 1) };
+      if (at && this.open(at.x, at.y)) this.bomb(at.x, at.y, 0.8, 1.2, 'trap');
+      else toss('trap', 2, 7, 1.3);
+    }
+    if (this.t >= this.nextBouquet) {
+      this.nextBouquet = this.t + 22;
+      this.hooks.toast('Le volcan crache !');
+      this.hooks.shake(0.3);
+      for (let i = 0; i < 9; i++) toss('ember', 2, NEAR * 0.8, 1.3 + i * 0.09);
+      for (let i = 0; i < 4; i++) toss('trap', 2, NEAR * 0.7, 1.5 + i * 0.15);
     }
     if (this.t >= this.nextCrack) {
       this.nextCrack = this.t + (this.t > 38 ? 4.2 : 5.6);
@@ -311,7 +407,7 @@ export class Eruption {
       if (this.t > 46) this.crack(player);
     }
     if (this.t >= this.nextRing) {
-      // La salve : un anneau de bombes autour du joueur, un passage laissé ouvert.
+      // La salve : un anneau de roches autour du joueur, un passage laissé ouvert.
       this.nextRing = this.t + 7.5;
       const n = 8;
       const gap = Math.floor(Math.random() * n);
@@ -320,17 +416,17 @@ export class Eruption {
         if (i === gap) continue;
         const a = turn + (i / n) * Math.PI * 2;
         const [x, y] = [player.x + Math.cos(a) * 2.7, player.y + Math.sin(a) * 2.7 * 0.7];
-        if (this.open(x, y, true)) this.bomb(x, y, 1.15, 1.55 + i * 0.04);
+        if (this.open(x, y)) this.bomb(x, y, 1.15, 1.55 + i * 0.04, 'rock');
       }
-      if (this.open(player.x, player.y, true)) this.bomb(player.x, player.y, 1.3, 2);
+      if (this.open(player.x, player.y)) this.bomb(player.x, player.y, 1.3, 2, 'rock');
       this.hooks.shake(0.22);
     }
   }
 
-  private bomb(x: number, y: number, r: number, dur: number): void {
-    this.bombs.push({ x, y, r, t: 0, dur, arc: rand(4.5, 7), spin: rand(-9, 9), rock: Math.floor(Math.random() * BOMB_ROCKS.length) });
+  private bomb(x: number, y: number, r: number, dur: number, kind: Kind): void {
+    this.bombs.push({ x, y, r, kind, t: 0, dur, arc: rand(4.5, 7), spin: rand(-9, 9), rock: Math.floor(Math.random() * BOMB_ROCKS.length) });
     sfx('rockSmash', -14);
-    const { vent } = this.spot;
+    const { vent } = this;
     this.burst(vent.x, vent.y, CRATER_H, 7, 5);
   }
 
@@ -342,7 +438,7 @@ export class Eruption {
     const pts: Crack['pts'] = [];
     for (let s = -8; s <= 8; s += 1.15) {
       const [x, y] = [cx + dx * s, cy + dy * s];
-      if (this.open(x, y, true)) pts.push({ x, y, jag: rand(-0.3, 0.3), done: false });
+      if (this.open(x, y)) pts.push({ x, y, jag: rand(-0.3, 0.3), done: false });
     }
     if (pts.length < 3) return;
     if (Math.random() < 0.5) pts.reverse();
@@ -356,14 +452,30 @@ export class Eruption {
     for (const b of this.bombs) {
       b.t += dt;
       if (b.t < b.dur) continue;
+      if (b.kind !== 'rock') {
+        // Une braise ou un piège se pose, sans éclat ni mal.
+        (b.kind === 'ember' ? this.embers : this.traps).push({ x: b.x, y: b.y, t: 0 });
+        this.burst(b.x, b.y, 0.1, 6, 3.5);
+        continue;
+      }
       this.fx.attackAnim('fire', b.x, b.y, undefined, true);
       sfx('burn', -4);
       this.burst(b.x, b.y, 0.1, 16, 5.5);
       this.hooks.shake(Math.hypot(b.x - player.x, b.y - player.y) < 4 ? 0.14 : 0.07);
       if (Math.hypot(player.x - b.x, (player.y - b.y) / FLAT) < b.r + 0.1) this.hit(player, b.x, b.y);
-      if (Math.random() < 0.6) this.embers.push({ x: b.x, y: b.y, t: 0 });
     }
     this.bombs = this.bombs.filter((b) => b.t < b.dur);
+    this.traps = this.traps.filter((m) => {
+      m.t += dt;
+      // Y toucher le fait sauter tout de suite (un dash passe au travers).
+      if (m.t < TRAP_LIFE && (player.dashT > 0 || Math.hypot(player.x - m.x, player.y - m.y) > 0.8)) return true;
+      this.fx.attackAnim('fire', m.x, m.y, undefined, true);
+      this.burst(m.x, m.y, 0.2, 22, 7);
+      this.hooks.shake(0.14);
+      sfx('burn', -3);
+      if (Math.hypot(player.x - m.x, (player.y - m.y) / FLAT) < TRAP_R) this.hit(player, m.x, m.y);
+      return false;
+    });
     for (const c of this.cracks) {
       c.t += dt;
       for (const [i, p] of c.pts.entries()) {
@@ -390,7 +502,7 @@ export class Eruption {
     this.fx.impact(player.x, player.y - 0.4, '#ff7a2a');
     this.hooks.shake(0.3);
     sfx('hurt');
-    this.heartsEl.animate([{ transform: 'scale(1.6) rotate(-8deg)' }, { transform: 'none' }], { duration: 350, easing: 'ease-out' });
+    this.hud.marks.animate([{ transform: 'scale(1.6) rotate(-8deg)' }, { transform: 'none' }], { duration: 350, easing: 'ease-out' });
   }
 
   private gather(dt: number, player: Actor): void {
@@ -400,7 +512,7 @@ export class Eruption {
         this.embersGot++;
         this.burst(e.x, e.y, 0.2, 8, 4);
         sfx('coin');
-        this.count.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 220 });
+        this.hud.count.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 220 });
         return false;
       }
       return e.t < EMBER_LIFE;
@@ -413,6 +525,19 @@ export class Eruption {
   }
 
   // ── Les étincelles, le grondement ──
+
+  /** Jusqu'où la roche a gagné, en cases (le rayon de l'île, aplati), et l'étincelle de son bord. */
+  private get shore(): number {
+    const u = Math.min(1, this.t / GROW);
+    return 8 + 18 * u * u * (3 - 2 * u);
+  }
+  private spread(dt: number): void {
+    for (let i = 0; i < 160 * dt; i++) {
+      const a = rand(0, Math.PI * 2);
+      const r = this.shore;
+      this.spark(this.vent.x + Math.cos(a) * r, this.vent.y + Math.sin(a) * r * SQUASH, 0, rand(-1, 1), 0, rand(2, 6), rand(0.4, 0.8));
+    }
+  }
 
   private tremble(dt: number, n: number): void {
     this.rumble -= dt;
@@ -434,7 +559,7 @@ export class Eruption {
   }
   /** La gerbe du cratère, continue, plus haute à mesure que l'éruption monte. */
   private fountain(dt: number): void {
-    const { vent } = this.spot;
+    const { vent } = this;
     const n = 70 * this.heat * dt;
     for (let i = 0; i < Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); i++) {
       this.spark(vent.x + rand(-0.6, 0.6), vent.y, CRATER_H, rand(-2, 2), rand(-0.4, 0.4), rand(4, 5 + 6 * this.heat), rand(0.8, 1.5));
@@ -453,11 +578,11 @@ export class Eruption {
 
   private refresh(): void {
     const left = this.state === 'on' ? 1 - this.t / ERUPTION_TIME : this.state === 'warn' ? 1 : 0;
-    this.bar.style.width = `${Math.max(0, left) * 100}%`;
+    this.hud.bar.style.width = `${Math.max(0, left) * 100}%`;
     const hearts = '♥'.repeat(Math.max(0, this.hearts)) + '♡'.repeat(HEARTS - Math.max(0, this.hearts));
-    if (this.heartsEl.textContent !== hearts) this.heartsEl.textContent = hearts;
+    if (this.hud.marks.textContent !== hearts) this.hud.marks.textContent = hearts;
     const n = `${this.embersGot} braise${this.embersGot > 1 ? 's' : ''}`;
-    if (this.count.textContent !== n) this.count.textContent = n;
+    if (this.hud.count.textContent !== n) this.hud.count.textContent = n;
   }
 
   // ── Le dessin ──
@@ -469,7 +594,11 @@ export class Eruption {
     out.push({
       y: -Infinity,
       draw: (b, camX, camY, k) => {
-        if (this.state === 'on') for (const m of this.bombs) this.fx.drawMark(b, camX, camY, k, m.x, m.y, m.r, m.t / m.dur, '#ff6a20', true);
+        if (this.state === 'warn' && this.t < GROW) this.drawSea(b, camX, camY, k);
+        if (this.state === 'on') {
+          for (const m of this.bombs) this.fx.drawMark(b, camX, camY, k, m.x, m.y, m.r, m.t / m.dur, MARK[m.kind], m.kind === 'rock');
+          for (const m of this.traps) this.fx.drawMark(b, camX, camY, k, m.x, m.y, TRAP_R, m.t / TRAP_LIFE, MARK.trap, false);
+        }
         for (const c of this.cracks) this.drawCrack(b, camX, camY, k, c);
       },
     });
@@ -487,7 +616,7 @@ export class Eruption {
       b.lineWidth = Math.max(1, Math.round(k));
       for (const m of this.bombs) {
         const u = m.t / m.dur;
-        b.strokeStyle = `rgba(255,${Math.round(120 - 70 * u)},50,${0.45 + 0.5 * u})`;
+        b.strokeStyle = m.kind === 'ember' ? `rgba(255,220,110,${0.45 + 0.5 * u})` : m.kind === 'trap' ? `rgba(200,110,255,${0.45 + 0.5 * u})` : `rgba(255,${Math.round(120 - 70 * u)},50,${0.45 + 0.5 * u})`;
         b.beginPath();
         b.ellipse(Math.round((m.x * TILE - camX) * k), Math.round((m.y * TILE - camY) * k), m.r * TILE * k, m.r * TILE * k * FLAT, 0, 0, Math.PI * 2);
         b.stroke();
@@ -495,12 +624,14 @@ export class Eruption {
     }
     for (const c of this.cracks) this.drawCrack(b, camX, camY, k, c, true);
     for (const e of this.embers) this.drawEmber(b, camX, camY, k, e, time);
+    for (const m of this.traps) this.drawTrap(b, camX, camY, k, m);
     this.drawSparks(b, camX, camY, k, this.sparks);
     for (const m of this.bombs) this.drawBomb(b, camX, camY, k, m);
   }
 
   private drawBomb(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, m: Bomb): void {
-    const { vent } = this.spot;
+    const { vent } = this;
+    const tones = m.kind === 'trap' ? DUD : LAVA;
     const at = (t: number) => {
       const u = Math.max(0, Math.min(1, t / m.dur));
       const h = CRATER_H * (1 - u) + m.arc * 4 * u * (1 - u);
@@ -514,18 +645,20 @@ export class Eruption {
       const [x, y] = at(m.t - i * 0.012);
       const s = Math.round((1 - i / 25) * 9) * k;
       b.globalAlpha = 0.28 * (1 - i / 25);
-      b.fillStyle = LAVA[Math.min(4, 1 + Math.floor(i / 8))];
+      b.fillStyle = tones[m.kind === 'ember' ? Math.floor(i / 12) : Math.min(4, 1 + Math.floor(i / 8))];
       b.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s);
     }
     const [x, y] = at(m.t);
     const r = 20 * k;
     const glow = b.createRadialGradient(x, y, 0, x, y, r);
-    glow.addColorStop(0, 'rgba(255,170,70,0.75)');
-    glow.addColorStop(1, 'rgba(255,90,20,0)');
+    glow.addColorStop(0, m.kind === 'trap' ? 'rgba(200,90,255,0.7)' : 'rgba(255,170,70,0.75)');
+    glow.addColorStop(1, m.kind === 'trap' ? 'rgba(120,30,200,0)' : 'rgba(255,90,20,0)');
     b.globalAlpha = 1;
     b.fillStyle = glow;
     b.fillRect(x - r, y - r, r * 2, r * 2);
     b.restore();
+    // (Une braise et un piège n'ont pas de rocher : la même boule qu'une fois posés.)
+    if (m.kind !== 'rock') return drawCoal(b, Math.round(x), Math.round(y), k, tones);
     const [sx, sy, sw, sh] = BOMB_ROCKS[m.rock].rect;
     b.save();
     b.translate(Math.round(x), Math.round(y));
@@ -583,15 +716,37 @@ export class Eruption {
     b.fillStyle = g;
     b.fillRect(x - r, y - r, r * 2, r * 2);
     b.restore();
-    const px = Math.round(x);
-    const py = Math.round(y);
-    b.fillStyle = LAVA[3];
-    b.fillRect(px - 3 * k, py - 2 * k, 6 * k, 4 * k);
-    b.fillRect(px - 2 * k, py - 3 * k, 4 * k, 6 * k);
-    b.fillStyle = LAVA[1];
-    b.fillRect(px - 2 * k, py - 2 * k, 4 * k, 4 * k);
-    b.fillStyle = LAVA[0];
-    b.fillRect(px - k, py - k, 2 * k, 2 * k);
+    drawCoal(b, Math.round(x), Math.round(y), k, LAVA);
+  }
+
+  /** Un piège : la même boule, en noir et violet, qui bat de plus en plus vite. */
+  private drawTrap(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, m: Ember): void {
+    const u = m.t / TRAP_LIFE;
+    const beat = Math.sin(m.t * (6 + 16 * u)) > 0;
+    const [x, y] = [(m.x * TILE - camX) * k, (m.y * TILE - 5 - camY) * k];
+    b.save();
+    b.globalCompositeOperation = 'lighter';
+    const r = (beat ? 20 : 13) * k;
+    const g = b.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(190,80,255,${beat ? 0.8 : 0.4})`);
+    g.addColorStop(1, 'rgba(110,20,200,0)');
+    b.fillStyle = g;
+    b.fillRect(x - r, y - r, r * 2, r * 2);
+    b.restore();
+    drawCoal(b, Math.round(x), Math.round(y), k, beat ? DUD : [DUD[2], DUD[3], DUD[3], DUD[4], DUD[4]]);
+  }
+
+  /** La mer de lave que la roche n'a pas encore gagnée (VOLCANIC.lava), case par case, le bord en dents. */
+  private drawSea(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
+    const [tx, ty] = VOLCANIC.lava;
+    const r = this.shore;
+    const [x0, y0] = [Math.floor(camX / TILE), Math.floor(camY / TILE)];
+    const s = Math.ceil(TILE * k);
+    for (let y = y0; y <= y0 + b.canvas.height / k / TILE + 1; y++)
+      for (let x = x0; x <= x0 + b.canvas.width / k / TILE + 1; x++) {
+        if (Math.hypot(x + 0.5 - this.vent.x, (y + 0.5 - this.vent.y) / SQUASH) + (((x * 7 + y * 13) % 5) - 2) * 0.35 < r) continue;
+        b.drawImage(this.atlas, tx + (((x % 8) + 8) % 8) * TILE, ty + (((y % 8) + 8) % 8) * TILE, TILE, TILE, Math.round((x * TILE - camX) * k), Math.round((y * TILE - camY) * k), s, s);
+      }
   }
 
   private drawSparks(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, list: readonly Spark[]): void {
@@ -625,4 +780,15 @@ export class Eruption {
     }
     b.globalAlpha = 1;
   }
+}
+
+/** Une boule de braise, au grain du décor : un bord sombre, un cœur vif. */
+function drawCoal(b: CanvasRenderingContext2D, px: number, py: number, k: number, tones: readonly string[]): void {
+  b.fillStyle = tones[3];
+  b.fillRect(px - 3 * k, py - 2 * k, 6 * k, 4 * k);
+  b.fillRect(px - 2 * k, py - 3 * k, 4 * k, 6 * k);
+  b.fillStyle = tones[1];
+  b.fillRect(px - 2 * k, py - 2 * k, 4 * k, 4 * k);
+  b.fillStyle = tones[0];
+  b.fillRect(px - k, py - k, 2 * k, 2 * k);
 }

@@ -713,11 +713,12 @@ export class Combat {
 
   /** Portée effective de l'emplacement, allongée par Séisme et Portée. */
   reach(player: Actor, slot: number): number {
-    return (player.pokemon?.moves[slot]?.rangeMax ?? ATTACK_RANGE) * this.hooks.reachMult(player);
+    return Math.min(player.reachCap, (player.pokemon?.moves[slot]?.rangeMax ?? ATTACK_RANGE) * this.hooks.reachMult(player));
   }
 
   minReach(player: Actor, slot: number): number {
-    return player.pokemon?.moves[slot]?.rangeMin ?? 0;
+    // (Au corps à corps imposé, aucune attaque ne demande de recul : elle n'aurait plus où frapper.)
+    return player.reachCap < Infinity ? 0 : (player.pokemon?.moves[slot]?.rangeMin ?? 0);
   }
 
   /**
@@ -1629,7 +1630,7 @@ export class Combat {
       }
       case 'status': {
         let best: Actor | null = null;
-        let bestD = STATUS_MOVE_RANGE;
+        let bestD = Math.min(player.reachCap, STATUS_MOVE_RANGE);
         for (const e of this.alive(enemies)) {
           const d = Math.hypot(e.x - player.x, e.y - player.y);
           if (!e.hidden && d <= bestD) {

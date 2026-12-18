@@ -1,7 +1,8 @@
 import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
-import { ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANIC, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
+import { GHOST_ARCH, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANIC, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
+import { moat } from '../world/arena';
 import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
 
@@ -287,7 +288,9 @@ function levelAt(x: number, y: number): number {
   if (oval(-50.5, 89.4, 10.6, 11)) return 1;
   // Le socle du volcan, sur son île (le cône lui-même est un décor : VOLCANO).
   // (Plus petit que son île : on en fait le tour à pied, entre la roche et la lave. Remonté avec le volcan.)
-  if (oval(52, 86.8, 10.4, 9.4)) return 1;
+  // (Reculé d'une case et demie vers l'est le 18 décembre 2026 : « laisser plus de place entre l'arrivée du pont et l'île, tu ne
+  // peux pas passer quand tu veux remonter directement ».)
+  if (oval(52.9, 86.8, 9.5, 9.4)) return 1;
   // Le plateau de la Dune.
   if (px > 12.6 && px < 61 && y >= 107 && py > 106.4 + Math.max(0, 15 - px) && y < 120) return 1;
   return 0;
@@ -298,10 +301,9 @@ function levelAt(x: number, y: number): number {
 const LAVA = { line: [[74, 81.4], [67, 78.2], [60, 74.9], [51, 73.4], [43.6, 75], [38, 80], [34.6, 87], [34.2, 94], [37.6, 100], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
 /** Le pied du volcan (VOLCANO), au milieu de son île. */
 export const VENT = { x: 52, y: 86.2 } as const;
-/** Le milieu de l'arène de son épreuve (run/eruption.ts) : la terrasse, devant le cône. */
-export const VOLCANO_HEART = { x: 52, y: 90.6 } as const;
 /** Le pont de pierre : sa rangée de garde-corps, ses colonnes. */
-const BRIDGE = { x0: 29, x1: 29 + STONE_BRIDGE.cols, y: 92 } as const;
+// (Deux cases plus à l'ouest depuis le 18 décembre 2026 : son arche tombe au milieu du flot, et l'on débarque au large.)
+const BRIDGE = { x0: 27, x1: 27 + STONE_BRIDGE.cols, y: 92 } as const;
 /** Le bord de la banquise, en contrebas : la rangée du rebord (il serpente d'une case). */
 // (Devant le Cimetière, il descend de six rangées : « la banquise en bas est très grande, on peut empiéter sur son espace ».)
 const snowEdge = (x: number) => (x < -28 ? 122 : SNOW_STEPS.some((s) => Math.abs(x - s) < 5) ? 115 : 115 + (smoothNoise(x / 7, 3.3, 97) > 0.58 ? 1 : 0));
@@ -355,6 +357,8 @@ export interface ValleyHome {
   urn: Spot | null;
   /** Où se tient le référent de l'habitat, qui lance son épreuve (18 décembre 2026) ; null tant qu'il n'en a pas. */
   trial: Spot | null;
+  /** Le pied de l'arche du Cimetière (18 décembre 2026, run/ghosttrial.ts), dont la porte s'ouvre sur l'Envers. */
+  portal?: Spot;
   /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
   haunts: Haunt[];
 }
@@ -546,7 +550,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -894,11 +898,10 @@ class Valley {
     for (let k = 0; k < river.length; k++) if (river[k] && wet(k)) river[k] = 0;
     cleanThin(river, () => false);
     const flow = river;
-    // Le lac de lave au pied du volcan, où finissent ses coulées (« ajouter de la lave autour du volcan ») : une ellipse
-    // sur l'île, à distance de ses rebords, que le cône cache à moitié.
-    const pool = this.mask((x, y, k) => Boolean(mine[k]) && this.height(k) === 1 && !rim[k] && !this.ring.some((d) => rim[k + d]) && Math.hypot((x + 0.5 - VENT.x) / (7.2 + wave(x, y, 61) * 0.9), (y + 0.5 - VENT.y + 1.4) / (3 + wave(x, y, 63) * 0.5)) < 1 && !(y + 0.7 < VENT.y && Math.abs(x + 0.5 - VENT.x) < 5.6));
-    // (Rien sous le cône : quand il s'efface devant le joueur, ou sous la lueur de la nuit, la lave se voyait « sur le volcan »,
-    // 18 décembre 2026.)
+    // Le lac de lave au pied du volcan, où finissent toutes ses coulées, celles des flancs aussi (18 décembre 2026 : « mets
+    // la lave autour du volcan un peu plus, elle jette pas toujours dans la lave »). Rien sous le cône (underCone) : quand il
+    // s'efface devant le joueur, ou sous la lueur de la nuit, la lave se voyait « sur le volcan ».
+    const pool = this.mask((x, y, k) => Boolean(mine[k]) && this.height(k) === 1 && !rim[k] && !this.ring.some((d) => rim[k + d]) && moat(x - VENT.x, y - VENT.y, wave(x, y, 61)));
     cleanThin(pool, () => false);
     this.all((x, y, k) => {
       if (!pool[k]) return;
@@ -910,7 +913,9 @@ class Valley {
     this.all((x, y, k) => {
       if (!river[k]) return;
       // (Sous le tablier du pont, la lave ne vit pas : sa lueur de nuit, repeinte par-dessus tout, le voilait de rose.)
-      if (!(x >= BRIDGE.x0 && x < BRIDGE.x1 && y >= BRIDGE.y && y <= BRIDGE.y + 3)) world.lava![k] = 1;
+      // (Ni derrière ses culées, de part et d'autre de l'arche.)
+      const pier = y === BRIDGE.y + 4 && Math.abs(x + 0.5 - (BRIDGE.x0 + BRIDGE.x1) / 2) > 2.6;
+      if (!(x >= BRIDGE.x0 && x < BRIDGE.x1 && ((y >= BRIDGE.y && y <= BRIDGE.y + 3) || pier))) world.lava![k] = 1;
       // (Sans fond de lave dessous : il dépassait, en carrés rouges, au dos des berges arrondies.)
       this.decal(blobTile(flow, x + HUB.x, y + HUB.y, BLOB.lava), x, y);
       if (onBridge(x, y)) this.kept.add(k);
@@ -1633,12 +1638,24 @@ class Plot {
         n++;
         if ((y === 116.4 || y === 119) && (x === -58 || x === -55 || x === -36 || x === -33)) continue;
         if (y === 107.9 && (x === -36 || x === -33)) continue;
+        // (À l'ouest, au bout de l'allée : l'arche.)
+        if (y < 111 && x < -54) continue;
         if (hash2(x, Math.floor(y), 173) < 0.12) continue;
         this.put(GRAVES[n % 2], x, y);
       }
     }
     this.bed(-56, 117.6);
     this.bed(-34.5, 117.6);
+    // Le portail (18 décembre 2026 : « une espèce de portail, il faut qu'il s'ouvre ») : l'arche au bout de l'allée, qui n'y
+    // menait à rien ; Ectoplasma à côté, et rien devant.
+    const gx = -55.5;
+    this.put(GHOST_ARCH, gx, 110.98, false);
+    this.api.each(gx - 3.5, 104.5, gx + 3.5, 113.9, (_x, y, k) => {
+      this.api.kept.add(k);
+      if (y === 110) this.api.block(k);
+    });
+    this.home.portal = { x: gx, y: 110.98 };
+    this.home.trial = { x: -52.2, y: 110.2 };
     this.put(DARK_ART.tree, -34, 108.9);
     this.scatter([...TREES.dead, ...TREES.hollow], 7, { gap: 2.4 });
     this.scatter(VALLEY_ART.crystals.slice(1), 5, { gap: 1.8 });
@@ -1831,12 +1848,9 @@ class Plot {
     // Chartor, le gardien du volcan : en haut des marches, à gauche de l'urne, on ne le manque pas en arrivant.
     this.home.trial = { x: 48.5, y: 91.6 };
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.api.kept.add(this.api.k(48 + dx, 91 + dy));
-    // Les flambeaux, aux quatre coins du pont, de part et d'autre de chaque entrée (« ils sont placés assez bizarrement par
-    // rapport au pont », 18 décembre 2026).
-    for (const y of [92.95, 95.95]) {
-      this.put(CAMP_PROPS.torch, 28.5, y);
-      this.put(CAMP_PROPS.torch, 41.5, y);
-    }
+    // (Plus de flambeaux au pont : « ils gênent beaucoup trop, enlève-les carrément », 18 décembre 2026. Et le passage au
+    // pied du plateau reste nu, du pont jusqu'au nord de l'île.)
+    this.keep(39, 78, 43, 97);
     const plain = (x: number) => x < 28;
     this.scatter(TREES.dead, 5, { gap: 3, where: plain });
     this.scatter([...PROPS.boulder, CAVE.rocks[0], CAVE.rocks[2]], 6, { gap: 2.2, where: this.edge });

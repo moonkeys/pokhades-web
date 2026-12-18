@@ -40,6 +40,41 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-18-portail',
+    date: '18 décembre 2026',
+    title: 'Le portail du Cimetière',
+    sections: [
+      {
+        title: 'De l’autre côté',
+        items: [
+          'Au Cimetière, Ectoplasma a laissé filer cinq feux follets entre les tombes. Rattrape-les : la lune de l’arche se remplit, et le portail s’ouvre pour de bon.',
+          'Derrière, c’est l’Envers : le noir, une petite lueur autour de toi, et des âmes à ramasser.',
+          'Les spectres avancent quand tu leur tournes le dos. Regarde-les, ils se figent ; fonce dessus, ils s’évaporent.',
+          'Repasse la porte quand tu veux, à partir de cinq âmes. Plus tu attends, plus ils sont nombreux, et à terre tu perds tout.',
+          'Ectoplasma paie en Baies et en Herbes Rappel, une fois par run, et d’un Nectar Étrange au premier retour.',
+        ],
+        images: [
+          { src: '/game/patchnotes/portail-ouvert.webp', caption: 'Le portail, la lune pleine', kind: 'shot' },
+          { src: '/game/patchnotes/portail-envers.webp', caption: 'Une âme, et quelqu’un derrière', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Le volcan voit plus grand',
+        items: [
+          'Quand Chartor réveille le volcan, l’île s’agrandit : la roche gagne sur la lave, et l’on tourne autour du cône.',
+          'Le volcan crache de l’or et du violet : les braises se ramassent, les braises noires sont des pièges qui sautent.',
+          'Au vallon, la lave entoure le pied du volcan et toutes ses coulées s’y jettent.',
+          'Plus de flambeaux au pont, et de la place à l’arrivée pour remonter droit vers le nord de l’île.',
+        ],
+        images: [{ src: '/game/patchnotes/volcan-eruption.webp', caption: 'L’or à prendre, le violet à fuir', kind: 'shot' }],
+      },
+      {
+        title: 'Au dojo, au corps à corps',
+        items: ['Plus de cercle de portée : toi, les élèves et Mackogneur ne frappez qu’au contact.'],
+      },
+    ],
+  },
+  {
     id: '2026-12-18-dojo',
     date: '18 décembre 2026',
     title: 'Le dojo ouvre ses portes',
@@ -101,9 +136,9 @@ export const PATCH_NOTES: readonly PatchNote[] = [
         title: 'Le pont du volcan',
         items: [
           'On marche sur le tablier sans grimper sur le garde-corps, et l’on passe derrière celui du bas.',
-          'Les flambeaux sont aux quatre coins, et le volcan remonte encore au nord.',
+          'Le volcan remonte encore au nord.',
         ],
-        images: [{ src: '/game/patchnotes/vallon-pont.webp', caption: 'Le pont et ses flambeaux', kind: 'shot' }],
+        images: [{ src: '/game/patchnotes/vallon-pont.webp', caption: 'Le pont et l’île du volcan', kind: 'shot' }],
       },
     ],
   },

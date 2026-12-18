@@ -2118,6 +2118,36 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le portail du Cimetière, troisième épreuve d'un habitat (18 décembre 2026)
+
+« Il y a une espèce de portail. Il faut que le portail il s'ouvre dès que tu fais une mission, et ça t'emmène quelque part »
+(`src/run/ghosttrial.ts`).
+
+- **L'arche** est celle des Ténèbres, ses runes repeintes en feu spectral (`GHOST_ARCH`, `paintValley`), au bout de l'allée ouest.
+  Fermée, elle est éteinte, sur un trou noir. **Ectoplasma** la garde (`TRIAL_NPCS.ghost`).
+- **La mission, une fois pour toutes** : cinq feux follets entre les tombes, qui s'échappent une fois chacun. Attrapés, ils vont se loger
+  dans le croissant de l'arche : la lune se remplit, la porte s'ouvre. `Save.trials.ghost` existe dès ce moment. S'éloigner l'abandonne.
+- **L'Envers** (`underRoom`, world/arena.ts) : le cimetière de l'autre côté, une île de cendre dans le noir, refaite au hasard à chaque
+  passage. Une lueur autour de soi (elle s'élargit à chaque âme), les âmes et les yeux des spectres percent le noir.
+- **Les spectres n'avancent que dans le dos.** Regardés, ils se figent ; fixés deux secondes, ou chargés de face, ils s'effacent et
+  reviennent ailleurs. Deux au départ, un de plus toutes les trois âmes, huit au plus, et de plus en plus vifs. Trois cœurs.
+- **On repart quand on veut**, avec ce qu'on a : cinq âmes au moins pour que ça compte. À terre, tout est perdu. Le score est le nombre
+  d'âmes ; la paie, une fois par run : 20 à 40 Baies et 1 à 3 Herbes Rappel, un Nectar Étrange au premier retour.
+- Essayé sous `?debug`, à la manette simulée, avec un robot qui se retourne dès qu'on l'approche : 8 âmes sans une égratignure, 15 âmes avec
+  un ou deux cœurs perdus, à terre entre 21 et 28 quand il en voulait 30.
+
+## Le volcan agrandi, le dojo au corps à corps (18 décembre 2026)
+
+- **L'Éruption sur un terrain à part** (« tout le terrain s'agrandit, un terrain un peu imaginaire ») : `craterRoom` (world/arena.ts), une
+  plaine de 42 cases dans une mer de lave, le volcan au milieu. La roche gagne sur la lave sous les yeux du joueur (`Eruption.drawSea`).
+- **Ce que le volcan crache se lit à sa couleur** : l'or se ramasse, le rouge éclate, le violet est un piège qui se pose près d'une braise,
+  bat et saute (« des fois c'est pas des braises, c'est des pièges »). Deux bouquets mêlent les deux. On s'arrête en parlant à Chartor.
+- **Au vallon** : un lac de lave tout autour du cône (`moat`), où se jettent aussi ses coulées des flancs ; plus de flambeaux au pont ; le pont
+  deux cases plus à l'ouest et le plateau plus à l'est, pour remonter droit vers le nord de l'île.
+- **Au dojo**, « il faut vraiment être au corps à corps » : 1,7 case de portée pour tous (`Actor.reachCap`), sans cercle. Le maître retient un
+  peu plus ses coups (`MASTER_ATK` 0,42) : de près, on en prend davantage.
+- Essayé : trois éruptions gagnées sur quatre (17 à 54 braises) ; deux dojos sur cinq avant d'adoucir le maître.
+
 ## Le dojo, deuxième épreuve d'un habitat (18 décembre 2026)
 
 « Le dojo s'ouvre avec le combat et là tu as des épreuves, t'as un truc à faire » (`src/run/dojotrial.ts`).
