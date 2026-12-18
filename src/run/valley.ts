@@ -101,8 +101,9 @@ const SPOTS: Record<PokeType, { at: readonly [number, number]; floor: readonly [
   electric: { at: [20, 75], floor: [19, 80, 6, 1] },
   fire: { at: [52, 88], floor: [19, 94, 7, 2.4] },
   ground: { at: [36, 111], floor: [34, 111.6, 9, 1.4] },
-  dark: { at: [-50.5, 89], floor: [-50.5, 94.4, 5, 1.4] },
-  water: { at: [-30.5, 91], floor: [-30.5, 97, 4.5, 0.6] },
+  dark: { at: [-50.5, 86], floor: [-48, 92.4, 7, 1.4] },
+  // (Restés à l'ancienne Mare, les Eau flânaient au sec sur la Falaise : « encore des Pokémon qui n'ont pas été déplacés ».)
+  water: { at: [-48.5, 129], floor: [-47, 125.3, 8, 0.8] },
   bug: { at: [-10.5, 78], floor: [-10.5, 78, 5, 3] },
   ghost: { at: [-45, 112], floor: [-42, 112.6, 9, 0.8] },
   poison: { at: [-12, 108], floor: [-12, 106.4, 5, 0.6] },
@@ -144,7 +145,7 @@ export const VALLEY_LANDING = { x: 20, y: 47 } as const;
 const STAIRS: readonly (readonly [level: number, x: number, y: number])[] = [
   [1, 41, 31], [2, 48, 29], [3, 51.5, 23],
   [1, 51, 59], [2, 61.5, 48],
-  [1, -50, 100],
+  [1, -50, 98],
   [1, 52, 96],
   [1, 17, 120], [1, 44, 120],
 ];
@@ -300,7 +301,9 @@ function levelAt(x: number, y: number): number {
   if (oval(50.6, 21.6, 13.6, 12.6) || ridge(52, -3, 30) || east(61.5, 44.8, 17, 14.8)) return 1;
   // La Falaise, au-dessus du Cimetière : un seul plateau, d'un bout à l'autre (deux marches n'y laissaient rien loger).
   // (Deux ovales depuis le 18 décembre 2026 : elle gagne l'est, sous le sentier du Tatami.)
-  if (oval(-50.5, 89.4, 10.6, 11) || oval(-39.4, 91.4, 11, 9)) return 1;
+  // (Son pied recule de deux cases devant le Cimetière, plus encore à droite : « il y a un petit couloir […] il faudrait agrandir
+  // l'espace, là, sur la droite ».)
+  if (oval(-50.5, 88.2, 10.6, 10.2) || oval(-39.4, 89.2, 11, 8)) return 1;
   // Le socle du volcan, sur son île (le cône lui-même est un décor : VOLCANO).
   // (Plus petit que son île : on en fait le tour à pied, entre la roche et la lave. Remonté avec le volcan.)
   // (Reculé d'une case et demie vers l'est le 18 décembre 2026 : « laisser plus de place entre l'arrivée du pont et l'île, tu ne
@@ -313,7 +316,7 @@ function levelAt(x: number, y: number): number {
 
 /** La rivière de lave : son tracé autour du volcan, et sa demi-largeur. */
 // (Ses deux bras se jettent dans la mer, à l'est : le volcan est une vraie île.)
-const LAVA = { line: [[74, 81.4], [67, 78.2], [60, 74.9], [51, 73.4], [43.6, 75], [38, 80], [34.6, 87], [34.2, 94], [37.6, 100], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
+const LAVA = { line: [[74, 81.4], [67, 78.2], [60, 74.9], [51, 73.4], [43.6, 75], [38, 80], [33.8, 86], [33, 90], [33, 94], [33, 98.4], [36.8, 101.4], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
 /** Le pied du volcan (VOLCANO), au milieu de son île. */
 export const VENT = { x: 52, y: 86.2 } as const;
 /** Le pont de pierre : sa rangée de garde-corps, ses colonnes. */
@@ -908,9 +911,10 @@ class Valley {
     const { world, W, mine, rim } = this;
     const line = smoothLane(LAVA.line);
     const onBridge = (x: number, y: number) => x >= BRIDGE.x0 && x < BRIDGE.x1 && y > BRIDGE.y && y < BRIDGE.y + 3;
-    // (Ses deux bras vont jusqu'à la mer, et s'y jettent.)
+    // (Ses deux bras vont jusqu'à la mer, et s'y jettent. Droite et sans ondulation sous le pont, de la largeur de son arche : « la lave
+    // est mal placée par rapport au pont », 18 décembre 2026. Elle y passait de biais, vide à gauche, débordant à droite.)
     const { sea } = this;
-    const river = this.mask((x, y, k) => Boolean(mine[k]) && !rim[k] && !world.cliff?.[k] && (zoneAt(x, y) === 'fire' || beachAt(x, y)) && line.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < LAVA.r + wave(x, y, 53) * 0.5));
+    const river = this.mask((x, y, k) => Boolean(mine[k]) && !rim[k] && !world.cliff?.[k] && (zoneAt(x, y) === 'fire' || beachAt(x, y)) && line.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < LAVA.r + (Math.abs(y - BRIDGE.y - 2) < 6 ? 0.45 : wave(x, y, 53) * 0.5)));
     useGrid(W, this.H);
     world.lava = new Uint8Array(W * this.H);
     cleanThin(river, () => false);
@@ -1641,36 +1645,40 @@ class Plot {
     const X = -50.5;
     // L'allée, de l'escalier à l'arche, et le parvis de l'urne : des dalles sur la roche noire.
     const all = this.api.mask(() => true);
-    this.lane((x, y) => (x >= -52 && x < -49 && y >= 86 && y < 100) || Math.hypot((x + 0.5 - X) / 4.6, (y + 0.5 - 89.5) / 3.4) < 1, VALLEY_ART.paving.dark, all);
-    this.put(arch, X, 85.98, false);
+    this.lane((x, y) => (x >= -52 && x < -49 && y >= 82 && y < 100) || Math.hypot((x + 0.5 - X) / 4.6, (y + 0.5 - 85.8) / 3.2) < 1, VALLEY_ART.paving.dark, all);
+    // (Au fond du plateau, ses cornes par-dessus la forêt : « monte-le beaucoup plus haut, sinon il prend trop de place ».)
+    this.put(arch, X, 81.98, false);
     // (Ses deux piliers seuls arrêtent : on passe dessous, et l'on marche sur ses marches.)
-    for (const x of [-54, -53, -52, -50, -49, -48]) this.api.block(this.api.k(x, 85));
-    this.keep(-54, 80, -47, 89);
-    this.circle('dark', -51, 89);
-    this.urnAt(X, 90, 2);
-    this.keep(-52, 88, -49, 100);
+    // (Sur deux rangées : on marchait sur leurs pieds.)
+    for (const x of [-54, -53, -52, -50, -49, -48]) for (const y of [80, 81]) this.api.block(this.api.k(x, y));
+    this.keep(-54, 78, -47, 86);
+    this.circle('dark', -51, 85);
+    this.urnAt(X, 86, 2);
+    this.keep(-52, 84, -49, 100);
     for (const side of [-1, 1]) {
-      this.put(spire, X + side * 5, 86.9);
-      this.put(spire, X + side * 8, 89.9);
-      this.put(brazier, X + side * 3.5, 91.98);
-      this.put(statues[side < 0 ? 1 : 0], X + side * 3, 98.4);
+      this.put(spire, X + side * 5.6, 83.9);
+      this.put(spire, X + side * 8, 87.4);
+      this.put(brazier, X + side * 3.5, 88.98);
+      this.put(statues[side < 0 ? 1 : 0], X + side * 3, 96.2);
     }
     // À l'est, là où dormait l'ancienne Mare (18 décembre 2026, « tu peux agrandir leur espace ») : une allée part du parvis vers
     // un second cercle, l'autel au milieu, entre quatre aiguilles et deux brasiers.
     const east = -36.5;
-    this.lane((x, y) => (y >= 90 && y < 92 && x >= -48 && x < east) || Math.hypot((x + 0.5 - east) / 3.8, (y + 0.5 - 91) / 2.8) < 1, VALLEY_ART.paving.dark, all);
-    this.keep(-48, 90, -40, 92);
-    this.circle('dark', -37, 90);
-    this.put(altar, east, 91.4);
+    this.lane((x, y) => (y >= 87 && y < 89 && x >= -48 && x < east) || Math.hypot((x + 0.5 - east) / 3.8, (y + 0.5 - 88) / 2.8) < 1, VALLEY_ART.paving.dark, all);
+    this.keep(-48, 87, -40, 89);
+    this.circle('dark', -37, 87);
+    this.put(altar, east, 88.4);
     for (const side of [-1, 1]) {
-      this.put(spire, east + side * 4, 87.9);
-      this.put(brazier, east + side * 3.2, 94.4);
+      this.put(spire, east + side * 4, 85.4);
+      this.put(brazier, east + side * 3.2, 91.4);
     }
-    this.bed(-36.5, 86.4);
-    this.bed(-36.5, 96.6);
-    this.put(tree, -57, 93.9);
-    this.bed(-56, 96);
-    this.bed(-44.6, 96);
+    this.bed(-36.5, 83.8);
+    this.bed(-36.5, 94);
+    // Le couloir, au pied du plateau, jusqu'au sentier de l'est : rien n'y pousse.
+    this.api.each(-62, 98, -24, 103, (_x, _y, k) => this.api.kept.add(k));
+    this.put(tree, -57.5, 92.4);
+    this.bed(-55.6, 94.6);
+    this.bed(-44.6, 94.6);
     this.scatter(TREES.dead, 7, { gap: 2.6, where: this.edge });
     this.scatter(VALLEY_ART.crystals.slice(1), 7, { gap: 2, where: this.edge });
     this.scatter(PROPS.mushrooms, 10, { blocks: false, gap: 1 });
@@ -1686,16 +1694,13 @@ class Plot {
     this.lane(() => true, GROUND.ash, all);
     const avenue = (x: number, y: number) => x >= -52 && x < -48 && y >= 99 && y < 122;
     const cross = (x: number, y: number) => y >= 111 && y < 114 && x >= -59 && x < -28;
-    this.lane((x, y) => avenue(x, y) || cross(x, y) || Math.hypot((x + 0.5 - X) / 4.4, (y + 0.5 - 112.5) / 3.2) < 1, VALLEY_ART.paving.dark, all);
-    this.api.each(-61, 101, -28, 123, (x, y, k) => {
-      if (avenue(x, y) || cross(x, y) || y < 104) this.api.kept.add(k);
+    this.lane((x, y) => avenue(x, y) || cross(x, y) || (x >= -57 && x < -54 && y >= 107 && y < 111) || Math.hypot((x + 0.5 - X) / 4.4, (y + 0.5 - 112.5) / 3.2) < 1, VALLEY_ART.paving.dark, all);
+    this.api.each(-61, 98, -28, 123, (x, y, k) => {
+      if (avenue(x, y) || cross(x, y) || y < 104 || (x > -33 && y < 107)) this.api.kept.add(k);
     });
     this.fence(-60, 104, -30, 121, VALLEY_ART.ironFence, (x, y) => ((y === 104 || y === 121) && x >= -52 && x < -48) || (x === -30 && y >= 111 && y < 114));
-    const { spire, brazier } = DARK_ART;
+    // (Plus de brasiers ni d'aiguilles devant la grille : ils bouchaient le couloir.)
     for (const side of [-1, 1]) {
-      this.put(brazier, X + side * 4, 103.4);
-      this.put(spire, X + side * 8, 103.6);
-      this.put(ALTAR_PROPS.statues[side < 0 ? 0 : 1], X + side * 2.5, 105.9);
       this.put(ALTAR_PROPS.statues[side < 0 ? 0 : 1], X + side * 2.5, 120.9);
     }
     this.put(ALTAR_PROPS.tall, -50.5, 111.9);
@@ -1717,14 +1722,16 @@ class Plot {
     this.bed(-34.5, 117.6);
     // Le portail (18 décembre 2026 : « une espèce de portail, il faut qu'il s'ouvre ») : l'arche au bout de l'allée, qui n'y
     // menait à rien ; Ectoplasma à côté, et rien devant.
-    const gx = -55.5;
-    this.put(GHOST_ARCH, gx, 110.98, false);
+    // (Adossée à la grille, dans le renfoncement au pied du plateau : « tu remontes un peu le portail », « t'as un encart derrière
+    // qui est fait exprès ». Ses trois rangées barrent : on ne marche plus sur ses pieds, ni derrière.)
+    const [gx, gy] = [-55.5, 107.98];
+    this.put(GHOST_ARCH, gx, gy, false);
     this.api.each(gx - 3.5, 104.5, gx + 3.5, 113.9, (_x, y, k) => {
       this.api.kept.add(k);
-      if (y === 110) this.api.block(k);
+      if (y < gy) this.api.block(k);
     });
-    this.home.portal = { x: gx, y: 110.98 };
-    this.home.trial = { x: -52.2, y: 110.2 };
+    this.home.portal = { x: gx, y: gy };
+    this.home.trial = { x: -52.6, y: 109.4 };
     this.put(DARK_ART.tree, -34, 108.9);
     this.scatter([...TREES.dead, ...TREES.hollow], 7, { gap: 2.4 });
     this.scatter(VALLEY_ART.crystals.slice(1), 5, { gap: 1.8 });

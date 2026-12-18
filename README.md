@@ -2118,6 +2118,24 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Les spectres ligotent, les arches remontent (18 décembre 2026)
+
+Retour du joueur sur le portail et la carte.
+
+- **Ligoté** (`GhostTrial.grab`, `struggle`, `drawLinks`) : un spectre qui touche ne blesse plus, il tient. On ne bouge plus ; chaque touche ou
+  direction de plus desserre les liens (`raw`, les commandes telles quelles). `HOLD` secondes pour `STRUGGLE` touches, `TIGHTER` de plus à
+  chaque prise ; trop tard, un cœur. Dans le dos et tout près, ils se jettent (`LUNGE`), et marchent plus vite (`PACE`). Aucune planche PMD
+  n'a de pose ligotée : « Hurt », et trois anneaux de brume au pixel, la moitié du fond derrière le Pokémon.
+- **Les feux follets** filent deux fois en crochet, puis s'essoufflent ; un dash les prend en vol. Gerbe, onde au sol et « plouf »
+  (`plouf`, `wash`, `drawWash`), aussi pour les âmes. La mission reste à faire une seule fois (`Save.trials.ghost`).
+- **L'arche des Ténèbres** monte de quatre cases, au fond du plateau, avec l'urne et les brasiers : l'allée est libre. **Celle du Cimetière**
+  monte de trois, contre la grille. Leurs pieds barrent sur toute leur épaisseur : on marchait dessus.
+- **Le couloir** entre la Falaise et le Cimetière : le pied du plateau recule, les brasiers et les aiguilles de la grille s'en vont, rien n'y pousse.
+- **La lave sous le pont** (`LAVA.line`) : droite et sans ondulation, de la largeur de l'arche. Elle y passait de biais.
+- **Les Eau au sec** : `SPOTS.water` pointait encore l'ancienne Mare. Goélise, Gobou et Otaria flânaient sur la Falaise.
+- Essayé sous `?debug`, à la manette simulée : la mission en 15 secondes ; 15 âmes en deux prises et trois cœurs, 30 âmes en quatre ou cinq
+  prises et deux ou trois cœurs (le robot martèle sept touches par seconde et se retourne toujours). Ni piège, ni urne hors d'atteinte.
+
 ## Le désert jusqu'à la plage, la Banquise outre-mer (18 décembre 2026)
 
 Retour du joueur, sur la carte : « tu as mis une forêt à la place [du lac]. Tu peux agrandir l'espace ténèbres » ; « le coin avec le

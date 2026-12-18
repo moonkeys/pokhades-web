@@ -40,6 +40,31 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-18-spectres',
+    date: '18 décembre 2026',
+    title: 'Les spectres t’attrapent',
+    sections: [
+      {
+        title: 'L’Envers',
+        items: [
+          'Un spectre qui te touche te ligote. Martèle les touches pour te libérer ; trop lent, tu perds un cœur. Chaque prise serre plus fort que la précédente.',
+          'Tout près, dans ton dos, ils se jettent sur toi.',
+          'Les feux follets filent en crochet, puis s’essoufflent. On les attrape dans une gerbe de feu bleu, ou d’un dash, en plein vol. La mission ne se fait qu’une fois.',
+        ],
+        images: [{ src: '/game/patchnotes/portail-ligote.webp', caption: 'Ligoté dans le noir', kind: 'shot' }],
+      },
+      {
+        title: 'Le vallon',
+        items: [
+          'Les deux arches remontent : celle des Ténèbres au fond de son plateau, celle du Cimetière contre sa grille.',
+          'Le passage entre la Falaise et le Cimetière s’élargit, jusqu’au sentier de l’est.',
+          'La lave coule droit sous le pont du volcan.',
+          'Les Pokémon Eau ont trouvé leur lagon : certains flânaient encore là où était la Mare.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-18-desert',
     date: '18 décembre 2026',
     title: 'Le désert, la mer, la Banquise',

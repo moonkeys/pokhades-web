@@ -43,7 +43,8 @@ ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.
 À juger en jeu, l'Éruption (18 décembre 2026, README) : la difficulté sur le terrain agrandi (sur quatre parties, un joueur simulé
 qui esquive en a gagné trois), la lecture des braises et des pièges, la paie. On y va seul, sans ses invités en ligne.
 
-À juger en jeu, l'Envers (18 décembre 2026, README) : le noir (trop, pas assez ?), le pas des spectres (`PACE`), le nombre d'âmes
+À juger en jeu, l'Envers (18 décembre 2026, README) : le noir (trop, pas assez ?), le pas des spectres (`PACE`), la force des liens
+(`STRUGGLE`, `TIGHTER`, `HOLD`), le nombre d'âmes
 pour que le retour compte (`SOULS_MIN`), la recherche des feux follets.
 
 À juger en jeu, la carte du sud (18 décembre 2026, README) : la longueur de la glissade jusqu'à la Banquise, le désert (assez garni ?),

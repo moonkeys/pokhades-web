@@ -1,5 +1,5 @@
 import { loadSheet } from '../assets/pmd';
-import { sfx } from '../audio/audio';
+import { moveSfx, sfx } from '../audio/audio';
 import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { CombatFx } from '../render/combatfx';
@@ -11,15 +11,19 @@ import { trialHud, type TrialHud } from './trialhud';
 // que le portail il s'ouvre dès que tu fais un truc, une mission, et ça t'emmène quelque part »).
 //
 //  1. La mission, une fois pour toutes : Ectoplasma a laissé filer WISPS feux follets entre les tombes. On les rattrape (ils
-//     s'échappent une fois), ils vont se loger dans le croissant de l'arche, qui s'arrondit en pleine lune : la porte s'ouvre.
+//     filent FLIGHTS fois, en crochet, puis s'essoufflent ; un dash les cueille au vol), « plouf », ils vont se loger dans le croissant de l'arche, qui s'arrondit en pleine lune : la porte s'ouvre.
 //  2. L'Envers (world/arena.ts, underRoom) : le cimetière de l'autre côté, dans le noir, une petite lueur autour de soi. On y
 //     ramasse des âmes. Les spectres n'avancent que quand on leur tourne le dos ; regardés, ils se figent, et s'effacent si on
-//     leur fonce dessus de face. Chaque âme élargit
+//     leur fonce dessus de face. Celui qui nous touche nous ligote (« dès qu'un fantôme nous touche, on est ligoté ») : on se débat
+//     en martelant les touches ; trop tard, c'est un cœur. Chaque âme élargit
 //     un peu la lueur, mais attire du monde : on repasse la porte quand on veut, avec ce qu'on a. À terre, tout est perdu.
 //
 // On ne s'y bat pas : les coups passeraient au travers. Reste à regarder, courir, et dasher.
 
 const WISPS = 5;
+/** Combien de fois chacun file avant de s'essouffler, et son pas (cases/s). */
+const FLIGHTS = 2;
+const BOLT = 12;
 /** Il faut au moins tant d'âmes pour que le passage compte. */
 export const SOULS_MIN = 5;
 const HEARTS = 3;
@@ -33,9 +37,16 @@ const LIGHT_MAX = 5.4;
 /** Les spectres : combien, leur pas (cases/s ; le joueur marche à 9,4), et ce qu'ils gagnent à chaque âme. */
 const GHOSTS = 2;
 const GHOSTS_MAX = 8;
-const PACE = 2.8;
-const PACE_PER = 0.13;
-const PACE_MAX = 6;
+const PACE = 3.4;
+const PACE_PER = 0.14;
+const PACE_MAX = 6.4;
+/** Tout près, dans le dos, il se jette sur nous : tant de fois plus vite. */
+const LUNGE = 3.2;
+const LUNGE_RATE = 1.7;
+/** Ligoté : le temps pour se débattre, le nombre de touches qu'il faut, et ce que chaque prise de plus y ajoute. */
+const HOLD = 2.4;
+const STRUGGLE = 8;
+const TIGHTER = 3;
 /** Regardé : dans ce cône devant soi (cosinus), jusqu'à cette distance. Fixé trop longtemps, il s'efface et revient ailleurs. */
 const LOOK = 0.5;
 const LOOK_FAR = 9;
@@ -52,9 +63,14 @@ interface Point {
   y: number;
 }
 interface Wisp extends Point {
-  /** Où il va ; `fled` : il s'est déjà échappé une fois ; `home` : attrapé, il rejoint l'arche. */
+  /** D'où il part et où il va, en crochet (`bend`, de côté) ; `u` : où il en est (1 : posé) ; `span` : la durée du trajet. */
+  from: Point;
   to: Point;
-  fled: boolean;
+  bend: number;
+  u: number;
+  span: number;
+  fled: number;
+  /** Attrapé, il rejoint l'arche. */
   home: boolean;
   seed: number;
 }
@@ -68,6 +84,21 @@ interface Haunter {
   /** Il s'efface (vers 0) ou paraît (vers 1). */
   show: number;
   gone: boolean;
+}
+/** Une goutte de feu spectral : elle saute, retombe, s'éteint. */
+interface Drop extends Point {
+  h: number;
+  vx: number;
+  vy: number;
+  vh: number;
+  t: number;
+  dur: number;
+  c: string;
+}
+/** L'onde d'un « plouf », au sol. */
+interface Ripple extends Point {
+  t: number;
+  r: number;
 }
 export interface GhostResult {
   won: boolean;
@@ -107,6 +138,13 @@ export class GhostTrial {
   private mercy = 0;
   private won = false;
   private gone = false;
+  private drops: Drop[] = [];
+  private ripples: Ripple[] = [];
+  /** Celui qui nous tient, depuis quand, et les touches déjà martelées. */
+  private hold: { by: Haunter; t: number; n: number; need: number } | null = null;
+  private grabs = 0;
+  /** La commande du pas d'avant : seule une touche de plus, ou une direction de plus, compte. */
+  private last = { dir: -1, key: false };
   /** Où est le joueur (pour la lueur, que le rendu dessine entre deux pas). */
   private me: Actor | null = null;
   /** L'arche du Cimetière, et ce que sa porte luit (0 à 1). */
@@ -130,7 +168,7 @@ export class GhostTrial {
     return this.phase === 'under' || (this.phase === 'leave' && this.world !== null);
   }
   get frozen(): boolean {
-    return this.phase === 'door' || this.phase === 'leave';
+    return this.phase === 'door' || this.phase === 'leave' || this.hold !== null;
   }
 
   /** La mission : les feux follets s'égaillent entre les tombes. `arch` : le pied de l'arche du Cimetière. */
@@ -140,10 +178,11 @@ export class GhostTrial {
     this.arch = { ...arch };
     this.lit = 0;
     // (Les allées et les tombes, à l'est de l'arche : les cases libres du Cimetière.)
-    this.cells = this.free(world, arch.x + 1, arch.y - 6, arch.x + 24, arch.y + 9);
+    this.cells = this.free(world, arch.x + 1, arch.y - 2, arch.x + 24, arch.y + 12);
     for (let i = 0; i < WISPS; i++) {
       const at = this.away(this.cells, [arch, ...this.wisps], 5);
-      this.wisps.push({ ...at, to: at, fled: false, home: false, seed: Math.random() * 9 });
+      this.wisps.push({ ...at, from: at, to: at, bend: 0, u: 1, span: 1, fled: 0, home: false, seed: Math.random() * 9 });
+      this.plouf(at, 0.6);
     }
     this.phase = 'hunt';
     this.hunt.root.hidden = false;
@@ -159,6 +198,7 @@ export class GhostTrial {
     this.hearts = HEARTS;
     this.mercy = 0;
     this.won = this.gone = false;
+    this.grabs = 0;
     sfx('ability');
   }
 
@@ -171,6 +211,9 @@ export class GhostTrial {
     this.wisps = [];
     this.souls = [];
     this.ghosts = [];
+    this.drops = [];
+    this.ripples = [];
+    this.hold = null;
     if (this.me) this.me.veil = 1;
     this.me = null;
     for (const h of [this.hunt, this.hud]) {
@@ -179,10 +222,12 @@ export class GhostTrial {
     }
   }
 
-  update(dt: number, input: InputSample, player: Actor, world: WorldMap): void {
+  /** `raw` : les touches telles quelles (ligoté, le joueur ne bouge plus, mais il se débat). */
+  update(dt: number, input: InputSample, raw: InputSample, player: Actor, world: WorldMap): void {
     if (this.phase === 'off') return;
     if (this.world && world !== this.world) return this.stop();
     this.t += dt;
+    this.wash(dt);
     if (this.phase === 'hunt') return this.chase(dt, player);
     if (this.phase === 'open') {
       if (this.t < 1.1) this.hooks.shake(0.03);
@@ -200,47 +245,82 @@ export class GhostTrial {
       return this.hooks.done(r);
     }
     this.fade = Math.max(0, this.fade - dt / FADE);
-    this.under(dt, input, player);
+    this.under(dt, input, raw, player);
+  }
+
+  // ── Les éclaboussures ──
+
+  /** « Plouf » : une gerbe de gouttes de feu, et une onde au sol (18 décembre 2026 : « des petits ploufs quand tu rattrapes un feu follet »). */
+  private plouf(at: Point, size = 1): void {
+    this.ripples.push({ x: at.x, y: at.y, t: 0, r: 1.5 * size });
+    if (size >= 1) this.ripples.push({ x: at.x, y: at.y, t: -0.14, r: 1 });
+    const n = Math.round(16 * size);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const v = (1.4 + Math.random() * 2.2) * size;
+      this.drops.push({ x: at.x, y: at.y, h: 0.35, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.55, vh: (4 + Math.random() * 3.5) * Math.sqrt(size), t: 0, dur: 0.9, c: pick(FLAME.slice(0, 3)) });
+    }
+  }
+  private wash(dt: number): void {
+    for (const d of this.drops) {
+      d.t += dt;
+      d.vh -= 17 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.h += d.vh * dt;
+    }
+    this.drops = this.drops.filter((d) => d.t < d.dur && d.h > 0);
+    for (const r of this.ripples) r.t += dt * 1.9;
+    this.ripples = this.ripples.filter((r) => r.t < 1);
   }
 
   // ── La mission ──
 
   private chase(dt: number, player: Actor): void {
     // Trop loin du Cimetière : ils retournent dormir.
-    if (dist(player, { x: this.arch.x + 11, y: this.arch.y + 1 }) > 30) {
+    if (dist(player, { x: this.arch.x + 11, y: this.arch.y + 4 }) > 30) {
       this.hooks.toast('Les feux follets se rendorment');
       return this.stop();
     }
     const cup = { x: this.arch.x, y: this.arch.y - 5.2 };
     for (const w of this.wisps) {
-      const d = dist(w, w.to);
-      if (w.home) {
-        w.to = cup;
-        const step = Math.min(d, dt * 13);
-        if (d > 0.01) [w.x, w.y] = [w.x + ((cup.x - w.x) / d) * step, w.y + ((cup.y - w.y) / d) * step];
-        continue;
+      if (w.u < 1) {
+        // En crochet, de plus en plus vite puis de moins en moins ; il sème des étincelles.
+        w.u = Math.min(1, w.u + dt / w.span);
+        const e = w.home ? w.u * w.u : 1 - (1 - w.u) ** 2;
+        const [dx, dy] = [w.to.x - w.from.x, w.to.y - w.from.y];
+        const side = Math.sin(e * Math.PI) * w.bend;
+        w.x = w.from.x + dx * e - dy * side;
+        w.y = w.from.y + dy * e + dx * side;
+        if (Math.random() < dt * 34) this.drops.push({ x: w.x + (Math.random() - 0.5) * 0.4, y: w.y, h: 0.6, vx: 0, vy: 0, vh: 0.6, t: 0, dur: 0.45, c: pick(FLAME.slice(1)) });
       }
-      if (d > 0.05) {
-        const step = Math.min(d, dt * 11);
-        [w.x, w.y] = [w.x + ((w.to.x - w.x) / d) * step, w.y + ((w.to.y - w.y) / d) * step];
-        continue;
-      }
-      if (dist(w, player) > 1.5) continue;
-      if (!w.fled) {
-        // Il file une fois, pas trop loin : on le suit des yeux.
-        w.fled = true;
-        const near = this.cells.filter((c) => dist(c, w) > 5 && dist(c, w) < 11 && dist(c, player) > 5);
-        w.to = near.length ? pick(near) : this.away(this.cells, [player], 5);
-        sfx('flee');
-      } else {
-        w.home = true;
-        this.fx.impact(w.x, w.y - 0.6, FLAME[1]);
+      if (w.home) continue;
+      const d = dist(w, player);
+      // Essoufflé, ou cueilli en plein vol d'un dash.
+      if (d < (player.dashT > 0 ? 1.5 : w.fled >= FLIGHTS ? 1.2 : 0)) {
+        this.plouf(w);
+        this.fx.number('buff', w.x, w.y - 0.8, 0, '+1', FLAME[1]);
+        this.hooks.shake(0.06);
+        moveSfx('water', 'bubble');
         sfx('coin');
+        // (Un petit saut sur place, puis il file à l'arche.)
+        this.bolt(w, cup, 0.35, 0.85);
+        w.home = true;
+        continue;
       }
+      if (w.u < 1 || w.fled >= FLIGHTS || d > 2.6) continue;
+      // Il file, pas trop loin, jamais vers nous : on le suit des yeux.
+      w.fled++;
+      const near = this.cells.filter((c) => dist(c, w) > 4 && dist(c, w) < 10 && dist(c, player) > 5 && this.wisps.every((o) => o === w || dist(o.to, c) > 3));
+      const to = near.length ? pick(near) : this.away(this.cells, [player], 5);
+      this.bolt(w, to, (Math.random() < 0.5 ? -1 : 1) * 0.3, dist(w, to) / BOLT);
+      this.plouf(w, 0.45);
+      sfx('flee');
     }
-    for (const w of this.wisps.filter((w) => w.home && dist(w, cup) < 0.1)) {
+    for (const w of this.wisps.filter((w) => w.home && w.u >= 1)) {
       this.wisps.splice(this.wisps.indexOf(w), 1);
       this.lit++;
+      this.plouf(cup, 0.8);
       this.hooks.shake(0.05);
       sfx('statUp');
     }
@@ -256,6 +336,14 @@ export class GhostTrial {
     sfx('ability');
     this.hooks.toast('Le portail s’ouvre');
     this.hooks.opened();
+  }
+
+  private bolt(w: Wisp, to: Point, bend: number, span: number): void {
+    w.from = { x: w.x, y: w.y };
+    w.to = to;
+    w.bend = bend;
+    w.span = Math.max(0.25, span);
+    w.u = 0;
   }
 
   // ── L'Envers ──
@@ -276,7 +364,7 @@ export class GhostTrial {
     this.hooks.toast('L’Envers', 'Ne leur tourne pas le dos');
   }
 
-  private under(dt: number, input: InputSample, player: Actor): void {
+  private under(dt: number, input: InputSample, raw: InputSample, player: Actor): void {
     this.me = player;
     this.mercy = Math.max(0, this.mercy - dt);
     player.veil = this.mercy > 0 && Math.floor(this.mercy * 12) % 2 ? 0.35 : 1;
@@ -285,13 +373,16 @@ export class GhostTrial {
     if (soul) {
       this.souls.splice(this.souls.indexOf(soul), 1);
       this.got++;
-      this.fx.impact(soul.x, soul.y - 0.6, FLAME[1]);
+      this.plouf(soul, 0.8);
       sfx('coin');
       this.sow(player);
       if (this.got === SOULS_MIN) this.hooks.toast('Assez d’âmes pour repartir', 'ou pas…');
       while (this.ghosts.length < Math.min(GHOSTS_MAX, GHOSTS + Math.floor(this.got / 3))) this.haunt(player);
     }
 
+    if (this.hold) this.struggle(dt, raw, player);
+    else this.last = { dir: -1, key: true };
+    if (this.phase !== 'under') return;
     const ang = (player.dir * Math.PI) / 4;
     const [fx, fy] = [Math.sin(ang), Math.cos(ang)];
     const pace = Math.min(PACE_MAX, PACE + this.got * PACE_PER);
@@ -301,6 +392,8 @@ export class GhostTrial {
       a.prevY = a.y;
       a.animT += dt;
       a.tickTimers(dt);
+      // Il nous tient : collé dans notre dos, bien visible.
+      if (this.hold?.by === g) continue;
       if (g.gone) {
         g.show = Math.max(0, g.show - dt * 3);
         a.veil = g.show;
@@ -322,24 +415,13 @@ export class GhostTrial {
         if (d < 1.1) sfx('flee');
         continue;
       }
-      if (!seen && g.show >= 1) {
+      if (!seen && g.show >= 1 && d > (this.hold ? 2 : 0.6)) {
+        const v = pace * (d < LUNGE && this.mercy <= 0 ? LUNGE_RATE : 1);
         a.dir = dirFromVector(-dx, -dy);
-        a.x -= (dx / d) * pace * dt;
-        a.y -= (dy / d) * pace * dt;
+        a.x -= (dx / d) * v * dt;
+        a.y -= (dy / d) * v * dt;
       }
-      if (d < TOUCH && !seen && this.mercy <= 0 && player.dashT <= 0) {
-        this.hearts--;
-        this.mercy = MERCY;
-        // (Les autres spectres tout proches s'effacent avec lui : un coup n'en amène pas trois.)
-        for (const h of this.ghosts) if (dist(h.a, player) < 5) h.gone = true;
-        player.flash = { color: '#6fd8ff', t: 0.25, dur: 0.25, alpha: 0.8 };
-        this.hooks.shake(0.2);
-        sfx('hurt');
-        if (this.hearts <= 0) {
-          sfx('faint');
-          return this.end(false);
-        }
-      }
+      if (d < TOUCH && !seen && g.show >= 1 && !this.hold && this.mercy <= 0 && player.dashT <= 0) this.grab(g, player);
     }
     // (Deux spectres l'un sur l'autre n'en feraient qu'un.)
     for (const g of this.ghosts)
@@ -351,8 +433,9 @@ export class GhostTrial {
         }
       }
 
-    const atDoor = Math.abs(player.x - this.arch.x) < 1.6 && player.y > this.arch.y - 0.5 && player.y < this.arch.y + 1.5;
-    this.hud.ask(!atDoor ? '' : this.got >= SOULS_MIN ? `[E] Repartir avec ${this.got} âmes` : this.got ? `[E] Repartir (il faut ${SOULS_MIN} âmes pour que ça compte)` : '[E] Repartir');
+    const held = this.hold;
+    const atDoor = !held && Math.abs(player.x - this.arch.x) < 1.6 && player.y > this.arch.y - 0.5 && player.y < this.arch.y + 1.5;
+    this.hud.ask(held ? `Ligoté ! Débats-toi : martèle les touches  ${'■'.repeat(Math.round((Math.min(1, held.n / held.need)) * STRUGGLE)).padEnd(STRUGGLE, '□')}` : !atDoor ? '' : this.got >= SOULS_MIN ? `[E] Repartir avec ${this.got} âmes` : this.got ? `[E] Repartir (il faut ${SOULS_MIN} âmes pour que ça compte)` : '[E] Repartir');
     if (atDoor && input.interact) {
       this.gone = this.got < SOULS_MIN;
       return this.end(!this.gone);
@@ -360,6 +443,53 @@ export class GhostTrial {
     this.hud.marks.textContent = '♥'.repeat(this.hearts) + '♡'.repeat(HEARTS - this.hearts);
     this.hud.count.textContent = `${this.got} âme${this.got > 1 ? 's' : ''}`;
     this.hud.bar.style.width = `${Math.min(1, this.got / SOULS_MIN) * 100}%`;
+  }
+
+  /** Un spectre nous a rejoints : ses liens nous serrent, on ne bouge plus. */
+  private grab(g: Haunter, player: Actor): void {
+    this.hold = { by: g, t: 0, n: 0, need: STRUGGLE + TIGHTER * this.grabs++ };
+    g.show = 1;
+    g.stare = 0;
+    g.a.veil = 0.95;
+    g.a.moving = false;
+    g.a.x = g.a.prevX = player.x;
+    g.a.y = g.a.prevY = player.y - 0.35;
+    player.flash = { color: '#8a6cff', t: 0.25, dur: 0.25, alpha: 0.8 };
+    player.playAction(['Hurt'], 0);
+    this.hooks.shake(0.16);
+    moveSfx('ghost', 'wrap');
+  }
+  private struggle(dt: number, raw: InputSample, player: Actor): void {
+    const h = this.hold!;
+    h.t += dt;
+    const dir = Math.hypot(raw.mx, raw.my) > 0.4 ? dirFromVector(raw.mx, raw.my) : -1;
+    const key = raw.dash || raw.interact || raw.ult || raw.move >= 0;
+    if ((dir >= 0 && dir !== this.last.dir) || (key && !this.last.key)) {
+      h.n++;
+      player.playAction(['Hurt'], 0);
+      this.hooks.shake(0.05);
+      this.drops.push(...[-1, 1].map((s) => ({ x: player.x + s * 0.4, y: player.y, h: 0.6, vx: s * 2, vy: 0, vh: 3, t: 0, dur: 0.5, c: LINKS[1] })));
+      sfx('hit');
+    }
+    this.last = { dir, key };
+    const free = h.n >= h.need;
+    if (!free && h.t < HOLD) return;
+    this.hold = null;
+    this.mercy = MERCY;
+    // (Les autres spectres tout proches s'effacent avec lui : un coup n'en amène pas trois.)
+    for (const g of this.ghosts) if (g === h.by || dist(g.a, player) < 5) g.gone = true;
+    this.plouf(player);
+    if (free) {
+      this.hooks.shake(0.12);
+      return sfx('flee');
+    }
+    this.hearts--;
+    player.flash = { color: '#6fd8ff', t: 0.25, dur: 0.25, alpha: 0.8 };
+    this.hooks.shake(0.2);
+    sfx('hurt');
+    if (this.hearts > 0) return;
+    sfx('faint');
+    this.end(false);
   }
 
   private end(won: boolean): void {
@@ -392,6 +522,28 @@ export class GhostTrial {
     g.a.veil = g.show = 0;
     g.stare = 0;
     g.gone = false;
+  }
+
+  private drawWash(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void {
+    const px = Math.ceil(k);
+    for (const r of this.ripples) {
+      if (r.t < 0) continue;
+      b.globalAlpha = 1 - r.t;
+      const R = r.r * TILE * (1 - (1 - r.t) ** 2);
+      const n = Math.max(12, Math.round(R * 4));
+      b.fillStyle = FLAME[r.t < 0.4 ? 1 : 2];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        b.fillRect(Math.round((r.x * TILE + Math.cos(a) * R - camX) * k), Math.round((r.y * TILE + Math.sin(a) * R * 0.5 - camY) * k), px, px);
+      }
+    }
+    for (const d of this.drops) {
+      b.globalAlpha = Math.min(1, (d.dur - d.t) * 4);
+      b.fillStyle = d.c;
+      const s = d.t < d.dur * 0.5 ? px * 2 : px;
+      b.fillRect(Math.round((d.x * TILE - camX) * k), Math.round(((d.y - d.h) * TILE - camY) * k), s, s);
+    }
+    b.globalAlpha = 1;
   }
 
   /** Les cases libres d'un rectangle. */
@@ -436,6 +588,9 @@ export class GhostTrial {
       out.push({ y: gate.y * TILE - 1, draw: (b, camX, camY, k) => drawGate(b, camX, camY, k, gate, open, moon, time) });
     }
     if (this.phase === 'under' || (this.phase === 'leave' && this.souls.length)) out.push({ y: this.arch.y * TILE - 1, draw: (b, camX, camY, k) => drawGate(b, camX, camY, k, this.arch, 1, 1, time) });
+    // Les liens : leur moitié du fond derrière le Pokémon, celle de devant par-dessus lui.
+    const [h, me] = [this.hold, this.me];
+    if (h && me) for (const front of [false, true]) out.push({ y: me.y * TILE + (front ? 1 : -1), draw: (b, camX, camY, k) => drawLinks(b, (me.x * TILE - camX) * k, (me.y * TILE - camY) * k, k, h.t, h.n / h.need, front) });
     return out;
   }
 
@@ -447,9 +602,16 @@ export class GhostTrial {
       glow(b, x, y, 70 * k, '80,190,255', (0.26 + 0.05 * Math.sin(time * 1.7)) * this.gate.glow);
     }
     if (this.phase === 'hunt') {
-      for (const w of this.wisps) drawFlame(b, ...at(w), k, time + w.seed, 1);
+      // (Posé, il tangue ; essoufflé, il vacille et rapetisse.)
+      for (const w of this.wisps) {
+        const tired = w.fled >= FLIGHTS && !w.home && w.u >= 1;
+        const sway = w.u >= 1 ? 0.22 : 0;
+        drawFlame(b, ...at({ x: w.x + Math.sin(time * 1.9 + w.seed) * sway, y: w.y + Math.cos(time * 1.3 + w.seed) * sway * 0.5 }), k, time * (tired ? 1.8 : 1) + w.seed, tired ? 0.72 + 0.12 * Math.sin(time * 13 + w.seed) : 1);
+      }
+      this.drawWash(b, camX, camY, k);
       return;
     }
+    if (this.phase === 'open') this.drawWash(b, camX, camY, k);
     const me = this.me;
     if (!me || (this.phase !== 'under' && this.phase !== 'leave')) return;
     const [W, H] = [b.canvas.width, b.canvas.height];
@@ -466,6 +628,7 @@ export class GhostTrial {
     const [ax, ay] = at({ x: this.arch.x, y: this.arch.y - 1.8 });
     glow(b, ax, ay, 44 * k, '110,90,255', 0.5 + 0.08 * Math.sin(time * 2));
     for (const s of this.souls) drawFlame(b, ...at(s), k, time + s.seed, s.born);
+    this.drawWash(b, camX, camY, k);
     // Deux yeux rouges dans le noir : ils avancent. Figés, ils se ferment.
     for (const g of this.ghosts) {
       const d = dist(g.a, me);
@@ -474,6 +637,34 @@ export class GhostTrial {
       glow(b, x, y, 9 * k, '255,50,60', 0.35);
       b.fillStyle = '#ff5a62';
       for (const s of [-3, 2]) b.fillRect(Math.round(x + s * k), Math.round(y), Math.max(1, Math.round(k)), Math.max(1, Math.round(k * 2)));
+    }
+  }
+}
+
+/** Les liens du spectre, du clair au sombre. */
+const LINKS = ['#e6dcff', '#a88cff', '#5b3fb8'];
+/**
+ * Trois anneaux de brume nouée autour du Pokémon, au pixel du décor : ils se resserrent en un quart de seconde, tremblent, et
+ * s'effilochent à mesure qu'on se débat (`loose`, 0 à 1). (Aucune planche PMD n'a de pose ligotée : le Pokémon joue « Hurt » dessous.)
+ */
+function drawLinks(b: CanvasRenderingContext2D, x: number, y: number, k: number, t: number, loose: number, front: boolean): void {
+  const tight = Math.min(1, t / 0.25);
+  const px = Math.ceil(k);
+  for (let i = 0; i < 3; i++) {
+    const rx = 19 - 8 * tight + Math.sin(t * 22 + i * 2) * 0.7 + loose * 2.5;
+    const cy = -11 - i * 5;
+    const tilt = [0.22, -0.2, 0.16][i];
+    for (let a = 0; a < 64; a++) {
+      const u = (a / 64) * Math.PI * 2;
+      if (Math.sin(u) > 0 !== front) continue;
+      // (Rompus par endroits.)
+      if (loose > 0.3 && Math.sin(a * 0.9 + i * 2.4) > 1.35 - loose) continue;
+      const [dx, dy] = [Math.cos(u) * rx, Math.sin(u) * 3.4];
+      const lit = Math.sin(u * 3 - t * 9 + i) > 0.5;
+      for (let h = 0; h < 3; h++) {
+        b.fillStyle = front ? LINKS[h === 2 ? 2 : lit || (!h && loose < 0.5) ? 0 : 1] : LINKS[2];
+        b.fillRect(Math.round(x + dx * k), Math.round(y + (cy + dy + dx * tilt + h) * k), px, px);
+      }
     }
   }
 }

@@ -2775,7 +2775,7 @@ async function boot(): Promise<void> {
     const text = !t
       ? 'Hi hi… Tu vois cette arche ? Une porte. Sauf que j’ai ouvert la lanterne, et ses cinq feux follets ont filé entre les tombes. Ramène-les, et je te montre ce qu’il y a derrière.'
       : !t.wins
-        ? `C’est ouvert ! De l’autre côté, c’est l’Envers. Des âmes y traînent : rapporte-m’en ${SOULS_MIN}, ou plus. Et les spectres… regarde-les et ils n’osent pas, fonce dessus et ils s’évaporent. Mais dans ton dos… Hi hi.`
+        ? `C’est ouvert ! De l’autre côté, c’est l’Envers. Des âmes y traînent : rapporte-m’en ${SOULS_MIN}, ou plus. Et les spectres… regarde-les et ils n’osent pas, fonce dessus et ils s’évaporent. Mais dans ton dos… ils te ligotent, et il faut se débattre. Hi hi.`
         : paid
           ? `Encore ? Ton record est de ${t.best} âmes. Je n’ai plus rien à te donner avant ta prochaine run, mais eux, ils t’attendent.`
           : `Hi hi… Ils ont demandé de tes nouvelles. Ton record est de ${t.best} âmes. Tu y retournes ?`;
@@ -5096,7 +5096,7 @@ async function boot(): Promise<void> {
       if (!dojoTrial.active) combat.givesXp = true;
     } else if (dojoTrial.fade > 0) dojoTrial.fade = Math.max(0, dojoTrial.fade - dt * 2);
     if (ghostTrial.active) {
-      if (mode === 'camp') ghostTrial.update(dt, sample, player, world);
+      if (mode === 'camp') ghostTrial.update(dt, sample, raw, player, world);
       else ghostTrial.stop();
       document.body.classList.toggle('trial-on', ghostTrial.active);
       if (!ghostTrial.active) combat.givesXp = true;
