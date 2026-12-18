@@ -24,6 +24,21 @@ depuis son urne ou un objet à lui (le volcan, le pont, le cristal). À décider
 que gagne-t-on (nectars, matériaux, Baies) ? Commencer par deux ou trois : la glisse sur la Banquise, la pêche aux
 gemmes des dragons, le duel du Tatami.
 
+Précisé le 18 décembre 2026 : « à chaque fois qu'on a un Pokémon, il y a un Pokémon référent pour chaque habitat. Lui, il
+sera tout le temps là, tu lui parles et tu peux lancer une épreuve en mini-jeu ». Chaque habitat a un élément avec lequel on
+interagit, qui s'ouvre sur une épreuve :
+- Spectre : le portail du Cimetière s'ouvre après une mission, et mène ailleurs.
+- Psy : une tombe, ou le cristal, mène à un souterrain et à une autre épreuve.
+- Combat : le dojo s'ouvre par un combat, puis des épreuves.
+- La ferme (Normal), la Centrale (Électrik), la grotte de l'Éboulis et la mine (Roche, Acier) : chacun son élément.
+- Feu : le volcan entre en éruption, « un truc stylé ».
+Pas commencé : un vrai chantier (un référent posé par habitat, un dialogue, une épreuve, sa récompense). Demander au
+joueur par lequel commencer ; le volcan, le dojo ou le portail sont les plus parlants.
+
+À juger en jeu (18 décembre 2026, README) : le Perchoir sans neige jusqu'au coin nord-est, la montagne qui finit sur ses
+falaises, le lagon de l'Eau au sud-ouest, la Dune plus haute, le pont et ses flambeaux, la barrière de rochers en mer, le
+volcan plus au nord. Agrandir le volcan lui-même voudrait une image plus grande (le pixel art ne s'agrandit pas bien).
+
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations
 (`run/gossip.ts`, `REST`, `MOST`) et leur ton ; la rareté des quatre dragons (une salle sur trois) ; la force
 de la brume et de la fumée (`render/haze.ts`). Les urnes du joueur sont posées.

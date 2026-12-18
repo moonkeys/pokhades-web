@@ -59,7 +59,7 @@ export interface Habitat {
  */
 export const HABITATS: readonly Habitat[] = [
   { type: 'flying', art: 18, name: 'Perchoir', desc: 'Le sommet enneigé de la montagne, sa statue ailée et ses nids.', line: 'D’ici, je vois tout le vallon.' },
-  { type: 'water', art: 60, name: 'Mare', desc: 'Un étang, sa plage, ses roseaux, son ponton et ses nénuphars.', line: 'Une mare rien qu’à nous. Le lac, c’est trop grand pour moi.' },
+  { type: 'water', art: 60, name: 'Lagon', desc: 'Une plage, son lagon, ses roseaux, son ponton et ses nénuphars.', line: 'Un lagon rien qu’à nous. Le lac, c’est trop grand pour moi.' },
   { type: 'bug', art: 123, name: 'Sous-bois', desc: 'Des hautes herbes, des arbres serrés, des huttes de mousse.', line: 'Sous la souche, il fait frais et humide. Le paradis.' },
   { type: 'grass', art: 182, name: 'Jardin', desc: 'Des rangs de fleurs en terre labourée, sous les tournesols.', line: 'Je pousse mieux au soleil, entre les tournesols.' },
   { type: 'steel', art: 208, name: 'Mine de fer', desc: 'Une galerie au pied de la montagne, ses rails, son minerai.', line: 'Le bon fer, c’est tout au fond. Moi, j’en fais mon petit-déjeuner.' },

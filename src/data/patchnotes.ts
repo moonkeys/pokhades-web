@@ -40,6 +40,33 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-18-vallon-lagon',
+    date: '18 décembre 2026',
+    title: 'Le Perchoir, le lagon et le pont',
+    sections: [
+      {
+        title: 'Le vallon redessiné',
+        items: [
+          'L’Eau a sa plage au sud-ouest, sous le Cimetière : un lagon, des nénuphars, un ponton jusqu’à l’urne.',
+          'Le Perchoir s’étend jusqu’au coin nord-est, sans neige, dans les nuages ; la montagne finit sur ses falaises.',
+          'Les colonnes brisées des dragons flottent, la Dune s’élargit, et des rochers ferment la mer.',
+        ],
+        images: [
+          { src: '/game/patchnotes/vallon-lagon.webp', caption: 'Le lagon de l’Eau', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-perchoir.webp', caption: 'Les crêtes du Perchoir', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Le pont du volcan',
+        items: [
+          'On marche sur le tablier sans grimper sur le garde-corps, et l’on passe derrière celui du bas.',
+          'Les flambeaux sont aux quatre coins, et le volcan remonte encore au nord.',
+        ],
+        images: [{ src: '/game/patchnotes/vallon-pont.webp', caption: 'Le pont et ses flambeaux', kind: 'shot' }],
+      },
+    ],
+  },
+  {
     id: '2026-12-15-volcan-ile',
     date: '15 décembre 2026',
     title: 'L’île du volcan retouchée',

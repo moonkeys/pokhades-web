@@ -497,6 +497,8 @@ export const STONE_BRIDGE = {
   tile: t(PLATES[6].x / TILE, PLATES[6].y / TILE),
   cols: 12,
   rows: 6,
+  /** Le tablier et ses deux garde-corps, posé comme un décor plat (valley.ts le décale d'une demi-case). */
+  deck: sprite(PLATES[6].x, PLATES[6].y, 192, 96, 0, 0),
   front: { ...sprite(PLATES[6].x, PLATES[6].y + 96, 192, 96, 64, 0), over: true } as SpriteDef,
 } as const;
 /** Le Nid du dragon. */
@@ -510,7 +512,8 @@ export const DRAGON_ART = {
   fangs: [plate(2, 542, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [28, 38, 26] }), plate(2, 596, 52, 71, 67, 3, { glow: '60,230,220', glowAt: [24, 38, 26] })],
   /** Les colonnes du Sanctuaire, repeintes en pierre bleu nuit et or : « tu peux rajouter des colonnes aussi là, pour les dragons ». */
   column: plate(2, 650, 28, 74, 72, 2),
-  broken: plate(2, 680, 28, 73, 71, 2),
+  /** (Les colonnes brisées flottent, comme celles du Sanctuaire : retour du 18 décembre 2026.) */
+  broken: plate(2, 680, 28, 73, 71, 2, { float: 1.4 }),
 } as const;
 /** Les décors de sa planche du 14 décembre 2026 : la grange, la Centrale, la fontaine, le rapace, le portail du dojo. */
 export const DECOR_ART = {

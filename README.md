@@ -2118,6 +2118,28 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le vallon redessiné : le Perchoir, le lagon, le pont (18 décembre 2026)
+
+Une promenade du joueur, et une liste de retouches.
+
+- **Les dragons** : leurs colonnes brisées flottent (`DRAGON_ART.broken`, `float`), comme au Sanctuaire.
+- **La montagne finit sur ses falaises** (`levelAt`) : à l'est, chaque terrasse file jusqu'au bord de la carte. Plus de pied de
+  montagne ni de sentier « en bas à droite ». Le passage de l'est n'a plus d'effet : tout y est en hauteur.
+- **Le Perchoir** va jusqu'au coin nord-est, en trois crêtes. Plus de neige, sur la zone ni dans la forêt autour : de la roche, des
+  pins, trois nids de plus. Des nuages passent (`ZONE_LOOK.flying.mist`). Les Vol ne se posent plus au pied de la montagne (`haunts`).
+- **Le lagon de l'Eau** (`ZONES.water`, `Plot.water`) : la petite mare près du dojo laisse sa place à la forêt. L'Eau a une plage au
+  sud-ouest, sous le Cimetière, à la place de la Banquise : un lagon, ses nénuphars et roseaux, un ponton jusqu'à l'urne, des
+  palmiers. La marche du Cimetière y est de sable. Zone en relief : la plage est là même sans l'habitat. L'habitat s'appelle Lagon.
+- **La Dune** gagne quatre rangées vers le sud ; ses escaliers et la lisière de sapins descendent avec elle.
+- **La mer** : une barrière serrée de rochers, deux rangs par endroits. Plus de vapeur là où la lave rejoint l'eau.
+- **Le pont** (`STONE_BRIDGE.deck`) : dessiné d'un seul tenant, une demi-case plus haut que ses cases. On ne monte plus sur le
+  garde-corps du haut, et l'on passe derrière celui du bas. Ses flambeaux sont aux quatre coins. La lave sous le tablier ne
+  s'anime plus : sa lueur de nuit, repeinte par-dessus tout, voilait le pont de rose.
+- **Le volcan** remonte encore (`VENT`), avec son île et la boucle nord de la lave. Son lac ne passe plus sous le cône : on le
+  voyait « sur le volcan » quand il s'effaçait, ou sous la lueur de nuit.
+- Pas fait : les épreuves de chaque habitat (A-FAIRE.md).
+- Essayé sous `?debug` : le vallon entier et des vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
+
 ## L'île du volcan retouchée (15 décembre 2026)
 
 Retour du joueur : « ajouter de la lave autour du volcan ? Remonter un peu le volcan. Quand la lave se jette dans la mer,
