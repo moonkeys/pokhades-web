@@ -966,6 +966,54 @@
   background: linear-gradient(90deg, #ff7a3a, #ffb03a);
 }
 
+/* Épreuve d'un habitat (run/eruption.ts) : cœurs, nom, score, et le temps qui reste. */
+.trial-hud {
+  position: absolute;
+  left: 50%;
+  top: calc(6.4 * var(--u));
+  display: grid;
+  gap: calc(0.5 * var(--u));
+  justify-items: center;
+  width: calc(38 * var(--u));
+  translate: -50% 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.trial-hud[hidden] {
+  display: none;
+}
+.trial-hud .who {
+  display: flex;
+  gap: calc(1 * var(--u));
+  align-items: center;
+}
+.trial-hud .da-tape {
+  font-size: calc(2 * var(--u));
+  rotate: -1deg;
+}
+.trial-hud .da-stamp {
+  font-size: calc(1.6 * var(--u));
+  rotate: 2deg;
+}
+.trial-hearts {
+  font-size: calc(2.6 * var(--u));
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #ff5a3a;
+  text-shadow: 0 0 calc(0.2 * var(--u)) #000, 0 calc(0.2 * var(--u)) 0 rgba(0, 0, 0, 0.75);
+}
+.trial-hud .da-gauge {
+  width: 100%;
+  height: calc(1.5 * var(--u));
+}
+.trial-hud .da-gauge b {
+  background: linear-gradient(90deg, #ffb03a, #ff5a2a);
+}
+/* (Le message central descend sous elle.) */
+.trial-on .run-toast {
+  top: calc(13 * var(--u));
+}
+
 /* ── Dialogue du champion : en bas, comme une scène ─────────────────── */
 .dialogue {
   position: absolute;

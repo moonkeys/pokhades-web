@@ -31,9 +31,13 @@ interagit, qui s'ouvre sur une épreuve :
 - Psy : une tombe, ou le cristal, mène à un souterrain et à une autre épreuve.
 - Combat : le dojo s'ouvre par un combat, puis des épreuves.
 - La ferme (Normal), la Centrale (Électrik), la grotte de l'Éboulis et la mine (Roche, Acier) : chacun son élément.
-- Feu : le volcan entre en éruption, « un truc stylé ».
-Pas commencé : un vrai chantier (un référent posé par habitat, un dialogue, une épreuve, sa récompense). Demander au
-joueur par lequel commencer ; le volcan, le dojo ou le portail sont les plus parlants.
+- Feu : le volcan entre en éruption, « un truc stylé ». **Fait** (Chartor, `run/eruption.ts`).
+Le cadre est posé avec la première, le volcan : `ValleyHome.trial` (où se tient le référent), `TRIAL_NPCS` (son espèce), le
+poste `trial` du camp, `Save.trials` (record, victoires, paie une fois par run), la bande `.trial-hud`. Restent les
+dix-sept autres ; le dojo et le portail du Cimetière sont les plus parlants.
+
+À juger en jeu, l'Éruption (18 décembre 2026, README) : la difficulté (trois cœurs, une minute ; sur deux parties,
+un joueur simulé qui esquive a gagné l'une et perdu l'autre), la paie, la musique du Conseil. En ligne, seul celui qui la lance la voit.
 
 À juger en jeu (18 décembre 2026, README) : le Perchoir sans neige jusqu'au coin nord-est, la montagne qui finit sur ses
 falaises, le lagon de l'Eau au sud-ouest, la Dune plus haute, le pont et ses flambeaux, la barrière de rochers en mer, le

@@ -119,6 +119,12 @@ export interface Save {
    * plus rapide (s, null avant la première).
    */
   records: { rooms: number; kos: number; fastestWin: number | null };
+  /**
+   * Les épreuves des habitats (18 décembre 2026, run/eruption.ts), par type : le meilleur score (les braises du
+   * volcan), les victoires, et la run (`runs`) où l'on a été payé la dernière fois. On rejoue autant qu'on veut,
+   * la récompense revient après une run.
+   */
+  trials: Partial<Record<PokeType, { best: number; wins: number; paid: number }>>;
   /** Niveaux de départ gagnés aux Super Bonbons (et à l'entraînement), par individu (start_level_bonus). */
   levels: Record<number, number>;
   /** Super Bonbons achetés (candies_bought) : leur prix en dépend. */
@@ -251,6 +257,7 @@ const DEFAULTS: Save = {
   bunks: 0,
   habitats: [],
   records: { rooms: 0, kos: 0, fastestWin: null },
+  trials: {},
   levels: {},
   candies: 0,
   candied: {},
@@ -366,6 +373,13 @@ export function migrate(save: Save): Save {
   }
   const rec = (save.records ?? {}) as Partial<Save['records']>;
   save.records = { rooms: Math.max(0, Number(rec.rooms) || 0), kos: Math.max(0, Number(rec.kos) || 0), fastestWin: Number(rec.fastestWin) > 0 ? Number(rec.fastestWin) : null };
+  const trials = save.trials && typeof save.trials === 'object' ? save.trials : {};
+  save.trials = {};
+  for (const [type, t] of Object.entries(trials)) {
+    if (!isHabitat(type) || !t) continue;
+    const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+    save.trials[type] = { best: n(t.best), wins: n(t.wins), paid: Number.isInteger(t.paid) ? t.paid : -1 };
+  }
   save.newsSeen = save.newsSeen && typeof save.newsSeen === 'object' ? save.newsSeen : {};
   // Le Poste d'expédition et la Buvette n'existaient pas (Démolosse et Kangourex étaient là
   // d'office) : une partie qui s'en servait déjà les garde, comme bâtis de longue date.

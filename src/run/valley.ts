@@ -297,7 +297,9 @@ function levelAt(x: number, y: number): number {
 // (Ses deux bras se jettent dans la mer, à l'est : le volcan est une vraie île.)
 const LAVA = { line: [[74, 81.4], [67, 78.2], [60, 74.9], [51, 73.4], [43.6, 75], [38, 80], [34.6, 87], [34.2, 94], [37.6, 100], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
 /** Le pied du volcan (VOLCANO), au milieu de son île. */
-const VENT = { x: 52, y: 86.2 } as const;
+export const VENT = { x: 52, y: 86.2 } as const;
+/** Le milieu de l'arène de son épreuve (run/eruption.ts) : la terrasse, devant le cône. */
+export const VOLCANO_HEART = { x: 52, y: 90.6 } as const;
 /** Le pont de pierre : sa rangée de garde-corps, ses colonnes. */
 const BRIDGE = { x0: 29, x1: 29 + STONE_BRIDGE.cols, y: 92 } as const;
 /** Le bord de la banquise, en contrebas : la rangée du rebord (il serpente d'une case). */
@@ -351,6 +353,8 @@ export interface ValleyHome {
   pond: Spot | null;
   dummies: Spot[];
   urn: Spot | null;
+  /** Où se tient le référent de l'habitat, qui lance son épreuve (18 décembre 2026) ; null tant qu'il n'en a pas. */
+  trial: Spot | null;
   /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
   haunts: Haunt[];
 }
@@ -499,6 +503,7 @@ class Valley {
         pond: null,
         dummies: [],
         urn: null,
+        trial: null,
         haunts: [],
       };
       this.salt = 9100 + HABITATS.indexOf(h) * 7;
@@ -516,7 +521,7 @@ class Valley {
       if (!ZONES[h.type].relief) continue;
       this.salt = 9400 + i * 7;
       this.draws = 0;
-      new Plot(this, { habitat: h, at: { x: 0, y: 0 }, floor: { x: 0, y: 0, rx: 0, ry: 0 }, beds: [], pond: null, dummies: [], urn: null, haunts: [] }).wild();
+      new Plot(this, { habitat: h, at: { x: 0, y: 0 }, floor: { x: 0, y: 0, rx: 0, ry: 0 }, beds: [], pond: null, dummies: [], urn: null, trial: null, haunts: [] }).wild();
     }
     const reach = this.clearWay(homes, before);
     this.urns(homes, reach);
@@ -541,7 +546,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1820,6 +1825,9 @@ class Plot {
     this.bed(23, 90.6);
     // En haut de l'escalier, au pied du volcan.
     this.urnAt(52.5, 92.4, 1.4);
+    // Chartor, le gardien du volcan : en haut des marches, à gauche de l'urne, on ne le manque pas en arrivant.
+    this.home.trial = { x: 48.5, y: 91.6 };
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.api.kept.add(this.api.k(48 + dx, 91 + dy));
     // Les flambeaux, aux quatre coins du pont, de part et d'autre de chaque entrée (« ils sont placés assez bizarrement par
     // rapport au pont », 18 décembre 2026).
     for (const y of [92.95, 95.95]) {

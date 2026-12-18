@@ -2,6 +2,7 @@ import { readyFeats } from './feats';
 import { buildingsShown } from './catalog';
 import { canCraft, RECIPES } from './crafting';
 import { questState, QUESTS } from './quests';
+import { TRIAL_NPCS } from '../data/species';
 import { roster, type Save } from './save';
 
 // Les repères « ! » au-dessus des gardiens du Repaire (run/camp.ts), et les
@@ -33,6 +34,9 @@ function offer(save: Save, station: string): string[] {
     // Les recettes qu'on peut façonner : une de plus à portée rallume le repère.
     case 'craft':
       return RECIPES.filter((r) => canCraft(save, r)).map((r) => r.out);
+    // Les épreuves des habitats bâtis : leur référent a une pastille tant qu'on ne lui a pas parlé.
+    case 'trial':
+      return save.habitats.filter((h) => h in TRIAL_NPCS);
     default:
       return [];
   }

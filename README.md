@@ -2118,6 +2118,25 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## L'Éruption, première épreuve d'un habitat (18 décembre 2026)
+
+« Un Pokémon référent pour chaque habitat […] tu lui parles et tu peux lancer une épreuve en mini-jeu […] le volcan qui rentre
+en éruption, un truc stylé. » Le volcan ouvre la série (`src/run/eruption.ts`).
+
+- **Chartor** se tient en haut des marches, près de l'urne, dès que la Coulée de lave est bâtie (`TRIAL_NPCS`, `Plot.fire`). On lui
+  parle, il propose l'épreuve (`meetKeeper`, main.ts).
+- **Une minute à tenir, trois cœurs.** Les bombes sortent du cratère, montent en cloche et retombent sur leur marque ; dès quatorze
+  secondes, des failles courent au sol puis crachent leur lave ; dans les vingt dernières, des salves se referment sur le joueur, un
+  passage laissé ouvert. Un dash traverse tout, mais il reprend son rythme de run le temps de l'épreuve.
+- **Les braises** font le score : une bombe qui éclate en laisse souvent une, qui refroidit en cinq secondes et demie.
+- **La paie**, une fois par run : 15 à 40 Baies et 1 à 4 Charbons, selon les braises ; un Nectar Ardent à la première victoire. On
+  rejoue pour le record (`Save.trials`). Perdre ne coûte rien, et les PV du Pokémon ne bougent pas. Quitter l'île abandonne.
+- **Le rendu** : ce qui brûle se dessine après l'étalonnage (`Renderer.lit`), la nuit n'éteint plus la lave en vol ; la caméra lève
+  les yeux vers le cratère (`Renderer.lift`). Les rochers sont ceux de la planche du joueur (`VOLCANIC.rocks`).
+- Essayé sous `?debug`, au clavier simulé : immobile, on tombe en 7 à 12 secondes ; en esquivant, une victoire (52 braises) et une
+  défaite (47 secondes). Victoire, paie, seconde visite et abandon vérifiés.
+- Au passage : le plan du vallon chez Charpenti montre le Lagon au sud-ouest, et le Perchoir n'y est plus « enneigé ».
+
 ## Le vallon redessiné : le Perchoir, le lagon, le pont (18 décembre 2026)
 
 Une promenade du joueur, et une liste de retouches.

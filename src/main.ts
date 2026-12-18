@@ -17,7 +17,8 @@ import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, M
 import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
-import { inValley, valleyOpen } from './run/valley';
+import { inValley, VENT, VOLCANO_HEART, valleyOpen } from './run/valley';
+import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
@@ -45,7 +46,7 @@ import { typeMates } from './data/trainers';
 import { escortPreviousOf } from './data/evolutions';
 import { STEP, startLoop } from './core/loop';
 import { Rng } from './core/rng';
-import { CAMP_NPCS, ISLAND_NPCS, MERC_POOLS, SWIMMERS, type BiomeId } from './data/species';
+import { CAMP_NPCS, ISLAND_NPCS, MERC_POOLS, SWIMMERS, TRIAL_NPCS, type BiomeId } from './data/species';
 import { evolutionChoices, evolutionOf, regionalEvolution, evolutionsOf, evolvedStart } from './data/evolutions';
 import { Actor, dirFromVector } from './entities/actor';
 import { Input } from './input/input';
@@ -2579,6 +2580,89 @@ async function boot(): Promise<void> {
     resetField();
     enterCampKeep({ x, y: y + 2, dir: 0 });
   };
+  /**
+   * L'épreuve du volcan (18 décembre 2026, run/eruption.ts) : Chartor l'explique, on accepte, le volcan se réveille.
+   * Gagnée, elle paie une fois par run (des Baies, du Charbon, selon les braises), et un Nectar Ardent à la toute
+   * première victoire ; perdue, elle ne coûte rien, on recommence. On peut la rejouer pour le record.
+   */
+  const eruption = new Eruption(document.body, atlas, fx, {
+    shake: (n) => combat.addShake(n),
+    toast: (text, stamp) => runHud.toast(text, stamp),
+    done: ({ won, left, embers, time: held }) => {
+      audio.playMusic(null);
+      const art = TRIAL_NPCS.fire;
+      if (left) return runHud.notify({ title: 'L’Éruption', text: 'Tu quittes l’île : le volcan se rendort. Reviens quand tu veux.', art, color: 'var(--ink)' });
+      if (!won) {
+        sfx('faint');
+        runHud.toast('Le volcan a eu le dernier mot', `${Math.floor(held)} s`);
+        return runHud.notify({ title: 'L’Éruption', text: `${Math.floor(held)} secondes sur ${ERUPTION_TIME}. Chartor t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
+      }
+      const t = (save.trials.fire ??= { best: 0, wins: 0, paid: -1 });
+      const first = t.wins === 0;
+      const record = embers > t.best;
+      t.wins++;
+      t.best = Math.max(t.best, embers);
+      sfx('victory');
+      runHud.toast('Le volcan se rendort', `${embers} braise${embers > 1 ? 's' : ''}`);
+      if (record && !first) runHud.notify({ title: 'Record !', text: `${embers} braises : ton meilleur score au volcan.`, art, color: 'var(--yel)' });
+      if (t.paid !== save.runs) {
+        t.paid = save.runs;
+        const { baies, coal } = eruptionPay(embers);
+        save.baies += baies;
+        save.materials.charcoal = (save.materials.charcoal ?? 0) + coal;
+        runHud.notifyAll([
+          { title: 'Baies', text: 'La récompense de Chartor.', icon: 'berry', qty: `+${baies}`, color: 'var(--yel)' },
+          { title: MATERIALS.charcoal.name, text: 'Tiré des braises.', item: MATERIALS.charcoal.icon, qty: `+${coal}`, color: 'var(--yel)' },
+        ]);
+      }
+      if (first) {
+        save.materials['nectar-fire'] = (save.materials['nectar-fire'] ?? 0) + 1;
+        runHud.notifyAll([{ title: NECTARS['nectar-fire'].name, text: 'Première victoire ! À poser dans l’urne, juste à côté.', item: NECTARS['nectar-fire'].icon, qty: '+1', color: 'var(--yel)' }]);
+        // (L'invite de l'urne compte la réserve à la construction du camp : il se recompose, le volcan rendormi.)
+        eruptionRebuild = true;
+      }
+      writeSave(save);
+    },
+  });
+  let eruptionRebuild = false;
+  // (Un joueur qui esquive bien et ramasse ce qu'il peut finit entre 30 et 50 braises.)
+  const eruptionPay = (embers: number) => ({ baies: 15 + Math.min(25, Math.round(embers / 2)), coal: 1 + Math.min(3, Math.floor(embers / 12)) });
+  const startEruption = () => {
+    if (eruption.active || duel || hostCamp || mode !== 'camp') return;
+    const [hx, hy] = [Math.floor(world.hub!.x), Math.floor(world.hub!.y)];
+    input.flush();
+    audio.playMusic('bosselite');
+    eruption.start(world, { vent: { x: VENT.x + hx, y: VENT.y + hy }, heart: { x: VOLCANO_HEART.x + hx, y: VOLCANO_HEART.y + hy } });
+  };
+  /** Parler au référent d'un habitat : il propose son épreuve (celle du volcan, pour l'instant). */
+  const meetKeeper = () => {
+    const t = save.trials.fire;
+    const paid = t?.paid === save.runs;
+    markNewsSeen(save, 'trial');
+    writeSave(save);
+    refreshNews();
+    const text = !t?.wins
+      ? `Pff… Tu sens le sol qui tremble ? Il se réveille. Tiens ${ERUPTION_TIME} secondes sur son île, et il se rendormira. Ce qui tombe du ciel est marqué au sol. Les braises, elles, sont pour toi.`
+      : paid
+        ? `Pff… Encore toi ? Ton record est de ${t.best} braise${t.best > 1 ? 's' : ''}. Je n’ai plus rien à te donner avant ta prochaine run, mais lui, il est toujours d’accord pour jouer.`
+        : `Pff… Il gronde depuis ton départ. Ton record est de ${t.best} braise${t.best > 1 ? 's' : ''}. Tu remets ça ?`;
+    talkScreen.show(
+      TRIAL_NPCS.fire,
+      'Chartor',
+      text,
+      [
+        { label: 'Réveiller le volcan', pick: startEruption },
+        { label: 'Pas maintenant', pick: () => input.flush() },
+      ],
+      () => input.flush(),
+      paid
+        ? undefined
+        : [
+            { icon: MATERIALS.charcoal.icon, label: 'Des Baies et du Charbon', desc: 'Plus tu ramasses de braises, plus il y en a. Une fois par run.' },
+            ...(t?.wins ? [] : [{ icon: NECTARS['nectar-fire'].icon, label: 'Un Nectar Ardent', desc: 'À la première victoire.' }]),
+          ],
+    );
+  };
   const meetVisitor = async (arg?: number) => {
     // `arg` : 1 + l'habitat (HABITATS) dont l'urne l'a attiré (Save.habitatLures) ; sinon, l'atelier.
     const home = arg ? HABITATS[arg - 1] : undefined;
@@ -2662,6 +2746,7 @@ async function boot(): Promise<void> {
     if (station === 'feats' && hostCamp) return;
     if (station === 'visitor') return meetVisitor(arg);
     if (station === 'recruit') return void meetCandidate(arg);
+    if (station === 'trial') return meetKeeper();
     if (save.intros.includes(station)) return openScreen();
     save.intros.push(station);
     writeSave(save);
@@ -4676,7 +4761,8 @@ async function boot(): Promise<void> {
     combat.aimed = mode === 'run' && (templeRun || aimAll);
     // Au Repaire, le dash revient quatre fois plus vite (15 décembre 2026, demande du joueur : « quand on est dans le hub,
     // on peut dash vraiment plus souvent »). On s'y promène, on ne s'y bat pas.
-    player.dashRate = mode === 'camp' ? HUB_DASH_RATE : 1;
+    // (Pas pendant une épreuve : un dash traverse tout, il n'y aurait plus rien à esquiver.)
+    player.dashRate = mode === 'camp' && !eruption.active ? HUB_DASH_RATE : 1;
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
@@ -4794,7 +4880,20 @@ async function boot(): Promise<void> {
     }
     if (outside()) pension.update(dt, roomSample, player, Math.random);
     else pension.hide();
-    camp.update(dt, dialogue.open ? { ...sample, interact: false } : sample, player, world);
+    camp.quiet = eruption.active;
+    camp.update(dt, dialogue.open || eruption.active ? { ...sample, interact: false } : sample, player, world);
+    if (eruption.active) {
+      if (mode === 'camp') eruption.update(dt, player, world);
+      else eruption.stop();
+      player.veil = eruption.blink();
+      document.body.classList.toggle('trial-on', eruption.active);
+      if (!eruption.active) {
+        player.veil = 1;
+        if (mode === 'camp') audio.playMusic('camp');
+        if (eruptionRebuild && mode === 'camp') enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+        eruptionRebuild = false;
+      }
+    }
     if (trainer?.gone) trainer = null;
     // K.O. : retirés après leur fondu.
     wild = wild.filter((a) => a.deathT < DEATH_TIME);
@@ -4893,11 +4992,13 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time)];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras()];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
     renderer.setWide(mode === 'camp' && Boolean(world.zones?.length) && inValley(player.x, player.y), frameDt);
+    renderer.lift = eruption.lift;
+    renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : null;
     renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
@@ -4980,6 +5081,7 @@ async function boot(): Promise<void> {
           return trainer;
         },
         camp,
+        eruption,
         /** Jeu en ligne : la scène reçue (invité), le décor de la salle (hôte), la session. */
         netDebug: () => ({ scene: hostScene, extras: runExtras().length, net, field }),
         /** Jeu en ligne, pour les tests à deux onglets (deux origines : deux sauvegardes) : héberger, rejoindre, partir. */

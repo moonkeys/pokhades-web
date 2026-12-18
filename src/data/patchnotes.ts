@@ -40,6 +40,26 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-18-eruption',
+    date: '18 décembre 2026',
+    title: 'Le volcan entre en éruption',
+    sections: [
+      {
+        title: 'Une première épreuve au vallon',
+        items: [
+          'Au pied du volcan, Chartor t’attend : parle-lui, et le volcan se réveille.',
+          'Une minute à tenir avec trois cœurs : les bombes sortent du cratère, des failles courent au sol, puis viennent les salves.',
+          'Ramasse les braises : plus tu en as, plus Chartor te donne de Baies et de Charbon, une fois par run.',
+          'Un Nectar Ardent t’attend à la première victoire.',
+        ],
+        images: [
+          { src: '/game/patchnotes/eruption-bombes.webp', caption: 'Les bombes du volcan', kind: 'shot' },
+          { src: '/game/patchnotes/eruption-salve.webp', caption: 'La salve finale', kind: 'shot' },
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-18-vallon-lagon',
     date: '18 décembre 2026',
     title: 'Le Perchoir, le lagon et le pont',

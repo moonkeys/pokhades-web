@@ -3,7 +3,7 @@ import { hash2, Rng } from '../core/rng';
 import { linesOf } from '../data/bestiary';
 import { fillLine, MUSINGS, PERSONAS, SLEEPY } from '../data/chatter';
 import { evolutionOf, preEvolutionOf } from '../data/evolutions';
-import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS } from '../data/species';
+import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS, TRIAL_NPCS } from '../data/species';
 import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { BuildingId } from '../meta/catalog';
@@ -75,7 +75,7 @@ import { MH as PLAN_H, MW as PLAN_W, paintPlan, type Region } from '../ui/worldp
 // sur 116 × 96 cases), des aménagements payés en Baies en plus du bois, de la
 // pierre et des vivres, et un camp qui s'agrandit sur la forêt.
 
-export type Station = 'start' | 'team' | 'builder' | 'missions' | 'quests' | 'lore' | 'moves' | 'upgrades' | 'items' | 'online' | 'garden' | 'craft' | 'visitor' | 'recruit' | 'feats' | 'map' | 'temple';
+export type Station = 'start' | 'team' | 'builder' | 'missions' | 'quests' | 'lore' | 'moves' | 'upgrades' | 'items' | 'online' | 'garden' | 'craft' | 'visitor' | 'recruit' | 'feats' | 'map' | 'temple' | 'trial';
 
 export const STATIONS: Record<Station, { id: number; type: string; title: string; kicker: string; intro: string }> = {
   start: {
@@ -210,6 +210,15 @@ export const STATIONS: Record<Station, { id: number; type: string; title: string
     title: 'Tour du temple',
     kicker: 'l’ermite de l’île',
     intro: 'Cinq étages, cinq terrains. Au sommet de chacun, un gardien. Monte, si tu l’oses.',
+  },
+  // Les référents des habitats (18 décembre 2026) : toujours là, ils lancent l'épreuve de leur habitat
+  // (`arg` : 1 + l'habitat, HABITATS). Chartor le premier, au pied du volcan (run/eruption.ts).
+  trial: {
+    id: TRIAL_NPCS.fire,
+    type: 'fire',
+    title: 'Épreuve du volcan',
+    kicker: 'le gardien du volcan',
+    intro: '',
   },
 };
 
@@ -472,6 +481,8 @@ interface Talker extends Chatty {
 
 export class Camp {
   active = false;
+  /** Une épreuve est en cours (run/eruption.ts) : plus d'invites, rien ne répond à E. */
+  quiet = false;
   /** Les Pokémon du camp, à dessiner avec les autres. */
   readonly npcs: Actor[] = [];
   private posts: Post[] = [];
@@ -1445,6 +1456,7 @@ export class Camp {
       if (!h.urn || !l || l.left > 0) continue;
       posts.push(['visitor', place.freeSpot(Math.floor(h.urn.x - 1.5), Math.floor(h.urn.y) + 1, 3), 0, 1 + HABITATS.indexOf(h.habitat)]);
     }
+    for (const h of valleyHomes) if (h.trial) posts.push(['trial', h.trial, 0, 1 + HABITATS.indexOf(h.habitat)]);
     for (const [station, spot, rest, arg] of posts) {
       const news = document.createElement('div');
       news.className = 'room-label camp-news';
@@ -2198,7 +2210,7 @@ export class Camp {
 
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.quiet ? '' : this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${STATIONS[n.station].title}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;
@@ -2430,6 +2442,7 @@ export class Camp {
     for (const f of this.talkers) over(f.actor, f.bubble);
     const n = this.near;
     if (n && 'station' in n) over(n.actor, this.mark);
+    if (this.quiet) this.mark.classList.remove('open');
     // Le « ! » du gardien dont on s'approche reste, et se détache (liseré blanc, sautille) ; c'est
     // la flèche qui s'efface. Écart voulu (retour de test) : il disparaissait à l'approche.
     this.mark.classList.toggle('news', Boolean(n && 'station' in n && !n.news.hidden));

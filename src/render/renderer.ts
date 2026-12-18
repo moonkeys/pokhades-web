@@ -150,6 +150,10 @@ export class Renderer {
 
   /** L'échelle entière de la fenêtre (resize), et le recul de la caméra : 0 de près, 1 au plus large (setWide). */
   private baseScale = 1;
+  /** Le regard levé au-dessus du joueur (cases), pour une épreuve qui se joue aussi en l'air (run/eruption.ts). */
+  lift = 0;
+  /** Ce qui fait sa propre lumière (bombes de lave, braises) : dessiné après l'étalonnage, la nuit ne l'éteint pas. */
+  lit: ((b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => void) | null = null;
   private wide = 0;
 
   /**
@@ -1166,7 +1170,7 @@ export class Renderer {
     const mapH = world.h * TILE;
     const clampCam = (v: number, view: number, size: number) => (size <= view ? (size - view) / 2 : Math.min(size - view, Math.max(0, v)));
     this.camX = Math.round(clampCam(px - this.viewW / 2, this.viewW, mapW) * k) / k;
-    this.camY = Math.round(clampCam(py - 10 - this.viewH / 2, this.viewH, mapH) * k) / k;
+    this.camY = Math.round(clampCam(py - 10 - this.lift * TILE - this.viewH / 2, this.viewH, mapH) * k) / k;
     // Secousse (CombatArena.gd:628-631) : décalage uniforme dans ±shake case, tiré à chaque image.
     if (combat.shake > 0) {
       this.camX += Math.round((Math.random() * 2 - 1) * combat.shake * TILE * k) / k;
@@ -1742,6 +1746,7 @@ export class Renderer {
     }
 
     // Combat : effets, au-dessus de l'étalonnage (ils émettent leur propre lumière).
+    this.lit?.(b, camX, camY, k);
     combat.fx.draw(b, camX, camY, k);
     combat.powerUps.draw(b, camX, camY, k);
     this.drawHpBars(placed, player, opts);

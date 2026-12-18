@@ -12,6 +12,7 @@ import {
   MERCHANT_SPECIES,
   PLAYER_SPECIES,
   SHOP_IDLER,
+  TRIAL_NPCS,
   SHOP_SLEEPER,
   SHOP_STROLLERS,
   STARTER_IDS,
@@ -197,6 +198,7 @@ export const ROLES = new Map<number, string[]>();
   add([...SHOP_STROLLERS, SHOP_SLEEPER, SHOP_IDLER], 'Figurant de la boutique');
   add(Object.values(CAMP_NPCS), 'PNJ du Repaire');
   add([ISLAND_NPCS.sage, ...ISLAND_NPCS.hermits], 'Île du Repaire');
+  add(Object.values(TRIAL_NPCS), 'Référent d’un habitat');
   for (const c of Object.values(CHAMPIONS)) add(c.team.flat(), `Équipe de ${c.name}`);
   // Le reste de ce que le jeu embarque hors faune (habitants du camp…).
   const fauna = new Set(Object.values(FAUNA).flat());

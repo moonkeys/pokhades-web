@@ -58,7 +58,7 @@ export interface Habitat {
  * celle du plan du joueur (run/valley.ts, ZONES).
  */
 export const HABITATS: readonly Habitat[] = [
-  { type: 'flying', art: 18, name: 'Perchoir', desc: 'Le sommet enneigé de la montagne, sa statue ailée et ses nids.', line: 'D’ici, je vois tout le vallon.' },
+  { type: 'flying', art: 18, name: 'Perchoir', desc: 'Les crêtes de la montagne, dans les nuages, sa statue ailée et ses nids.', line: 'D’ici, je vois tout le vallon.' },
   { type: 'water', art: 60, name: 'Lagon', desc: 'Une plage, son lagon, ses roseaux, son ponton et ses nénuphars.', line: 'Un lagon rien qu’à nous. Le lac, c’est trop grand pour moi.' },
   { type: 'bug', art: 123, name: 'Sous-bois', desc: 'Des hautes herbes, des arbres serrés, des huttes de mousse.', line: 'Sous la souche, il fait frais et humide. Le paradis.' },
   { type: 'grass', art: 182, name: 'Jardin', desc: 'Des rangs de fleurs en terre labourée, sous les tournesols.', line: 'Je pousse mieux au soleil, entre les tournesols.' },
@@ -116,8 +116,8 @@ export const isHabitat = (t: unknown): t is PokeType => HABITATS.some((h) => h.t
 export const VALLEY_PLAN: readonly string[] = [
   'normal normal grass fairy psychic flying',
   'fighting fighting bug electric rock dragon',
-  'dark water bug electric steel steel',
-  'dark water bug fire fire fire',
+  'dark dark bug electric steel steel',
+  'dark dark bug fire fire fire',
   'ghost ghost poison ground ground ground',
-  'ice ice ice ice ice ice',
+  'water ice ice ice ice ice',
 ];
