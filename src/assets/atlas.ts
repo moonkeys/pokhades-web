@@ -1,4 +1,4 @@
-import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, DARK_ART, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GHOST_ARCH, GYM, LANE, PLATES, PROPS, SEA, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, DARK_ART, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GHOST_ARCH, GYM, LANE, PLATES, PROPS, SEA, SNOW_PEAKS, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, VOLCANO, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 import { useLavaTexture } from '../render/lavaflow';
 
@@ -62,6 +62,7 @@ export async function buildAtlas(tileset: HTMLImageElement): Promise<HTMLCanvasE
     useLavaTexture(g.getImageData(...VOLCANIC.lava));
     paintVolcanicCliff(g);
     paintVolcanicShore(g);
+    paintSnowPeaks(g);
   }
   if (fountain) composeJet(g, fountain);
   if (gym) composeMidLine(g);
@@ -138,6 +139,53 @@ function paintVolcanicCliff(g: CanvasRenderingContext2D): void {
   const [ox, oy] = VOLCANIC.cliff.origin;
   g.clearRect(ox * TILE, oy * TILE, W, H);
   g.putImageData(img, ox * TILE, oy * TILE);
+}
+
+/**
+ * Les sommets de la Banquise (SNOW_PEAKS) : le cône endormi du joueur. Sa roche passe au bleu glacier, la neige le coiffe jusqu'à une
+ * ligne en dents, plus bas d'un sommet à l'autre, et accroche les arêtes claires en dessous. Le cratère disparaît sous une pointe
+ * prise dans le flanc, juste au-dessous de lui.
+ */
+function paintSnowPeaks(g: CanvasRenderingContext2D): void {
+  const rock = ['#2b3a55', '#4f6a8c', '#86a6c4', '#c8deee'].map(hexRgb);
+  const snow = ['#8fb2d0', '#c4dcec', '#eef7fc', '#ffffff'].map(hexRgb);
+  const [sx, sy, w, h] = VOLCANO.asleep.rect;
+  const src = g.getImageData(sx, sy, w, h).data;
+  const lums: number[] = [];
+  for (let i = 0; i < src.length; i += 4) if (src[i + 3] === 255) lums.push(lum(src, i));
+  if (!lums.length) return;
+  lums.sort((a, b) => a - b);
+  const [lo, hi] = [lums[Math.floor(lums.length * 0.02)], lums[Math.floor(lums.length * 0.98)]];
+  // Sous le cratère (rangée 40), le flanc va de 60 à 132 px ; au-dessus, la pointe.
+  const [LIP, AXIS, HALF] = [40, 95, 36];
+  SNOW_PEAKS.forEach(({ rect }, n) => {
+    const out = g.createImageData(w, h);
+    const line = [46, 66, 88][n];
+    // (Sa pointe penche d'un côté ou de l'autre, et n'a pas toujours la même hauteur.)
+    const [lean, top] = [[-9, 7, -2][n], [2, 8, 0][n]];
+    for (let y = 0; y < h; y++) {
+      const up = Math.max(0, (LIP - y) / (LIP - top));
+      const half = up > 1 ? -1 : HALF * (1 - up) + Math.sin(y * 0.9 + n * 2) * 1.6 * Math.min(1, up * 4) + 1.5;
+      const axis = AXIS + lean * up;
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (y < LIP && Math.abs(x - axis) > half) continue;
+        const from = y < LIP ? (Math.min(h - 1, LIP + Math.round((LIP - y) * 0.7)) * w + Math.round(x - lean * up)) * 4 : i;
+        if (!src[from + 3]) continue;
+        let u = (lum(src, from) - lo) / (hi - lo);
+        // La pointe : un versant au soleil, l'autre à l'ombre.
+        if (y < LIP) u += (x < axis + Math.sin(y * 0.7) * 2 ? 0.25 : -0.22) * Math.min(1, up * 3);
+        const edge = line + Math.sin(x * 0.35 + n) * 5 + Math.sin(x * 0.13 + 2 + n) * 9;
+        const white = y < edge || u > 0.62 + (y - edge) / 150;
+        const pal = white ? snow : rock;
+        const v = Math.min(0.999, Math.max(0, white ? u * 0.8 + 0.35 : u)) * (pal.length - 1);
+        const [k, f] = [Math.floor(v), v % 1];
+        for (let c = 0; c < 3; c++) out.data[i + c] = pal[k][c] * (1 - f) + pal[k + 1][c] * f;
+        out.data[i + 3] = src[from + 3];
+      }
+    }
+    g.putImageData(out, rect[0], rect[1]);
+  });
 }
 
 /**

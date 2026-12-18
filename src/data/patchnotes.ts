@@ -40,6 +40,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-18-desert',
+    date: '18 décembre 2026',
+    title: 'Le désert, la mer, la Banquise',
+    sections: [
+      {
+        title: 'Le sud du vallon',
+        items: [
+          'Tout le sud de l’île est un désert : cactus, oasis et plateau de la Dune, puis une plage bordée de palmiers.',
+          'La Banquise a pris le large. Un chemin de glace part de la plage et traverse l’océan : élance-toi, tu glisses d’une traite jusqu’à l’autre rive.',
+          'Au bout, trois lacs gelés, des tipis, et une chaîne de montagnes de neige que personne ne passe.',
+          'La Falaise des Ténèbres gagne l’est, à la place de la forêt : son autel a son cercle de runes, entre deux brasiers.',
+        ],
+        images: [
+          { src: '/game/patchnotes/vallon-traversee.webp', caption: 'Le chemin de glace', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-sommets.webp', caption: 'La Banquise, au pied des sommets', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-falaise-est.webp', caption: 'L’autel des Ténèbres', kind: 'shot' },
+          { src: '/game/patchnotes/vallon-carte-sud.webp', caption: 'Tout le sud, vu d’en haut', kind: 'shot' },
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-18-portail',
     date: '18 décembre 2026',
     title: 'Le portail du Cimetière',

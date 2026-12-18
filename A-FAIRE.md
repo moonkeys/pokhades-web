@@ -46,8 +46,11 @@ qui esquive en a gagné trois), la lecture des braises et des pièges, la paie. 
 À juger en jeu, l'Envers (18 décembre 2026, README) : le noir (trop, pas assez ?), le pas des spectres (`PACE`), le nombre d'âmes
 pour que le retour compte (`SOULS_MIN`), la recherche des feux follets.
 
+À juger en jeu, la carte du sud (18 décembre 2026, README) : la longueur de la glissade jusqu'à la Banquise, le désert (assez garni ?),
+la Falaise élargie, et les sommets, qui sont le volcan repeint : de vraies montagnes de neige demanderaient une planche du joueur.
+
 À juger en jeu (18 décembre 2026, README) : le Perchoir sans neige jusqu'au coin nord-est, la montagne qui finit sur ses
-falaises, le lagon de l'Eau au sud-ouest, la Dune plus haute, le pont, la barrière de rochers en mer, le
+falaises, le lagon de l'Eau au sud-ouest, le pont, la barrière de rochers en mer, le
 volcan plus au nord. Agrandir le volcan lui-même voudrait une image plus grande (le pixel art ne s'agrandit pas bien).
 
 À juger en jeu au vallon (14 décembre 2026, README, « Le vallon habité ») : la fréquence des conversations

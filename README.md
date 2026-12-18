@@ -2118,6 +2118,27 @@ Suite du vallon : ce qui restait « pas fait » le 8 décembre.
   alternent entre leurs deux habitats en une minute de jeu ; le plan avec cinq habitats bâtis.
   Aucune erreur dans la console, `tsc` et `vite build` passent.
 
+## Le désert jusqu'à la plage, la Banquise outre-mer (18 décembre 2026)
+
+Retour du joueur, sur la carte : « tu as mis une forêt à la place [du lac]. Tu peux agrandir l'espace ténèbres » ; « le coin avec le
+sable peut prendre toute la largeur […] c'est un désert qui mène à la plage » ; « la banquise, je la vois bien de l'autre côté de
+l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au sud, toute une montagne de neige qui empêche de passer ».
+
+- **Deux rectangles par zone** (`Zone.more`) : la Dune et la Falaise sont en équerre. Le second ne prend que ce qu'aucune autre
+  zone ne veut. La Dune teinte ses deux cadres à part (`WorldMap.zones`) : un seul couvrait aussi le Marais.
+- **La Falaise** gagne l'est (x -41 à -28) : son plateau est fait de deux ovales (`levelAt`), une allée y mène du parvis à l'autel.
+- **Le désert** (`Plot.ground`) : tout le sud de l'île, du rebord (`sandEdge`, l'ancien bord de neige, en terre) à la mer, avec une
+  seconde oasis. Les cinq dernières cases sont la plage, en sable clair (`soils`, `strand`), là où poussent les palmiers.
+- **Le chemin de glace** (`ICE_WAY`, `Valley.iceRoad`) : cinq cases de large entre deux liserés de neige, droit, et rien dessus. Là
+  même sans l'habitat. Un seul pas, et l'on glisse de la plage à l'autre rive (22 cases).
+- **La Banquise** est sur sa propre terre (`COAST.far`), carte de 205 rangées au lieu de 171. Le chemin vise l'îlot de l'urne.
+- **La montagne de neige** (`SNOW_PEAKS`, `Valley.snowRange`) : le volcan du joueur, repeint en glace au chargement, son cratère
+  refermé en pointe, sous trois hauteurs de neige (`paintSnowPeaks`, assets/atlas.ts ; dix rangées d'atlas en plus). Trois rangs
+  serrés, hors du pays : même un dash s'y arrête.
+- Le plan de Charpenti (`VALLEY_PLAN`) a une rangée de plus.
+- Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
+  vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
+
 ## Le portail du Cimetière, troisième épreuve d'un habitat (18 décembre 2026)
 
 « Il y a une espèce de portail. Il faut que le portail il s'ouvre dès que tu fais une mission, et ça t'emmène quelque part »

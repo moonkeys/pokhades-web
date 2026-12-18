@@ -333,7 +333,7 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
 ];
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 79;
+export const ATLAS_ROWS = 89;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -549,6 +549,13 @@ export const VOLCANO = {
     anim: { steps: [...Array.from({ length: 12 }, (_, i) => cone(i)), ...CALM.map(cone), ...CALM.map(cone), ...Array.from({ length: 12 }, (_, i) => cone(12 + i))], fps: 5, loop: 12 },
   } as SpriteDef,
 } as const;
+
+/**
+ * Les sommets enneigés qui ferment le sud de la Banquise (18 décembre 2026 : « au sud, c'est toute une montagne de neige qui empêche
+ * de passer plus loin »). Le volcan du joueur, repeint en glace et en neige, son cratère refermé en pointe, sous trois hauteurs de
+ * neige (assets/atlas.ts, paintSnowPeaks), dans les dix dernières rangées de l'atlas.
+ */
+export const SNOW_PEAKS: readonly SpriteDef[] = [0, 1, 2].map((i) => sprite(i * 192, 229 * TILE, 190, 150, 138, 10));
 
 /**
  * Un nid : son fond, au sol, et son rebord avant, dessiné par-dessus celui qui y dort (14 décembre 2026, retour du joueur :

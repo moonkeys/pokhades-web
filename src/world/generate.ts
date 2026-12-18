@@ -48,8 +48,9 @@ export interface Pocket {
  * d'avant : le camp ne bouge pas d'un pouce.
  */
 // (158 rangées depuis le 14 décembre 2026 : le plan du joueur descend jusqu'à une banquise, tout au sud. Puis 171 :
-// « transition banquise, eau, et en fait ça donne de la mer, vraiment vers un océan ».)
-export const CAMP_H = 171;
+// « transition banquise, eau, et en fait ça donne de la mer, vraiment vers un océan ». Puis 205, le 18 : « la banquise, je la
+// vois bien de l'autre côté de l'océan […] et au sud, toute une montagne de neige qui empêche de passer plus loin ».)
+export const CAMP_H = 205;
 /**
  * Le lac du Repaire : la rangée de son centre et celle du centre de son île (H − 14 et H − 9,5 quand
  * la carte faisait 66 rangées). `shoreEnd` : la berge s'arrête au-dessus de cette rangée ; plus bas,
