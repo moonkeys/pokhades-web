@@ -1846,6 +1846,11 @@ class Plot {
     this.api.each(-22, 60, 0, 99, (x, y, k) => {
       if (onTrail(x, y, 1.2)) this.api.kept.add(k);
     });
+    // (La grande route pavée longe la forêt à l'est : ni arbre ni herbe dessus, ni sur ses bas-côtés. 21 décembre 2026 : « le
+    // chemin, il est superposé alors que le sol n'est pas le bon ».)
+    this.api.each(-1, 58, 8, 100, (x, y, k) => {
+      if (onPaved(x, y) || onPaved(x - 1, y) || onPaved(x + 1, y)) this.api.kept.add(k);
+    });
     // Une clairière au milieu du sentier, dans un rond de champignons.
     this.urnAt(-11.5, 77.9, 3);
     for (let i = 0; i < 9; i++) {
@@ -1853,9 +1858,9 @@ class Plot {
       this.put(PROPS.mushrooms[i % 2], -11.5 + Math.cos(a) * 2.6, 77.7 + Math.sin(a) * 2.1, false);
     }
     // (Une forêt plus grande, 21 décembre 2026 : elle va jusqu'au pré de l'est ; plus d'arbres, et une seconde clairière.)
-    this.put(CAMP_PROPS.mossHut, 1.5, 80.4);
-    this.put(CAMP_PROPS.stump, 0, 89.4);
-    this.scatter([...TREES.small, TREES.round[2], TREES.round[3], ...TREES.conifer.slice(1)], 62, { gap: 1.9, where: (x, y) => (Math.abs(x + 11) > 4 || !onTrail(x, y, 2.6)) && Math.hypot(x - 1.5, y - 82) > 3.5 });
+    this.put(CAMP_PROPS.mossHut, -3, 80.4);
+    this.put(CAMP_PROPS.stump, -2.5, 89.4);
+    this.scatter([...TREES.small, TREES.round[2], TREES.round[3], ...TREES.conifer.slice(1)], 62, { gap: 1.9, where: (x, y) => (Math.abs(x + 11) > 4 || !onTrail(x, y, 2.6)) && Math.hypot(x + 3, y - 82) > 3.5 });
     this.scatter(TREES.pineSmall, 16, { gap: 1.7 });
     this.scatter(PROPS.log, 5, { gap: 2 });
     this.scatter(PROPS.stump, 5);
@@ -2063,13 +2068,14 @@ class Plot {
       this.put(cushion, kx, ky);
       home.beds.push({ x: kx, y: ky + 0.02, half: 12, top: CUSHION_TOP });
     }
-    // Derrière le grand cristal, un trou au pied d'une stèle, et Mentali qui le garde (18 décembre 2026 : « un trou qui descend
-    // […] et tu tombes sur une tombe »). On y descend avec elle (world/trialrooms.ts, tombRoom) ; seul, on n'y tombe pas.
-    home.hole = { x: 37.5, y: 33.4 };
-    for (const x of [36, 37, 38]) for (const y of [32, 33]) this.api.block(this.api.k(x, y));
+    // Derrière le grand cristal, l'escalier qui descend à la tombe, une stèle à côté, et Mentali qui le garde (18 décembre
+    // 2026 : « un trou qui descend […] et tu tombes sur une tombe » ; un escalier depuis le 21 : « le trou, un peu chelou »).
+    // On y descend avec elle (world/trialrooms.ts, tombRoom). Ses rampes barrent ; on passe par le milieu (camp.ts le dessine).
+    home.hole = { x: 37.5, y: 34.4 };
+    for (const y of [32, 33]) for (const x of [35, 39]) this.api.block(this.api.k(x, y));
     // (Une seule : à droite, elle tombait sur l'escalier de la montagne.)
-    this.put(GRAVES[0], X - 2.4, 32.9);
-    home.trial = { x: 39.9, y: 35.2 };
+    this.put(GRAVES[0], X - 3.6, 32.9);
+    home.trial = { x: 40.6, y: 35.4 };
     this.keep(35, 31, 41, 36);
     this.put(sphere, 33.5, 44.9);
     this.put(basin, 42, 45.4);

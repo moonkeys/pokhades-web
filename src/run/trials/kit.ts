@@ -144,6 +144,23 @@ export function icon(name: string): HTMLImageElement | null {
   }
   return ICONS.get(name) ?? null;
 }
+const OBJECTS = new Map<string, HTMLImageElement | null>();
+/** Une planche d'objet du terrain d'Essentials (Graphics/Characters : quatre images de 32 px par rangée) ; null tant qu'elle charge. */
+export function essObject(name: string): HTMLImageElement | null {
+  if (!OBJECTS.has(name)) {
+    OBJECTS.set(name, null);
+    void loadImage(`/game/assets/essentials/objects/${name}.png`).then((img) => OBJECTS.set(name, img), () => {});
+  }
+  return OBJECTS.get(name) ?? null;
+}
+/** Une image (`col`, `row`) d'une planche d'objet, son pied en (x, y), `size` cases de large. */
+export function drawObject(v: View, name: string, col: number, row: number, x: number, y: number, size = 1): void {
+  const img = essObject(name);
+  if (!img) return;
+  const { b, camX, camY, k } = v;
+  const s = size * TILE * k;
+  b.drawImage(img, col * 32, row * 32, 32, 32, Math.round((x * TILE - camX) * k - s / 2), Math.round((y * TILE - camY) * k - s), Math.round(s), Math.round(s));
+}
 /** Une icône au sol ou en l'air, centrée en (x, y - h), avec son ombre. */
 export function drawIcon(v: View, name: string, x: number, y: number, h = 0, size = 1, alpha = 1): void {
   const { b, camX, camY, k } = v;

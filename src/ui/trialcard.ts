@@ -28,6 +28,8 @@ export interface TrialCardInfo {
   record: string;
   rewards: readonly { icon: string; label: string; desc?: string }[];
   start: string;
+  /** Un second bouton (remonter d'une salle, 21 décembre 2026 : « pour pouvoir sortir aussi »). */
+  leave?: { label: string; act: () => void };
 }
 
 const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
@@ -111,6 +113,15 @@ export class TrialCard {
     const acts = el('div', 'tc-acts', right);
     const play = el('button', 'tc-play', acts, c.start) as HTMLButtonElement;
     play.addEventListener('click', () => this.play());
+    if (c.leave) {
+      const { act } = c.leave;
+      const out = el('button', 'tc-play tc-leave', acts, c.leave.label) as HTMLButtonElement;
+      out.addEventListener('click', () => {
+        this.hide();
+        sfx('confirm');
+        act();
+      });
+    }
     const later = el('button', 'recruit-no', acts, 'Plus tard') as HTMLButtonElement;
     later.addEventListener('click', () => this.close());
     el('small', 'talk-hint', acts, hint('Entrée ou E · Échap : plus tard', 'Touche à côté pour fermer'));

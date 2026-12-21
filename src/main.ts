@@ -20,6 +20,7 @@ import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from 
 import { inValley, valleyOpen, valleyZone } from './run/valley';
 import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { drawGate } from './run/ghosttrial';
+import { drawPointer, drawTalk } from './render/marker';
 import { MiningScreen } from './ui/mining';
 import { DIGS, FOSSILS, TREASURES } from './data/mining';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
@@ -162,6 +163,8 @@ const DOJO_REACH = 1.7;
 /** Rayon de la capsule au sol : deux Pokémon plus proches que 2 × ce rayon s'écartent. */
 /** Au Repaire, les charges de dash reviennent quatre fois plus vite (Actor.dashRate). */
 const HUB_DASH_RATE = 4;
+/** Pendant un jeu du vallon (HabitatTrial). */
+const TRIAL_DASH_RATE = 2.5;
 const BODY_RADIUS = 0.45;
 /** Défaite : « DÉFAITE... » puis nouvelle run (CombatArena._game_over attend 2,5 s). */
 const DEFEAT_TIME = 2.5;
@@ -2885,6 +2888,7 @@ async function boot(): Promise<void> {
     zone: valleyZone,
     pen: (type) => (type === 'normal' ? camp.pen : null),
     hole: () => camp.hole,
+    talk: (type) => meetHabitatKeeper(type, true),
     music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' || habitatTrial.playing === 'rock' || habitatTrial.playing === 'dark' ? 'grotte' : 'gym') : 'camp'),
     enter: (type) => {
       const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : fieldRoom('dark', 1 + Math.floor(Math.random() * 9999), DARK_SIDE);
@@ -2925,7 +2929,7 @@ async function boot(): Promise<void> {
    * Les quinze autres référents : leur fiche (ui/trialcard.ts, 21 décembre 2026, « j'aime pas l'interface que tu fais pour
    * lancer le jeu », « c'est pas très clair ») : l'objectif en gros, comment s'y prendre, le temps, le record, ce qu'on gagne.
    */
-  const meetHabitatKeeper = (type: HabitatGame) => {
+  const meetHabitatKeeper = (type: HabitatGame, inside = false) => {
     const s = TRIAL_SHEETS[type];
     const t = save.trials[type];
     const paid = t?.paid === save.runs;
@@ -2935,7 +2939,8 @@ async function boot(): Promise<void> {
       {
         species: TRIAL_NPCS[type],
         who: s.who,
-        says: t?.wins ? s.again : s.intro,
+        // (Dans sa salle, il redit la règle, et propose de remonter.)
+        says: inside ? `${s.rule}. Ou bien on remonte ?` : t?.wins ? s.again : s.intro,
         title: s.title,
         color: typeColor(type),
         goal: s.goalText,
@@ -2950,9 +2955,18 @@ async function boot(): Promise<void> {
               { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: 'Plus tu finis vite, plus il y en a. Une fois par run.' },
               ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
             ],
-        start: type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : type === 'rock' ? 'Ouvrir la grotte' : s.start,
+        start: inside ? 'Continuer' : type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : type === 'rock' ? 'Ouvrir la grotte' : s.start,
+        leave: inside
+          ? {
+              label: 'Remonter au vallon',
+              act: () => {
+                input.flush();
+                habitatTrial.leave();
+              },
+            }
+          : undefined,
       },
-      () => (inRoom(type) ? openGate(type) : startHabitatTrial(type)),
+      () => (inside ? input.flush() : inRoom(type) ? openGate(type) : startHabitatTrial(type)),
       () => input.flush(),
     );
   };
@@ -2976,7 +2990,7 @@ async function boot(): Promise<void> {
     gate = { type, x: at.x, y: at.y, open: 0 };
     sfx('ability');
     combat.addShake(0.2);
-    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : saute dans le trou' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : 'Les rochers roulent : entre dans la grotte', 'OUVERT');
+    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : descends l’escalier' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : 'Les rochers roulent : entre dans la grotte', 'OUVERT');
   };
   /** L'arche d'Ectoplasma, ouverte pour de bon : on y entre à pied, une fois qu'on s'en est écarté (on revient devant). */
   let ghostArmed = true;
@@ -3095,7 +3109,7 @@ async function boot(): Promise<void> {
       g.type === 'dark'
         ? Math.abs(player.x - g.x) < 1.1 && player.y < g.y + 0.4 && player.y > g.y - 2.5
         : g.type === 'psychic'
-          ? Math.abs(player.x - g.x) < 1.6 && player.y < g.y + 1.2 && player.y > g.y - 1
+          ? Math.abs(player.x - g.x) < 1.4 && player.y < g.y + 0.2 && player.y > g.y - 2.6
           : Math.abs(player.x - g.x) < 1.2 && player.y < g.y + 1.6 && player.y > g.y - 1;
     if (!inside) return;
     gate = null;
@@ -3106,6 +3120,26 @@ async function boot(): Promise<void> {
     const g = gate;
     if (!g || mode !== 'camp' || onTrial() || g.type !== 'dark') return [];
     return [{ y: g.y * TILE + 1, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawGate(b, camX, camY, k, g, g.open, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) }];
+  };
+  /**
+   * Les repères du vallon (21 décembre 2026, quatrième retour du joueur : « un petit truc pour montrer qu'on peut bien rentrer
+   * dans la zone », « on sait pas à qui parler ») : une flèche qui sautille sur ce où l'on entre à pied (la Mine de fer, le
+   * portail d'Ectoplasma, l'entrée qu'un référent vient d'ouvrir), une bulle au-dessus des référents qu'on voit venir.
+   */
+  const hintExtras = (time: number) => {
+    if (mode !== 'camp' || onTrial()) return [];
+    type Extra = { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void };
+    const out: Extra[] = [];
+    const doors: { x: number; y: number }[] = [...camp.entrances()];
+    if (gate) doors.push({ x: gate.x, y: gate.y - (gate.type === 'dark' ? 2.6 : gate.type === 'psychic' ? 3.2 : 1.8) });
+    if (camp.portal && save.trials.ghost && !hostCamp) doors.push({ x: camp.portal.x, y: camp.portal.y - 3.4 });
+    for (const d of doors) {
+      const far = Math.hypot(d.x - player.x, d.y - player.y);
+      if (far > 11) continue;
+      out.push({ y: Infinity, draw: (b, camX, camY, k) => drawPointer(b, camX, camY, k, d.x, d.y, time, '#ffe27a', far < 9 ? 1 : (11 - far) / 2) });
+    }
+    for (const h of camp.talkHints(player.x, player.y, 1.8, 9)) out.push({ y: Infinity, draw: (b, camX, camY, k) => drawTalk(b, camX, camY, k, h.x, h.y, time) });
+    return out;
   };
   const meetChartor = () => {
     const t = save.trials.fire;
@@ -5236,7 +5270,9 @@ async function boot(): Promise<void> {
     // (Pas pendant une épreuve : un dash traverse tout, il n'y aurait plus rien à esquiver.)
     // (Dans l'Envers et au volcan, on ne frappe rien : le cercle de portée n'y a pas sa place non plus.)
     player.reachCap = dojoTrial.inside || ghostTrial.inside || eruption.inside || habitatTrial.active ? DOJO_REACH : Infinity;
-    player.dashRate = mode === 'camp' && !eruption.active && !dojoTrial.active && !ghostTrial.inside && !habitatTrial.active ? HUB_DASH_RATE : 1;
+    // (Pendant les jeux du vallon, deux fois et demie plus vite qu'en run, 21 décembre 2026 : « j'aimerais bien que les dashs
+    // se rechargent encore plus vite ».)
+    player.dashRate = mode !== 'camp' || eruption.active || dojoTrial.active || ghostTrial.inside ? 1 : habitatTrial.active ? TRIAL_DASH_RATE : HUB_DASH_RATE;
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
@@ -5485,7 +5521,7 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...gateExtras(time)];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...gateExtras(time), ...hintExtras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.

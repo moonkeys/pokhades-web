@@ -3,7 +3,6 @@ import { hash2, Rng } from '../core/rng';
 import { linesOf } from '../data/bestiary';
 import { fillLine, MUSINGS, PERSONAS, SLEEPY } from '../data/chatter';
 import { evolutionOf, preEvolutionOf } from '../data/evolutions';
-import { drawHole } from '../combat/fury';
 import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS, TRIAL_NPCS } from '../data/species';
 import { isHabitatGame, TRIAL_SHEETS, type OwnTrial } from '../data/trials';
 import { Actor, dirFromVector } from '../entities/actor';
@@ -575,7 +574,7 @@ export class Camp {
   private berth = 0;
   /** Le pied de l'arche du Cimetière, s'il est bâti (run/ghosttrial.ts). */
   portal: Spot | null = null;
-  /** Le trou de la tombe, au Sanctuaire, s'il est bâti (run/trials/minds.ts). */
+  /** Le bas de l'escalier de la tombe, au Sanctuaire, s'il est bâti (run/trials/minds.ts). */
   hole: Spot | null = null;
   /** L'arche de Noctali : son passage s'ouvre dessous (main.ts, `gate`). */
   arch: Spot | null = null;
@@ -588,6 +587,8 @@ export class Camp {
   /** Les arbres à baies du potager de la ferme (valley.ts, berryPatch), et leurs planches d'Essentials. */
   private orchard: { x: number; y: number; berry: string; phase: number }[] = [];
   private berrySheets = new Map<string, HTMLImageElement>();
+  /** La planche de la tour d'Essentials : l'escalier de la tombe y est. */
+  private stairSheet: HTMLImageElement | null = null;
   /** Les mannequins du Tatami qu'aucun habitant ne frappe (pied, en cases). */
   private idleDummies: Spot[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
@@ -1501,6 +1502,10 @@ export class Camp {
     }
     this.portal = valleyHomes.find((h) => h.portal)?.portal ?? null;
     this.hole = valleyHomes.find((h) => h.hole)?.hole ?? null;
+    if (this.hole && !this.stairSheet)
+      void loadImage('/game/assets/essentials/tilesets/Graveyard tower interior.png')
+        .then((img) => (this.stairSheet = img))
+        .catch(() => {});
     this.arch = valleyHomes.find((h) => h.arch)?.arch ?? null;
     this.dig = valleyHomes.find((h) => h.dig)?.dig ?? null;
     this.cave = valleyHomes.find((h) => h.cave)?.cave ?? null;
@@ -2294,8 +2299,13 @@ export class Camp {
     // Le ponton, au ras du sol : on marche sur son plancher.
     const jetty = this.jetty;
     if (jetty) out.push({ y: -Infinity, draw: (b, camX, camY, k) => this.drawSprite(b, camX, camY, k, CAMP_PROPS.jetty, jetty.x, jetty.y) });
+    // L'escalier de la tombe (21 décembre 2026, quatrième retour du joueur : « le trou pour y aller, qui est un peu chelou,
+    // faut peut-être trouver un meilleur truc ») : les marches de pierre violette qui descendent, de la tour d'Essentials
+    // (Graveyard tower interior, colonnes 2,75 à 7,25 des rangées 15 à 17), réduites de moitié comme tout le reste. `hole` :
+    // le milieu de leur bas.
     const hole = this.hole;
-    if (hole) out.push({ y: -Infinity, draw: (b, camX, camY, k) => drawHole(b, Math.round((hole.x * TILE - camX) * k), Math.round((hole.y * TILE - 8 - camY) * k), 24 * k, 1, 99, 3, k) });
+    const stairs = this.stairSheet;
+    if (hole && stairs) out.push({ y: -Infinity, draw: (b, camX, camY, k) => b.drawImage(stairs, 88, 482, 144, 94, Math.round((hole.x * TILE - 36 - camX) * k), Math.round((hole.y * TILE - 47 - camY) * k), 72 * k, 47 * k) });
     const lure = this.lure;
     if (lure) out.push({ y: lure.y * TILE + 1, draw: (b, camX, camY, k) => this.drawLure(b, camX, camY, k, lure, time) });
     // Le parfum d'une urne pleine, qui monte de son col ; et son visiteur arrivé, une colonne de lumière.
@@ -2497,6 +2507,31 @@ export class Camp {
         b.fillRect(cx - 4 * k + glint * 60 * k, py - 17 * k, k, 7 * k);
       }
     });
+  }
+
+  /** Les entrées où l'on va à pied, toujours ouvertes : leur flèche (main.ts, hintExtras), en cases, au-dessus de la porte. */
+  entrances(): { x: number; y: number }[] {
+    if (!this.active) return [];
+    const out: { x: number; y: number }[] = [];
+    if (this.dig) out.push({ x: this.dig.x, y: this.dig.y - 2.2 });
+    return out;
+  }
+
+  /**
+   * Les référents du vallon qui n'ont pas de « ! » et qu'on voit venir (21 décembre 2026, quatrième retour : « on sait pas à
+   * qui parler ») : main.ts leur met une bulle, entre `near` et `far` cases. La tête, en cases.
+   */
+  talkHints(x: number, y: number, near: number, far: number): { x: number; y: number }[] {
+    if (!this.active) return [];
+    const out: { x: number; y: number }[] = [];
+    for (const p of this.posts) {
+      if ((p.station !== 'trial' && p.station !== 'dig') || !p.news.hidden) continue;
+      const d = Math.hypot(p.actor.x - x, p.actor.y - y);
+      if (d < near || d > far) continue;
+      const head = p.actor.sheet ? (p.actor.sheet.footRow + 1 - p.actor.sheet.topRow) / 16 : 1.4;
+      out.push({ x: p.actor.x, y: p.actor.y - head - 0.3 - p.actor.perch / TILE });
+    }
+    return out;
   }
 
   /** Les postes du camp (pour meta/news.ts). */

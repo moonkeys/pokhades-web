@@ -3,7 +3,8 @@ import { dirFromVector, type Actor } from '../../entities/actor';
 import type { InputSample } from '../../input/input';
 import { CAVE, PROPS, TILE, VALLEY_ART } from '../../world/tiles';
 import { ROCK_ROOM, SLABS } from '../../world/trialrooms';
-import { blit, clamp, dist, Game, heart, pick, rand, ring, shade, type Pt, type View } from './kit';
+import { blit, clamp, dist, drawObject, essObject, Game, heart, pick, rand, ring, shade, type Pt, type View } from './kit';
+import { drawPointer } from '../../render/marker';
 
 // Les jeux de tête et de nerfs (18 décembre 2026) : la Falaise des Ténèbres, la Fontaine, la tombe du Sanctuaire, la
 // grotte de l'Éboulis.
@@ -13,13 +14,19 @@ import { blit, clamp, dist, Game, heart, pick, rand, ring, shade, type Pt, type 
 const THIEF = 215;
 const GUARD = 262;
 const THIEVES = 6;
+// (Plus lents, plus las, plus faciles à saisir, 21 décembre 2026, quatrième retour du joueur : « impossible à attraper, les
+// Farfuret », « le jeu est un peu impossible à faire ». Ils filaient presque aussi vite que nous, esquivaient chaque dash et
+// s'effaçaient en moins de deux secondes.)
 /** La lueur autour de soi (cases) : hors d'elle, on ne voit que des yeux. */
-const LIGHT = 5.2;
-/** Un Farfuret qui nous voit fuit à ce pas (le joueur en fait 9,4), et s'efface dans l'ombre au bout de `SLIP` s de course. */
-const RUN = 8.4;
-const SLIP = 1.8;
-/** Un dash qui arrive : il fait un pas de côté, puis il lui faut `DODGE` s pour recommencer. */
-const DODGE = 2.6;
+const LIGHT = 6.2;
+/** Un Farfuret qui nous voit fuit à ce pas (le joueur en fait 9,4), s'essouffle, et s'efface dans l'ombre au bout de `SLIP` s. */
+const RUN = 6.6;
+const TIRED = 4.2;
+const SLIP = 3.6;
+/** Un dash qui arrive : une fois sur trois, il fait un pas de côté ; puis il lui faut `DODGE` s pour recommencer. */
+const DODGE = 4;
+/** Acculé (plus de place devant lui) : il reste sonné, à prendre. */
+const DAZE = 1.1;
 interface Thief {
   a: Actor;
   to: Pt;
@@ -28,6 +35,8 @@ interface Thief {
   fled: number;
   /** Prêt à esquiver quand ça tombe à zéro. */
   dodge: number;
+  /** Sonné, acculé : il ne bouge plus. */
+  daze: number;
   caught: boolean;
 }
 interface Guard {
@@ -55,7 +64,7 @@ export class Voleurs extends Game {
     const { field, keeper } = this.s;
     for (let i = 0; i < THIEVES; i++) {
       const at = field.spot({ from: [keeper, this.me, ...this.thieves.map((t) => t.a)], gap: 6, near: keeper, min: 6, max: 16 });
-      this.thieves.push({ a: this.cast(THIEF, at, pick([0, 2, 4, 6])), to: at, wait: rand(0, 2), fled: 0, dodge: 0, caught: false });
+      this.thieves.push({ a: this.cast(THIEF, at, pick([0, 2, 4, 6])), to: at, wait: rand(0, 2), fled: 0, dodge: 0, daze: 0, caught: false });
     }
     for (let i = 0; i < 2; i++) {
       const a = field.spot({ from: [keeper, this.me, ...this.guards.map((g) => g.path[0])], gap: 8, near: keeper, min: 6, max: 13 });
@@ -70,9 +79,11 @@ export class Voleurs extends Game {
       const a = t.a;
       const d = dist(a, this.me);
       t.dodge = Math.max(0, t.dodge - dt);
-      // Un dash qui fonce sur lui : un pas de côté, en travers (une fois toutes les DODGE s ; il faut le prendre à revers).
-      if (this.me.dashT > 0 && d < 2.4 && t.dodge <= 0) {
+      t.daze = Math.max(0, t.daze - dt);
+      // Un dash qui fonce sur lui : un pas de côté, en travers (une fois sur trois, toutes les DODGE s au plus).
+      if (this.me.dashT > 0 && d < 2.4 && t.dodge <= 0 && t.daze <= 0) {
         t.dodge = DODGE;
+        if (Math.random() > 0.34) continue;
         const [ux, uy] = [(a.x - this.me.x) / Math.max(d, 0.01), (a.y - this.me.y) / Math.max(d, 0.01)];
         const side = Math.random() < 0.5 ? 1 : -1;
         this.s.field.slide(a, -uy * side * 1.9, ux * side * 1.9);
@@ -81,7 +92,7 @@ export class Voleurs extends Game {
         continue;
       }
       // Pris : au contact, un peu plus large d'un dash.
-      if (d < (this.me.dashT > 0 ? 1.0 : 0.75)) {
+      if (d < (this.me.dashT > 0 ? 1.35 : 1.0)) {
         t.caught = true;
         a.playAction(['Hurt'], 0);
         this.burst(a, ['#c8a0ff', '#ffffff', '#5a3aa0'], 16, 1.2);
@@ -89,6 +100,10 @@ export class Voleurs extends Game {
         this.dismiss(a);
         this.gain(a, 1, '#d8c0ff');
         sfx('loot');
+        continue;
+      }
+      if (t.daze > 0) {
+        a.moving = false;
         continue;
       }
       if (d < LIGHT) {
@@ -110,7 +125,13 @@ export class Voleurs extends Game {
           const o = Math.abs(((g - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
           if (o < off && field.has(a.x + Math.cos(g) * 0.9, a.y + Math.sin(g) * 0.9)) [best, off] = [g, o];
         }
-        this.walk(a, Math.cos(best) * RUN * dt, Math.sin(best) * RUN * dt);
+        // (Au début il file ; au bout d'une seconde, il s'essouffle.)
+        const pace = t.fled < 1 ? RUN : TIRED;
+        // Plus de place devant lui (rien de libre à moins d'un quart de tour) : acculé, il reste sonné.
+        if (off > Math.PI / 2.2 || this.walk(a, Math.cos(best) * pace * dt, Math.sin(best) * pace * dt)) {
+          t.daze = DAZE;
+          this.say(a, '@_@', '#c8a0ff');
+        }
         t.to = { x: a.x, y: a.y };
         continue;
       }
@@ -526,7 +547,14 @@ export function makeLevel(n: number): Level {
   }
   return best ?? { walls: Array.from({ length: C * R }, () => false), goals: [C * 2 + 4], blocks: [C * 3 + 4], start };
 }
-/** On pousse, on ne tire pas. Les salles se suivent, un rocher de plus toutes les deux. */
+/**
+ * On pousse, on ne tire pas. Les salles se suivent, un rocher de plus toutes les deux.
+ * (21 décembre 2026, quatrième retour du joueur : « je comprends pas ce qu'il faut faire, il faudrait pouvoir comprendre sans
+ * lire », « t'as pas pris les gros sprites de rochers […] les rochers que tu peux bouger avec Force », « c'est une vraie
+ * énigme, faut un peu réfléchir, c'est cool », « c'est bien de pas pouvoir le tirer vers soi ». Les rochers sont ceux de
+ * Force, d'Essentials ; une flèche sautille sur chaque dalle vide ; un rocher coincé dans un coin le dit, et la salle se remet
+ * en place d'un [E].)
+ */
 export class Rochers extends Game {
   private level!: Level;
   private blocks: Block[] = [];
@@ -535,8 +563,11 @@ export class Rochers extends Game {
   private done = 0;
   /** Les dalles prises dans la salle. */
   private set = 0;
+  /** Un rocher hors de sa dalle est coincé dans un coin : plus moyen de le sortir. */
+  private stuck = false;
 
   begin(): void {
+    essObject('Object boulder');
     this.next();
   }
   private get origin(): Pt {
@@ -553,6 +584,7 @@ export class Rochers extends Game {
     this.set = 0;
     this.marks = `0/${this.level.goals.length} dalles`;
     this.done = 0;
+    this.stuck = false;
     const p = this.mid(this.level.start % C, Math.floor(this.level.start / C));
     this.me.x = this.me.prevX = p.x;
     this.me.y = this.me.prevY = p.y + 0.4;
@@ -586,7 +618,7 @@ export class Rochers extends Game {
     }
   }
   step(dt: number, raw: InputSample): void {
-    this.ask = '[E] Remettre la salle en place';
+    this.ask = this.stuck ? 'Coincé ! [E] remet la salle en place' : 'Pousse les rochers sur les dalles · [E] recommencer';
     for (const b of this.blocks) b.u = Math.min(1, b.u + dt / 0.17);
     if (this.done > 0) {
       // Toutes en place : un temps pour le voir, puis la salle d'après.
@@ -621,6 +653,14 @@ export class Rochers extends Game {
     moveSfx('rock', 'rock-throw');
     this.s.shake(0.04);
     const set = this.blocks.filter((b) => this.level.goals.includes(b.r * C + b.c)).length;
+    // (Coincé : contre deux bords qui se touchent, murs, piles de pierres ou bords de la salle, et pas sur sa dalle.)
+    const wallAt = (c: number, r: number) => c < 0 || r < 0 || c >= C || r >= R || this.level.walls[r * C + c];
+    const was0 = this.stuck;
+    this.stuck = this.blocks.some((b) => !this.level.goals.includes(b.r * C + b.c) && (wallAt(b.c - 1, b.r) || wallAt(b.c + 1, b.r)) && (wallAt(b.c, b.r - 1) || wallAt(b.c, b.r + 1)));
+    if (this.stuck && !was0) {
+      this.say(this.mid(c2, r2), 'Coincé !', '#ff9a7a');
+      sfx('buzzer');
+    }
     const was = this.set;
     this.set = set;
     this.marks = `${set}/${this.level.goals.length} dalles`;
@@ -660,14 +700,18 @@ export class Rochers extends Game {
     for (const b of this.blocks) {
       const u = 1 - (1 - b.u) ** 2;
       const p = this.mid(b.from.x + (b.c - b.from.x) * u, b.from.y + (b.r - b.from.y) * u);
-      out.push({ y: p.y + 0.9, draw: (v) => (shade(v, p.x, p.y + 0.75, 1.05), blit(v, this.s.atlas, PROPS.boulder[0], p.x, p.y + 0.98)) });
+      // (Le rocher de Force d'Essentials, deux cases de large ; l'ancien, tant que sa planche charge.)
+      out.push({ y: p.y + 0.9, draw: (v) => (shade(v, p.x, p.y + 0.75, 1.05), essObject('Object boulder') ? drawObject(v, 'Object boulder', 0, 0, p.x, p.y + 1.05, 2) : blit(v, this.s.atlas, PROPS.boulder[0], p.x, p.y + 0.98)) });
     }
     return out;
   }
   glow(v: View): void {
-    for (const i of this.level.goals) {
+    for (const [n, i] of this.level.goals.entries()) {
       const p = this.mid(i % C, Math.floor(i / C));
-      if (!this.blocks.some((b) => b.r * C + b.c === i)) ring(v, p.x, p.y, 0.9 + 0.1 * Math.sin(this.t * 3), 'rgba(255,214,90,0.5)');
+      if (this.blocks.some((b) => b.r * C + b.c === i)) continue;
+      ring(v, p.x, p.y, 0.9 + 0.1 * Math.sin(this.t * 3), 'rgba(255,214,90,0.5)');
+      // Une flèche sur chaque dalle vide : c'est là qu'un rocher doit aller.
+      drawPointer(v.b, v.camX, v.camY, v.k, p.x, p.y - 1.1, this.t + n * 0.4, '#ffe27a', 0.9);
     }
   }
 }

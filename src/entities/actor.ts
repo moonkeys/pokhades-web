@@ -263,8 +263,6 @@ export class Actor {
   dashFromX = 0;
   dashFromY = 0;
   private dashOver = 0;
-  /** Hauteur du sol (en étages) au départ du dash : il saute les corniches vers le bas, pas vers le haut. */
-  private dashH = 0;
   /** Point d'impact d'un dash stoppé net (main.ts y soulève la poussière et secoue l'écran), puis null. */
   bonked: { x: number; y: number } | null = null;
   /** Direction du dash en cours (unitaire) : les dons de dash frappent le long de cet axe. */
@@ -312,10 +310,10 @@ export class Actor {
           if (!this.lavaOk) return true;
           continue;
         }
-        // Une corniche du vallon se saute en dash, depuis son étage ou plus haut (14 décembre 2026, « quand on
-        // dash, on doit pouvoir traverser les barrières, sinon c'est long »).
-        const hop = dash && world.ledge?.[i] === 1 && (world.cliff?.[i] ?? 0) + (world.cliff2?.[i] ?? 0) <= this.dashH;
-        if ((dash ? world.solid[i] && !hop : world.blocked[i]) || (world.water[i] && !this.canSwim)) return true;
+        // (Une corniche du vallon se sautait en dash, vers le bas, depuis le 14 décembre 2026 : « quand on dash, on doit pouvoir
+        // traverser les barrières ». Plus maintenant, 21 décembre 2026 : « quand je dash, je peux descendre à travers les
+        // falaises […] mais je peux pas remonter […] faudrait que ça bloque ». Les barrières, elles, se traversent toujours.)
+        if ((dash ? world.solid[i] : world.blocked[i]) || (world.water[i] && !this.canSwim)) return true;
       }
     }
     return false;
@@ -538,7 +536,6 @@ export class Actor {
       this.sinceDash = 0;
       this.dashOver = 0;
       this.dashFromX = this.x;
-      this.dashH = Math.ceil(heightAt(world, this.x, this.y).height - 0.05);
       this.dashFromY = this.y;
     }
     if (this.dashT <= 0) this.sinceDash += dt;

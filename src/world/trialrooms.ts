@@ -111,7 +111,8 @@ export function rockRoom(): WorldMap {
   r.put(CAVE.shards[2], gx + w - 1.5, gy + h + 3.9);
   r.put(PROPS.mushrooms[0], gx + w - 3.5, gy + h + 3.9);
   r.put(CAVE.exit, gx + 9.5, gy + h + 8.9, false);
-  return finish(W, H, r, { hub, spawn: { x: gx + 9, y: gy + h + 1.5 }, ambiance: ROCK_AMBIANCE, name: 'La grotte aux rochers', seed: 4205, paving: [] });
+  // (On arrive en haut du couloir ; la sortie est à son bout, deux pas et demi plus bas : HabitatTrial, EXIT_DROP.)
+  return finish(W, H, r, { hub, spawn: { x: gx + 9.5, y: gy + h + 5.6 }, ambiance: ROCK_AMBIANCE, name: 'La grotte aux rochers', seed: 4205, paving: [] });
 }
 
 /**

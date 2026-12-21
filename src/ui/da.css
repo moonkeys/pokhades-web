@@ -6631,6 +6631,12 @@ img.ess-ico.shiny-inline {
 .tc-play:hover {
   translate: calc(-0.1 * var(--u)) calc(-0.1 * var(--u));
 }
+/* Remonter d'une salle : le second bouton, plus petit, sur le papier. */
+.tc-play.tc-leave {
+  padding: calc(0.5 * var(--u)) calc(1.6 * var(--u));
+  font-size: calc(1.6 * var(--u));
+  background: var(--paper);
+}
 .tc-acts .recruit-no {
   padding: calc(0.5 * var(--u)) calc(1.4 * var(--u));
   font-size: calc(1.4 * var(--u));
