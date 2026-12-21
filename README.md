@@ -2185,6 +2185,43 @@ Retour du joueur sur la première version : « les jeux sont pas très jouables 
 - Essayé à la manette simulée sous `?debug` : le troupeau rentré en une minute par un robot, les ballons en 40 s, les voleurs en
   36 s sans les gardes (un robot qui les ignore perd ses trois cœurs). La fiche, le cercle, l'étoile et l'arche aussi.
 
+## On entre à pied, et la Mine de fer (21 décembre 2026)
+
+Retour du joueur sur « Les jeux de l'autre côté » : « j'aime pas le fait de se téléporter », « tu parles au Pokémon, après il ouvre
+le portail, et après t'as juste à rentrer dedans », « je peux pas quitter le jeu », « j'aime pas les transitions », « le potager,
+je comprends pas le jeu », « le bassin, c'est injouable », et « une bonne manière de débloquer des Pokémon fossiles ».
+
+- **Le passage** (`openGate`, `gateUpdate`, `gateExtras`, main.ts ; `drawPortal`, render/portal.ts) : la fiche n'envoie plus nulle
+  part, son bouton ouvre un tourbillon aux couleurs du type à côté du référent (`Camp.gates`, une case libre près du poste). On y
+  entre à pied. Noctali ouvre son arche (`drawGate` en violet), Mentali la tombe sous le trou, Ectoplasma son portail (« J'y vais »).
+  L'étoile de Noctali (`Camp.star`, `Save.star`) est retirée.
+- **Plus de cercle** : un fondu au noir de 0,45 s (`FADE`, habitattrial.ts), et `iris` quitte `RunHud.update`.
+- **Rentrer quand on veut** (`HabitatTrial.exit`) : un passage reste ouvert là où l'on arrive ; on s'en écarte, on y revient, on
+  y reste 0,9 s (`HOME`), et l'on rentre (raté si l'objectif n'est pas atteint). Parler au référent n'arrête plus le jeu ([E] lance
+  et frappe).
+- **Le retour au vallon** (`backToCamp`, main.ts) : on garde l'équipe telle quelle et on la replace devant la porte, au lieu de la
+  reconstruire. Le bug « plus mes attaques, plus mon sprite » n'a pas été reproduit ; c'est le chemin le plus sûr.
+- **Les référents** ne flânent plus (`wander`, camp.ts : seulement Dracolosse) ; leur « ! » reste tant que leur jeu n'a pas payé
+  cette run. Papilusion (12) remplace Insécateur au Sous-bois.
+- **La fiche** (`ui/trialcard.ts`) en trois cadres : le référent et sa bulle, la mission (objectif tamponné, consignes), puis le
+  temps (gros chrono, cœurs, record) et les récompenses (grosses icônes).
+- **Le troupeau** (`flock`, trials/meadows.ts) : frapper un mouton (ou foncer dedans) le met K.O. (pose `Sleep`, `KO` = 7 s) ;
+  [E] ou une attaque le ramasse, on le porte, et on le pose dans l'enclos. Pousser marche toujours.
+- **Les ballons** : on touche un ballon pour le prendre, on vise en nageant, on le lance en cloche (`THROW`, `LOB`, `G`) ; il compte
+  s'il passe par le cerceau. Une piqûre de Tentacool le fait lâcher et coûte 3 s. Objectif 10.
+- **Les voleurs du potager** (remplace l'arrosage) : neuf pousses, des Mystherbe qui en sortent ; on les arrache avant que le
+  cercle se referme (`MUNCH`), sinon la pousse est mangée et l'on perd un cœur. 25 en 60 s, de plus en plus vite.
+- **La ferme** s'étend au nord-ouest (`more` dans `ZONES`, valley.ts : une zone en L) : un pré clos, deux carrés de cultures, un
+  puits, une hutte, du foin, un verger. La forêt descend plus au sud.
+- **La Mine de fer** (`src/ui/mining.ts`, `src/data/mining.ts`) : le jeu de fouille de Pokémon Essentials, refait sur ses planches
+  (`Graphics/UI/Mining`, importées par `npm run import-assets`) et ses sons (« Mining … »). On entre dans la bouche de la mine
+  (`ValleyHome.dig`, `Camp.dig`, `digUpdate`, main.ts) ; deux parois par run (`Save.mine`). Les sept fossiles d'Essentials
+  ramènent leur Pokémon la première fois (`FOSSILS`, `welcomeMon(…, 'Fossile')`), puis 30 Baies ; les autres trésors se
+  revendent, l'Écaille Cœur et la Pierre Dure donnent aussi leur matériau. Les lignées fossiles évoluent (data/evolutions.ts).
+- Essayé sous `?debug`, à la manette et au clavier simulés : chaque passage (Rafflesia, Noctali, Mentali, Ectoplasma), le retour
+  par le passage, un mouton K.O. porté à l'enclos, un ballon lancé, les voleurs, la fouille jusqu'à l'effondrement et jusqu'au
+  fossile (Ptéra réveillé). `tsc` et `vite build` passent.
+
 ## Les quinze autres jeux d'habitat (18 au 21 décembre 2026)
 
 « Le jeu pour les autres types » : chaque habitat a maintenant son référent, toujours là, et son mini-jeu, chacun sa règle.

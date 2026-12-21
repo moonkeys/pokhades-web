@@ -3,6 +3,7 @@
 import bestiary from './bestiary.json' with { type: 'json' };
 // Extension explicite : scripts/import-assets.ts charge ce fichier directement avec Node.
 import { laterForms } from './evolutions.ts';
+import { FOSSIL_SPECIES } from './mining.ts';
 
 /** Pokémon jouables dans le prototype — de quoi juger l'échelle, du petit au géant. */
 export const PLAYER_SPECIES: readonly { id: number; name: string }[] = [
@@ -93,7 +94,7 @@ export const SHOP_IDLER = 79;
  */
 export const TRIAL_NPCS = {
   fire: 324, fighting: 68, ghost: 94,
-  normal: 241, grass: 45, water: 186, bug: 123, flying: 18, steel: 82, electric: 125, poison: 89, ground: 328, ice: 471, dark: 197, fairy: 35, dragon: 373, psychic: 196, rock: 76,
+  normal: 241, grass: 45, water: 186, bug: 12, flying: 18, steel: 82, electric: 125, poison: 89, ground: 328, ice: 471, dark: 197, fairy: 35, dragon: 373, psychic: 196, rock: 76,
 } as const;
 
 export const CAMP_NPCS = { start: 149, team: 137, builder: 532, moves: 122, upgrades: 65, items: 52, online: 18, missions: 229, quests: 115, lore: 465, garden: 192, craft: 235, feats: 178 } as const;
@@ -138,10 +139,10 @@ export const ISLAND_NPCS = { sage: 249, hermits: [199, 103] } as const;
  * elles ont besoin des mêmes planches de combat. Pas toute la table
  * d'évolution : les sauvages n'évoluent jamais en cours de run.
  */
-export const EVOLVED_SPECIES: readonly number[] = [...new Set([...PLAYER_SPECIES.map((s) => s.id), ...STARTER_IDS, ...MERC_SPECIES, ...QUEST_SPECIES, ...Object.values(FAUNA).flat()].flatMap(laterForms))];
+export const EVOLVED_SPECIES: readonly number[] = [...new Set([...PLAYER_SPECIES.map((s) => s.id), ...STARTER_IDS, ...MERC_SPECIES, ...QUEST_SPECIES, ...FOSSIL_SPECIES, ...Object.values(FAUNA).flat()].flatMap(laterForms))];
 
 export function allSpecies(): number[] {
-  const ids = new Set<number>([...PLAYER_SPECIES.map((s) => s.id), ...STARTER_IDS, ...EVOLVED_SPECIES, ...DONOR_SPECIES, MERCHANT_SPECIES, ...MERC_SPECIES, ...SHOP_STROLLERS, SHOP_SLEEPER, SHOP_IDLER, ...Object.values(CAMP_NPCS), ...BUILDER_LINE, ...Object.values(TRIAL_NPCS), ISLAND_NPCS.sage, ...ISLAND_NPCS.hermits, ...QUEST_SPECIES]);
+  const ids = new Set<number>([...PLAYER_SPECIES.map((s) => s.id), ...STARTER_IDS, ...EVOLVED_SPECIES, ...DONOR_SPECIES, MERCHANT_SPECIES, ...MERC_SPECIES, ...SHOP_STROLLERS, SHOP_SLEEPER, SHOP_IDLER, ...Object.values(CAMP_NPCS), ...BUILDER_LINE, ...Object.values(TRIAL_NPCS), ISLAND_NPCS.sage, ...ISLAND_NPCS.hermits, ...QUEST_SPECIES, ...FOSSIL_SPECIES]);
   for (const pool of Object.values(FAUNA)) for (const id of pool) ids.add(id);
   return [...ids].sort((a, b) => a - b);
 }

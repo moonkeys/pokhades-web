@@ -5,6 +5,10 @@ import { hint } from './hints';
 // « c'est pas très clair les jeux »). Avant : trois lignes de dialogue et deux boutons. Maintenant une affiche : le référent
 // en grand, le nom du jeu, l'objectif en gros, comment s'y prendre, le temps et les cœurs, le record, ce qu'on gagne ; un
 // gros bouton pour partir. Entrée ou E lancent, Échap referme. Le jeu se fige derrière (main.ts, paused).
+// Refaite le soir même (« je vois plus le dessin du Pokémon sur le côté, et après, sur un autre conteneur, ce qu'il faut
+// faire ; et mettre plus en avant le temps et récompense ») : trois cadres séparés. Le référent dans le sien, sur la couleur
+// de son type ; la mission sur sa feuille ; le temps et les récompenses en deux blocs, en gros. Le bouton n'envoie plus
+// nulle part : il ouvre le passage (main.ts, openGate), et l'on y entre à pied.
 
 export interface TrialCardInfo {
   /** L'espèce du référent (son illustration), son nom, ce qu'il dit. */
@@ -64,43 +68,49 @@ export class TrialCard {
     this.go = go;
     this.onClose = onClose ?? null;
     this.root.replaceChildren();
-    const card = el('div', 'trial-card da-paper', this.root);
+    const card = el('div', 'trial-card', this.root);
     card.style.setProperty('--accent', c.color);
-    const side = el('div', 'tc-side', card);
-    const img = el('img', 'tc-art', side) as HTMLImageElement;
+    // Le référent, dans son cadre à lui : l'illustration en grand sur la couleur du type, son nom, ce qu'il dit.
+    const who = el('div', 'tc-who', card);
+    const img = el('img', 'tc-art', who) as HTMLImageElement;
     img.src = `/game/artwork/${c.species}.png`;
     img.alt = '';
-    el('span', 'da-tape', side, c.who.toUpperCase());
-    el('p', 'tc-says', side, `« ${c.says} »`);
-    const body = el('div', 'tc-body', card);
-    el('h2', 'tc-title', body, c.title);
-    const goal = el('div', 'tc-goal', body);
+    el('span', 'da-tape', who, c.who.toUpperCase());
+    el('p', 'tc-says', who, c.says);
+    const right = el('div', 'tc-right', card);
+    // Ce qu'il faut faire, sur sa feuille.
+    const mission = el('div', 'tc-mission da-paper', right);
+    el('h2', 'tc-title', mission, c.title);
+    const goal = el('div', 'tc-goal', mission);
     el('span', 'da-stamp', goal, 'OBJECTIF');
     el('b', '', goal, c.goal);
-    const steps = el('ol', 'tc-steps', body);
+    const steps = el('ol', 'tc-steps', mission);
     for (const s of c.steps) el('li', '', steps, s);
-    const meta = el('div', 'tc-meta', body);
-    el('span', '', meta, `⏱ ${c.time} s`);
-    if (c.hearts) el('span', 'tc-hearts', meta, '♥'.repeat(c.hearts));
-    if (c.record) el('span', 'tc-record', meta, c.record);
-    if (c.rewards.length) {
-      const list = el('div', 'tc-rewards', body);
-      for (const r of c.rewards) {
-        const row = el('div', 'talk-reward', list);
-        const ico = el('img', '', row) as HTMLImageElement;
-        ico.src = `/game/assets/essentials/items/${r.icon}.png`;
-        ico.alt = '';
-        const txt = el('div', '', row);
-        el('b', '', txt, r.label);
-        if (r.desc) el('small', '', txt, r.desc);
-      }
+    // Le temps et ce qu'on gagne, chacun son bloc, en gros (« mettre plus en avant le temps et récompense »).
+    const stats = el('div', 'tc-stats', right);
+    const time = el('div', 'tc-time da-paper', stats);
+    el('span', 'tc-label', time, 'TEMPS');
+    el('b', 'tc-clock', time, `${Math.floor(c.time / 60)}:${String(c.time % 60).padStart(2, '0')}`);
+    if (c.hearts) el('span', 'tc-hearts', time, `${'♥'.repeat(c.hearts)}  ${c.hearts} cœurs`);
+    if (c.record) el('small', 'tc-record', time, c.record);
+    const prize = el('div', 'tc-prize da-paper', stats);
+    el('span', 'tc-label', prize, 'RÉCOMPENSES');
+    if (!c.rewards.length) el('p', 'tc-none', prize, 'Déjà gagnées pour cette run. Pour le plaisir, et le record.');
+    for (const r of c.rewards) {
+      const row = el('div', 'tc-reward', prize);
+      const ico = el('img', '', row) as HTMLImageElement;
+      ico.src = `/game/assets/essentials/items/${r.icon}.png`;
+      ico.alt = '';
+      const txt = el('div', '', row);
+      el('b', '', txt, r.label);
+      if (r.desc) el('small', '', txt, r.desc);
     }
-    const acts = el('div', 'tc-acts', body);
+    const acts = el('div', 'tc-acts', right);
     const play = el('button', 'tc-play', acts, c.start) as HTMLButtonElement;
     play.addEventListener('click', () => this.play());
     const later = el('button', 'recruit-no', acts, 'Plus tard') as HTMLButtonElement;
     later.addEventListener('click', () => this.close());
-    el('small', 'talk-hint', body, hint('Entrée ou E : jouer · Échap : plus tard', 'Touche à côté pour fermer'));
+    el('small', 'talk-hint', acts, hint('Entrée ou E · Échap : plus tard', 'Touche à côté pour fermer'));
     sfx('menuOpen');
     this.root.hidden = false;
   }

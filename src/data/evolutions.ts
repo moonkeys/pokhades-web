@@ -212,6 +212,12 @@ const EVOLUTIONS: Record<number, readonly [level: number, next: number]> = {
   387: [18, 388], // Tortipouss → Boskara
   388: [32, 389], // → Torterra
   408: [30, 409], // Kranidos → Charkos
+  // Les fossiles de la Mine de fer (21 décembre 2026, data/mining.ts) : ce qu'ils deviennent.
+  138: [40, 139], // Amonita → Amonistar
+  140: [40, 141], // Kabuto → Kabutops
+  345: [40, 346], // Lilia → Vacilys
+  347: [40, 348], // Anorith → Armaldo
+  410: [30, 411], // Dinoclier → Bastiodon
   // Deuxième lot (9 décembre 2026, les candidates notées dans A-FAIRE, complètes chez SpriteCollab).
   495: [17, 496], // Vipelierre → Lianaja
   496: [36, 497], // → Majaspic

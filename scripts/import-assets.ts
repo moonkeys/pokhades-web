@@ -32,6 +32,7 @@ import { ANIM_FILES, CRIES_DIR, essentialsName, MUSIC, SOUNDS, cryPath, servedPa
 import { cacheDir, fetchRemote } from './remote.ts';
 import { megaFormsOf } from '../src/data/megas.ts';
 import { formById } from '../src/data/forms.ts';
+import { MINING_ICONS, MINING_SHEETS } from '../src/data/mining.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(HERE, '..');
@@ -152,6 +153,9 @@ for (const f of ['STICKYBARB', 'AMULETCOIN', 'FRESHWATER', 'SPELLTAG', 'BLACKBEL
   renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);
 for (const f of ['ARTICUNO', 'ZAPDOS', 'MOLTRES', 'MEW', 'HOOH', 'CELEBI', 'GROUDON', 'RAYQUAZA', 'JIRACHI', 'DARKRAI'])
   renamed.push([`${ESSENTIALS}/Pokemon/Icons/${f}.png`, `assets/essentials/icons/${f}.png`]);
+// La fouille de la Mine de fer (ui/mining.ts) : les planches du jeu de fouille d'Essentials, et les icônes de ce qu'on y trouve.
+for (const f of MINING_SHEETS) renamed.push([`${ESSENTIALS}/UI/Mining/${f}.png`, `assets/essentials/mining/${f}.png`]);
+for (const f of MINING_ICONS) renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);
 // La fumée des cheminées et la brume du vallon (render/haze.ts).
 renamed.push([`${ESSENTIALS}/Fogs/explosionsmoke.png`, 'assets/essentials/fogs/explosionsmoke.png']);
 renamed.push([`${ESSENTIALS}/Weather/fog_tile.png`, 'assets/essentials/fogs/fog_tile.png']);

@@ -381,10 +381,11 @@ export abstract class Game {
     sfx('buzzer');
   }
   /** Un Pokémon du jeu, posé là. */
-  protected cast(id: number, at: Pt, dir = 0): Actor {
+  /** (`more` : d'autres actions PMD à charger, le sommeil d'un mouton assommé.) */
+  protected cast(id: number, at: Pt, dir = 0, more: readonly string[] = []): Actor {
     const a = new Actor(id, at.x, at.y);
     a.dir = dir;
-    void loadSheet(id, ['Idle', 'Hop', 'Hurt', 'Attack']).then((sheet) => {
+    void loadSheet(id, ['Idle', 'Hop', 'Hurt', 'Attack', ...more]).then((sheet) => {
       a.sheet = sheet;
       a.setPose(['Idle']);
     });

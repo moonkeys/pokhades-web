@@ -38,10 +38,15 @@ ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.
 (main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Les quinze autres sont faits (21 décembre 2026,
 README, `run/habitattrial.ts`, `run/trials/`).
 
+À juger en jeu, les passages et la Mine de fer (21 décembre 2026, README « On entre à pied ») : le passage qu'on ouvre (assez
+visible ? assez près du référent ?), le retour en restant sur le passage d'arrivée, le fondu, les moutons K.O. (`KO` 7 s, `HIT`),
+les ballons lancés (portée `THROW`, cerceau `HOOP`), les voleurs du potager (`MUNCH`, 25 en 60 s), la fouille (deux parois par
+run, assez de fossiles ?). Le bug « plus mes attaques, plus mon sprite » au retour n'a pas été reproduit : à revoir s'il revient,
+avec ce qu'on venait de faire.
+
 À juger en jeu, les jeux de l'autre côté (21 décembre 2026, README « Les jeux de l'autre côté ») : la difficulté de chacun
 (`TRIAL_SHEETS`, `time` et `goal` ; réglés sur des robots, pas sur des mains : le troupeau, les ballons et les voleurs surtout), la
-fiche (`ui/trialcard.ts`), le cercle de la transition, la nuit des voleurs (`LIGHT`, les Grahyèna peut-être trop mordants), l'étoile
-de Noctali (assez visible ? `Camp.star`), les douze autres jeux sur leur grand terrain (Potager, Cache-cache, Plumes, Aimant, Panne,
+fiche (`ui/trialcard.ts`), la nuit des voleurs (`LIGHT`, les Grahyèna peut-être trop mordants), les douze autres jeux sur leur grand terrain (Potager, Cache-cache, Plumes, Aimant, Panne,
 Potion, Trésor, Glace, Bal, Œufs : seulement lancés et regardés, pas rejoués). Pas encore compris : « le truc du saut et tout, c'est
 pas top » (le saut dans le trou des Psy ? le bond des moutons ?).
 

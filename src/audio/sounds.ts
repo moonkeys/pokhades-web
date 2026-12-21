@@ -134,6 +134,19 @@ export const SOUNDS = {
   buy: { files: se('Mart buy item'), db: -2, jitter: 0 },
   /** Refus (pas assez de Baies, de ₽…) : le jeu n'en avait pas. */
   buzzer: { files: se('GUI sel buzzer'), db: -8, jitter: 0 },
+
+  // ── La fouille (ui/mining.ts, 21 décembre 2026) : les sons du jeu de fouille d'Essentials. ──
+  minePick: { files: se('Mining pick'), db: -6, jitter: 0.04, gap: 0.05 },
+  mineHammer: { files: se('Mining hammer'), db: -6, jitter: 0.04, gap: 0.05 },
+  mineIron: { files: se('Mining iron'), db: -6, jitter: 0, gap: 0.05 },
+  mineReveal: { files: se('Mining reveal'), db: -6, jitter: 0 },
+  mineRevealFull: { files: se('Mining reveal full'), db: -4, jitter: 0 },
+  mineCollapse: { files: se('Mining collapse'), db: -4, jitter: 0 },
+  mineFoundAll: { files: se('Mining found all'), db: -4, jitter: 0 },
+  mineItemGet: { files: se('Mining item get'), db: -6, jitter: 0, gap: 0.3 },
+  minePing: { files: se('Mining ping'), db: -6, jitter: 0 },
+  mineCursor: { files: se('Mining cursor'), db: -12, jitter: 0, gap: 0.03 },
+  mineTool: { files: se('Mining tool change'), db: -8, jitter: 0 },
 } satisfies Record<string, SoundDef>;
 
 export type SoundId = keyof typeof SOUNDS;

@@ -125,11 +125,8 @@ export interface Save {
    * la récompense revient après une run.
    */
   trials: Partial<Record<PokeType, { best: number; wins: number; paid: number }>>;
-  /**
-   * Le Morceau d'Étoile de Noctali (21 décembre 2026) : 1, ramassé ; 2, rendu (son arche est ouverte). Absent : il traîne
-   * quelque part dans le vallon (run/camp.ts, `star`).
-   */
-  star?: number;
+  /** La Mine de fer (ui/mining.ts) : les parois fouillées pendant cette run (`run` : Save.runs alors). */
+  mine?: { run: number; walls: number };
   /** Niveaux de départ gagnés aux Super Bonbons (et à l'entraînement), par individu (start_level_bonus). */
   levels: Record<number, number>;
   /** Super Bonbons achetés (candies_bought) : leur prix en dépend. */

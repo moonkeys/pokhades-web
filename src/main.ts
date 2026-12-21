@@ -20,6 +20,9 @@ import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from 
 import { inValley, valleyOpen } from './run/valley';
 import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { drawGate } from './run/ghosttrial';
+import { drawPortal } from './render/portal';
+import { MiningScreen } from './ui/mining';
+import { FOSSILS, TREASURES } from './data/mining';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
 import { HabitatTrial } from './run/habitattrial';
@@ -33,7 +36,7 @@ import { quest, questEvent, type QuestEvent, contractEvent, contractText } from 
 import { leagueOpen, noteBoon, readyFeats } from './meta/feats';
 import { busy, mission, rewardText, tick as tickMissions } from './meta/missions';
 import { MATERIALS, NECTARS, NECTAR_ROOMS, materialName, nectarFor, tickCraft } from './meta/crafting';
-import { HABITATS, isHabitat, typesOf } from './meta/habitats';
+import { HABITATS, isHabitat, typesOf, type PokeType } from './meta/habitats';
 import { campNews, fresh as freshNews, markSeen as markNewsSeen } from './meta/news';
 import { BossPreview } from './ui/bosspreview';
 import { RunSummary } from './ui/runsummary';
@@ -330,6 +333,7 @@ async function boot(): Promise<void> {
   const swapScreen = new SwapScreen(document.body);
   const talkScreen = new TalkScreen(document.body);
   const trialCard = new TrialCard(document.body);
+  const mining = new MiningScreen(document.body);
   /** Les recrues qui attendent, chez Dracolosse (ui/recruitlist.ts). */
   const trainScreen = new TrainScreen(document.body);
   const starterScreen = new StarterScreen(document.body);
@@ -1495,7 +1499,7 @@ async function boot(): Promise<void> {
     cry(player.speciesId, -4);
   };
   /** Un écran ouvert par-dessus le jeu : la simulation se fige. */
-  const paused = () => rewardScreen.open || evolutionScreen.open || bossPreview.open || runSummary.open || settingsMenu.open || campScreen.open || statSheet.open || recruitScreen.open || swapScreen.open || talkScreen.open || trialCard.open || trainScreen.open || starterScreen.open || quizScreen.open || journal.open || titleScreen.open || accountScreen.open;
+  const paused = () => rewardScreen.open || evolutionScreen.open || bossPreview.open || runSummary.open || settingsMenu.open || campScreen.open || statSheet.open || recruitScreen.open || swapScreen.open || talkScreen.open || trialCard.open || mining.open || trainScreen.open || starterScreen.open || quizScreen.open || journal.open || titleScreen.open || accountScreen.open;
   /** Clic sur un membre du HUD : comme Tab, mais vers celui-là, s'il est debout et qu'on l'est aussi. */
   const pickMember = (i: number) => {
     const m = team[i];
@@ -2412,9 +2416,15 @@ async function boot(): Promise<void> {
     }
   }
 
-  /** Les repères « ! » des gardiens qui ont du neuf (meta/news.ts). */
+  /**
+   * Les repères « ! » des gardiens qui ont du neuf (meta/news.ts). Les référents des jeux gardent le leur tant que leur
+   * récompense n'est pas prise pour cette run (21 décembre 2026, retour du joueur : « je sais pas à qui je dois parler pour
+   * lancer le jeu ») : on les repère de loin.
+   */
   function refreshNews(): void {
-    camp.setNews(campNews(save, camp.stations), freshNews(save, 'trial'));
+    const trials = new Set(freshNews(save, 'trial'));
+    for (const h of HABITATS) if (save.trials[h.type as PokeType]?.paid !== save.runs) trials.add(h.type);
+    camp.setNews(campNews(save, camp.stations), trials);
   }
 
   /**
@@ -2621,7 +2631,7 @@ async function boot(): Promise<void> {
       if (!won) return runHud.notify({ title: 'L’Éruption', text: `${Math.floor(held)} secondes sur ${ERUPTION_TIME}. Chartor t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
       const { baies, coal } = eruptionPay(embers);
       // (L'invite de l'urne compte la réserve à la construction du camp : il se recompose.)
-      if (trialWon('fire', embers, (a, b) => a > b, { who: 'Chartor', record: `${embers} braises : ton meilleur score au volcan.`, baies, mat: 'charcoal', n: coal, from: 'Tiré des braises.' })) enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+      if (trialWon('fire', embers, (a, b) => a > b, { who: 'Chartor', record: `${embers} braises : ton meilleur score au volcan.`, baies, mat: 'charcoal', n: coal, from: 'Tiré des braises.' })) backToCamp({ x: player.x, y: player.y, dir: player.dir });
     },
   });
   /**
@@ -2681,10 +2691,33 @@ async function boot(): Promise<void> {
     audio.playMusic(music);
     return world;
   };
+  /**
+   * Retour d'une salle (21 décembre 2026, retour du joueur : « quand tu te téléportes et que tu reviens, j'ai plus mes
+   * attaques de Pokémon, j'ai plus mon sprite »). On rentrait en recréant l'équipe (enterCampKeep, buildTeam) : un acteur
+   * neuf, dont la planche et les attaques arrivent quand elles peuvent, et le jeu le refaisait une seconde fois à la
+   * première victoire. Le Repaire se recompose, mais c'est le même Pokémon qui rentre : on le repose devant la porte,
+   * débarrassé de ce que la salle lui a laissé (nage, chute, voile).
+   */
+  const backToCamp = (at: { x: number; y: number; dir: number }) => {
+    buildCampWorld();
+    refreshNews();
+    renderer.bake(world);
+    if (!team.length || !player.sheet) return enterCampKeep(at);
+    for (const a of team) {
+      a.x = a.prevX = at.x;
+      a.y = a.prevY = at.y;
+      a.fall = null;
+      a.veil = 1;
+      a.swimming = false;
+      a.swimBlend = 0;
+    }
+    player.dir = at.dir;
+    netCamp();
+  };
   const leaveRoom = () => {
     combat.givesXp = true;
     resetField();
-    enterCampKeep(trialDoor);
+    backToCamp(trialDoor);
     audio.playMusic('camp');
   };
   /** Une épreuve est en cours. (La salle n'existe que chez soi : les invités du Repaire resteraient devant une carte vide.) */
@@ -2725,7 +2758,7 @@ async function boot(): Promise<void> {
       const secs = Math.max(1, Math.round(s));
       // (Le Repaire vient d'être recomposé, avant la paie : une fois de plus, que l'urne compte le nectar gagné.)
       if (trialWon('fighting', secs, (a, b) => a < b, { who: 'Mackogneur', record: `${trialClock(secs)} : ton meilleur temps au dojo.`, baies, mat: 'power-herb', n: herbs, from: 'L’infusion du dojo.' }))
-        enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+        backToCamp({ x: player.x, y: player.y, dir: player.dir });
     },
   });
   /** Plus on est rapide, mieux Mackogneur paie. (Les joueurs simulés qui gagnent mettent de 43 à 56 s.) */
@@ -2759,7 +2792,7 @@ async function boot(): Promise<void> {
       runHud.toast('Revenu de l’Envers', `${souls} âmes`);
       const { baies, herbs } = ghostPay(souls);
       if (trialWon('ghost', souls, (a, b) => a > b, { who: 'Ectoplasma', record: `${souls} âmes : ton plus beau retour de l’Envers.`, baies, mat: 'revival-herb', n: herbs, from: 'Elle pousse de l’autre côté.' }))
-        enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+        backToCamp({ x: player.x, y: player.y, dir: player.dir });
     },
   });
   /** Plus on ramène d'âmes, mieux Ectoplasma paie. */
@@ -2790,7 +2823,18 @@ async function boot(): Promise<void> {
       'Ectoplasma',
       text,
       [
-        t ? { label: 'Passer de l’autre côté', pick: startGhost } : { label: 'Rattraper les feux follets', pick: startWisps },
+        // (Plus de saut depuis la conversation, 21 décembre 2026 : « une fois que tu as parlé à l'Ectoplasma, ça ouvre le
+        // portail et tu rentres dedans ». La porte est ouverte : on y marche, gateUpdate.)
+        t
+          ? {
+              label: 'J’y vais',
+              pick: () => {
+                input.flush();
+                ghostArmed = true;
+                runHud.toast('Entre dans l’arche', 'OUVERTE');
+              },
+            }
+          : { label: 'Rattraper les feux follets', pick: startWisps },
         { label: 'Pas maintenant', pick: () => input.flush() },
       ],
       () => input.flush(),
@@ -2851,12 +2895,9 @@ async function boot(): Promise<void> {
       // Le record : les secondes qu'il restait (tout le monde finit au même compte ; le plus rapide l'emporte).
       const spare = Math.max(0, Math.floor(s.time - time));
       const paid = { baies: 15 + Math.round(quality * 25), mat: s.mat, n: 1 + Math.round(quality * 2), from: s.from };
-      if (trialWon(type, spare, (a, b) => a > b, { who: s.who, record: `Fini en ${trialClock(time)} : ton meilleur temps.`, ...paid })) enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+      if (trialWon(type, spare, (a, b) => a > b, { who: s.who, record: `Fini en ${trialClock(time)} : ton meilleur temps.`, ...paid })) backToCamp({ x: player.x, y: player.y, dir: player.dir });
     },
   });
-  /** La couleur du cercle qui se referme quand on passe dans un jeu du vallon (RunHud.update, `iris`). */
-  const irisColor = (): string | null =>
-    habitatTrial.fade > 0 ? habitatTrial.color : ghostTrial.fade > 0 ? '#8a5aff' : eruption.fade > 0 ? '#ff7a2a' : dojoTrial.fade > 0 ? '#e0503a' : null;
   const startHabitatTrial = (type: HabitatGame) => {
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
     input.flush();
@@ -2878,7 +2919,6 @@ async function boot(): Promise<void> {
    * lancer le jeu », « c'est pas très clair ») : l'objectif en gros, comment s'y prendre, le temps, le record, ce qu'on gagne.
    */
   const meetHabitatKeeper = (type: HabitatGame) => {
-    if (type === 'dark' && save.star !== 2) return meetNoctali();
     const s = TRIAL_SHEETS[type];
     const t = save.trials[type];
     const paid = t?.paid === save.runs;
@@ -2903,99 +2943,132 @@ async function boot(): Promise<void> {
               { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: 'Plus tu finis vite, plus il y en a. Une fois par run.' },
               ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
             ],
-        start: s.start,
+        start: type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : 'Ouvrir le passage',
       },
-      () => startHabitatTrial(type),
+      () => openGate(type),
       () => input.flush(),
     );
   };
   /**
-   * Noctali, avant son jeu (21 décembre 2026, retour du joueur : « le portail, ça peut être juste lui apporter un objet ») :
-   * son arche ne s'ouvre qu'à la lueur d'une étoile, et la sienne est tombée dans un autre habitat (camp.star). On la ramasse
-   * en passant dessus ; on la lui rend, l'arche s'ouvre, et l'on passe dessous pour jouer.
+   * Le passage d'un référent (21 décembre 2026, deuxième retour du joueur : « j'aime pas le fait de se téléporter comme ça »,
+   * « tu parles au Pokémon, après il ouvre le portail, et après t'as juste à rentrer dedans… c'est là où ça lance vraiment le
+   * jeu », « les meilleurs trucs pour moi, ça reste toujours la porte »). La fiche n'envoie plus nulle part : elle ouvre le
+   * passage, à deux pas du référent (camp.gates), sous l'arche de Noctali, ou au fond du trou de la tombe ; on y marche.
+   * Un seul ouvert à la fois ; il se referme quand on y entre, ou quand le Repaire se recompose.
    */
-  const meetNoctali = () => {
-    const where = camp.star?.name ?? 'dans le vallon';
-    const held = save.star === 1;
-    talkScreen.show(
-      TRIAL_NPCS.dark,
-      'Noctali',
-      held
-        ? 'Elle brille encore… Merci. Regarde mon arche.'
-        : `Mon arche ne s’ouvre qu’à la lueur d’une étoile. La mienne est tombée cette nuit, quelque part ${where}. Tu me la rapportes ?`,
-      [
-        held
-          ? {
-              label: 'Rendre le Morceau d’Étoile',
-              pick: () => {
-                save.star = 2;
-                writeSave(save);
-                input.flush();
-                sfx('confirm');
-                runHud.toast('L’arche de Noctali s’ouvre', 'OUVERTE');
-                combat.addShake(0.25);
-                archOpen = 0;
-              },
-            }
-          : { label: 'J’y vais', pick: () => input.flush() },
-      ],
-      () => input.flush(),
-    );
+  let gate: { type: HabitatGame; x: number; y: number; open: number } | null = null;
+  /** La tombe : le trou est le passage (on y saute, HabitatTrial.start). L'arche : on passe dessous. */
+  const gateSpot = (type: HabitatGame) => (type === 'psychic' ? camp.hole : type === 'dark' ? camp.arch : camp.gates.get(type)) ?? null;
+  const openGate = (type: HabitatGame) => {
+    input.flush();
+    if (onTrial() || duel || hostCamp || mode !== 'camp') return;
+    const at = gateSpot(type);
+    // (Sans case où l'ouvrir, comme avant : on part tout de suite.)
+    if (!at) return startHabitatTrial(type);
+    gate = { type, x: at.x, y: at.y, open: 0 };
+    sfx('ability');
+    combat.addShake(0.2);
+    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : saute dans le trou' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : 'Le passage est ouvert : entre dedans', 'OUVERT');
   };
-  /** L'arche ouverte, qui s'éclaire en une seconde ; passer dessous montre la fiche (une fois par passage). */
-  let archOpen = 1;
-  let archArmed = true;
-  const archUpdate = (dt: number) => {
-    archOpen = Math.min(1, archOpen + dt);
-    const star = camp.star;
-    if (star && !save.star && mode === 'camp' && !onTrial() && Math.hypot(player.x - star.x, player.y - star.y) < 0.9) {
-      save.star = 1;
-      writeSave(save);
-      sfx('loot');
-      fx.poof(star.x, star.y);
-      runHud.notify({ title: 'Morceau d’Étoile', text: 'Celui que Noctali a perdu. Rapporte-le-lui, à la Falaise.', art: TRIAL_NPCS.dark, color: 'var(--yel)' });
+  /** L'arche d'Ectoplasma, ouverte pour de bon : on y entre à pied, une fois qu'on s'en est écarté (on revient devant). */
+  let ghostArmed = true;
+  /**
+   * La Mine de fer (21 décembre 2026, « une bonne manière de débloquer des Pokémon fossiles ») : on entre dans sa bouche, et
+   * l'on fouille une paroi (ui/mining.ts, le jeu de fouille d'Essentials). Deux parois par run ; un fossile ramène son
+   * Pokémon la première fois, ensuite des Baies.
+   */
+  let digArmed = true;
+  let digHinted = false;
+  const DIGS = 2;
+  const digUpdate = () => {
+    const at = camp.dig;
+    if (!at) return;
+    // (La roche barre la bouche : on bute contre elle, une case et demie sous son pied.)
+    const inside = Math.abs(player.x - at.x) < 1.2 && player.y < at.y + 1.6 && player.y > at.y - 1;
+    const far = Math.hypot(player.x - at.x, player.y - at.y);
+    // (On l'annonce en approchant : rien d'autre ne dit qu'on y entre.)
+    if (far < 4 && !digHinted) {
+      digHinted = true;
+      runHud.toast('La Mine de fer : entre fouiller la paroi', 'FOSSILES');
+    } else if (far > 8) digHinted = false;
+    if (!inside) {
+      if (far > 2.2) digArmed = true;
+      return;
     }
-    const arch = camp.arch;
-    if (!arch || save.star !== 2 || mode !== 'camp' || onTrial()) return;
-    const under = Math.abs(player.x - arch.x) < 1.1 && player.y < arch.y + 0.4 && player.y > arch.y - 2.5;
-    if (under && archArmed && !paused()) {
-      archArmed = false;
-      player.y = arch.y + 0.6;
-      meetHabitatKeeper('dark');
-    }
-    if (!under) archArmed = true;
+    if (!digArmed) return;
+    digArmed = false;
+    input.flush();
+    const m = save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0 });
+    if (m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Les parois sont à nu. Il en tombera d’autres pendant ta prochaine run.', art: TRIAL_NPCS.steel, color: 'var(--ink)' });
+    m.walls++;
+    writeSave(save);
+    mining.show(dug);
   };
-  /** Le Morceau d'Étoile au sol, qui scintille ; et le tourbillon violet sous l'arche ouverte. */
-  const starIcon = new Image();
-  starIcon.src = '/game/assets/essentials/items/STARPIECE.png';
-  const archExtras = (time: number) => {
-    const out: { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void }[] = [];
-    if (mode !== 'camp' || onTrial()) return out;
-    const star = camp.star;
-    if (star && !save.star)
-      out.push({
-        y: star.y * TILE,
-        draw: (b, camX, camY, k) => {
-          const bob = Math.sin(time * 3) * 2;
-          const [x, y] = [(star.x * TILE - camX) * k, (star.y * TILE - 10 + bob - camY) * k];
-          b.fillStyle = 'rgba(0,0,0,0.25)';
-          b.beginPath();
-          b.ellipse((star.x * TILE - camX) * k, (star.y * TILE - camY) * k, 6 * k, 2.5 * k, 0, 0, Math.PI * 2);
-          b.fill();
-          b.save();
-          b.globalCompositeOperation = 'lighter';
-          b.fillStyle = `rgba(255,230,140,${0.25 + 0.12 * Math.sin(time * 5)})`;
-          b.beginPath();
-          b.arc(x, y, 11 * k, 0, Math.PI * 2);
-          b.fill();
-          b.restore();
-          if (starIcon.complete) b.drawImage(starIcon, Math.round(x - 12 * k), Math.round(y - 12 * k), Math.round(24 * k), Math.round(24 * k));
-        },
-      });
-    const arch = camp.arch;
-    // (Par-dessus l'arche, elle : sa porte est peinte, pleine ; le tourbillon la remplace.)
-    if (arch && save.star === 2) out.push({ y: arch.y * TILE + 1, draw: (b, camX, camY, k) => drawGate(b, camX, camY, k, arch, archOpen, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) });
-    return out;
+  const dug = (found: string[]) => {
+    input.flush();
+    if (!found.length) return runHud.notify({ title: 'La fouille', text: 'Rien de dégagé en entier, cette fois. La paroi d’à côté, peut-être…', art: TRIAL_NPCS.steel, color: 'var(--ink)' });
+    let joined = false;
+    let baies = 0;
+    for (const id of found) {
+      const fossil = FOSSILS[id];
+      if (fossil) {
+        if (!ownsSpecies(save, fossil.species)) {
+          welcomeMon(save, fossil.species, 'Fossile');
+          runHud.notifyAll([{ title: fossil.name, text: 'Un fossile ! Il se réveille au Repaire.', item: id, qty: '+1', color: 'var(--yel)' }]);
+          welcome(fossil.species, false, 'Réveillé');
+          joined = true;
+        } else {
+          baies += 30;
+          runHud.notifyAll([{ title: fossil.name, text: 'Celui-là est déjà réveillé : on le revend 30 Baies.', item: id, qty: '+30', color: 'var(--yel)' }]);
+        }
+        continue;
+      }
+      const t = TREASURES[id];
+      if (!t) continue;
+      baies += t.baies;
+      if (t.mat && MATERIALS[t.mat]) save.materials[t.mat] = (save.materials[t.mat] ?? 0) + 1;
+      runHud.notifyAll([{ title: t.name, text: t.mat && MATERIALS[t.mat] ? `${MATERIALS[t.mat].name}, et des Baies.` : 'Revendu au marché.', item: id, qty: `+${t.baies}`, color: 'var(--yel)' }]);
+    }
+    save.baies += baies;
+    writeSave(save);
+    if (joined) backToCamp({ x: player.x, y: player.y + 1, dir: 0 });
+  };
+  const gateUpdate = (dt: number) => {
+    if (mode !== 'camp' || !camp.active) return void (gate = null);
+    if (onTrial() || paused()) return;
+    digUpdate();
+    // (Ses pieds et le fond barrent : on bute contre la porte, et c'est là qu'on passe.)
+    const portal = camp.portal;
+    if (portal && save.trials.ghost) {
+      const at = Math.abs(player.x - portal.x) < 1.3 && player.y < portal.y + 0.9 && player.y > portal.y - 1;
+      if (at && ghostArmed) {
+        ghostArmed = false;
+        return startGhost();
+      }
+      if (Math.hypot(player.x - portal.x, player.y - portal.y) > 2.5) ghostArmed = true;
+    }
+    if (!gate) return;
+    gate.open = Math.min(1, gate.open + dt * 1.6);
+    if (gate.open < 0.6) return;
+    const g = gate;
+    // L'arche : sous la voûte ; la tombe : contre le trou (il barre) ; ailleurs : au cœur du tourbillon.
+    const inside =
+      g.type === 'dark'
+        ? Math.abs(player.x - g.x) < 1.1 && player.y < g.y + 0.4 && player.y > g.y - 2.5
+        : g.type === 'psychic'
+          ? Math.abs(player.x - g.x) < 1.6 && player.y < g.y + 1.2 && player.y > g.y - 1
+          : Math.hypot(player.x - g.x, player.y - (g.y - 0.3)) < 0.75;
+    if (!inside) return;
+    gate = null;
+    startHabitatTrial(g.type);
+  };
+  /** Le tourbillon : le passage ouvert, aux couleurs du type ; sous l'arche, le violet de Noctali (comme l'Envers). */
+  const gateExtras = (time: number) => {
+    const g = gate;
+    if (!g || mode !== 'camp' || onTrial() || g.type === 'psychic') return [];
+    if (g.type === 'dark')
+      return [{ y: g.y * TILE + 1, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawGate(b, camX, camY, k, g, g.open, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) }];
+    return [{ y: -Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawPortal(b, camX, camY, k, g.x, g.y - 0.3, g.open, typeColor(g.type), time) }];
   };
   const meetChartor = () => {
     const t = save.trials.fire;
@@ -5245,7 +5318,7 @@ async function boot(): Promise<void> {
     else pension.hide();
     camp.quiet = onTrial();
     camp.update(dt, dialogue.open || camp.quiet ? { ...sample, interact: false } : sample, player, world);
-    if (!hostCamp) archUpdate(dt);
+    if (!hostCamp) gateUpdate(dt);
     if (eruption.active) {
       if (mode === 'camp') eruption.update(dt, sample, player, world);
       else eruption.stop();
@@ -5373,7 +5446,7 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...archExtras(time)];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...gateExtras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
@@ -5421,7 +5494,7 @@ async function boot(): Promise<void> {
     runHud.setRevives(mode === 'run' && level(save, 'revives') > 0 ? revives : null);
     // Au Repaire, les places : combien de Pokémon il loge sur combien, et ceux qui attendent qu'on
     // leur parle (retour de test : « avoir un moyen de voir combien t'as de place dans ton hub »).
-    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies', irisColor());
+    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
     else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade, camp.fade));
     if (frameDt > 0) fps += (1 / frameDt - fps) * 0.05;
     const name = player.info?.name ?? '…';
@@ -5466,6 +5539,8 @@ async function boot(): Promise<void> {
         dojoTrial,
         ghostTrial,
         habitatTrial,
+        mining,
+        dug: (found: string[]) => dug(found),
         /** Jeu en ligne : la scène reçue (invité), le décor de la salle (hôte), la session. */
         netDebug: () => ({ scene: hostScene, extras: runExtras().length, net, field }),
         /** Jeu en ligne, pour les tests à deux onglets (deux origines : deux sauvegardes) : héberger, rejoindre, partir. */

@@ -320,12 +320,8 @@ export class RunHud {
     this.titleT = 0;
   }
 
-  /**
-   * `unit` : ₽ en run, Baies au Repaire. `iris` : le passage vers un jeu du vallon (21 décembre 2026, retour du joueur : « la
-   * transition entre le noir et le terrain, tu peux faire un truc un peu plus classe ») ; un cercle de nuit se referme sur
-   * soi, bordé de la couleur du type, puis se rouvre sur l'autre côté. Sans elle, le noir s'épaissit, comme en run.
-   */
-  update(dt: number, zone: string, money: number, fade: number, unit = '₽', iris: string | null = null): void {
+  /** `unit` : ₽ en run, Baies au Repaire. */
+  update(dt: number, zone: string, money: number, fade: number, unit = '₽'): void {
     if (this.zone.textContent !== zone) this.zone.textContent = zone;
     const purse = unit === '₽' ? `₽ ${money}` : `${money} ${unit}`;
     if (purse !== this.money.textContent) {
@@ -354,15 +350,7 @@ export class RunHud {
       n.el.remove();
       return false;
     });
-    if (iris && fade > 0 && fade < 1) {
-      // (Le rayon en vmax : il couvre l'écran à 0, se ferme sur le joueur, un peu au-dessus du milieu, à 1.)
-      const r = (1 - fade) ** 1.6 * 78;
-      this.veil.style.opacity = '1';
-      this.veil.style.background = `radial-gradient(circle at 50% 46%, transparent ${r}vmax, ${iris} ${r}vmax, ${iris} ${r + 0.9}vmax, rgba(255,255,255,0.85) ${r + 0.9}vmax, rgba(255,255,255,0.85) ${r + 1.2}vmax, #0d0a18 ${r + 1.2}vmax)`;
-    } else {
-      this.veil.style.background = '';
-      this.veil.style.opacity = String(fade);
-    }
+    this.veil.style.opacity = String(fade);
   }
 
   private pop(e: HTMLElement): void {

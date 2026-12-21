@@ -40,6 +40,59 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-21-portes',
+    date: '21 décembre 2026',
+    title: 'On entre à pied, et la Mine de fer',
+    sections: [
+      {
+        title: 'Le passage s’ouvre devant toi',
+        items: [
+          'Plus de téléportation : le référent te donne sa fiche, ouvre un passage à côté de lui, et tu y entres à pied. Noctali ouvre son arche, Mentali sa tombe, Ectoplasma son portail : même chose.',
+          'Plus de cercle qui se referme : un fondu au noir, bref, et l’on se retrouve sur le terrain.',
+          'Pour rentrer quand tu veux, un passage t’attend là où tu es arrivé : reste dessus un instant, et tu es au vallon.',
+          'Les référents ne flânent plus : ils t’attendent à leur poste, un « ! » au-dessus tant que leur jeu n’a pas payé cette run.',
+          'La fiche est refaite : le référent dans son cadre à gauche, la mission dans un autre, et le temps et les récompenses en gros.',
+        ],
+        images: [{ src: '/game/patchnotes/portes-passage.webp', caption: 'Le passage ouvert près de Rafflesia', kind: 'shot' }],
+      },
+      {
+        title: 'Trois jeux refaits, encore',
+        items: [
+          'Le troupeau : frappe un Moumouton, il tombe K.O. ; ramasse-le, porte-le sur ton dos et dépose-le dans l’enclos. Il se réveille au bout de quelques secondes.',
+          'Les ballons : prends un ballon en le touchant, vise, et lance-le en cloche dans le cerceau. Les Tentacool piquent et te le font lâcher.',
+          'Le potager devient « Les voleurs du potager » : des Mystherbe sortent de terre pour manger les pousses de Rafflesia. Arrache-les avant que leur cercle se referme.',
+          'Papilusion remplace Insécateur au Sous-bois, et la ferme s’étend vers l’ouest : un pré clos, deux carrés de cultures, un puits, du foin. La forêt grandit vers le sud.',
+        ],
+        images: [
+          { src: '/game/patchnotes/portes-troupeau.webp', caption: 'Un Moumouton K.O. sur le dos', kind: 'shot' },
+          { src: '/game/patchnotes/portes-ballons.webp', caption: 'Un ballon en main, le cerceau en vue', kind: 'shot' },
+          { src: '/game/patchnotes/portes-potager.webp', caption: 'Les voleurs du potager', kind: 'shot' },
+          { src: '/game/patchnotes/portes-ferme.webp', caption: 'La ferme agrandie', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'La Mine de fer',
+        items: [
+          'Entre dans la bouche de la mine, au pied de la montagne : une paroi à fouiller, à la pioche ou au marteau, avant qu’elle s’effondre.',
+          'On y trouve des fossiles : le premier de chaque sorte réveille son Pokémon au Repaire (Kabuto, Amonita, Ptéra, Lilia, Anorith, Kranidos, Dinoclier). Et des pierres, des éclats, des Écailles Cœur, revendus en Baies.',
+          'Deux parois par run.',
+        ],
+        images: [
+          { src: '/game/patchnotes/portes-fouille.webp', caption: 'La paroi de la Mine de fer', kind: 'shot', pixel: true },
+          { src: '/game/assets/essentials/items/HELIXFOSSIL.png', caption: 'Nautile', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/OLDAMBER.png', caption: 'Vieil Ambre', kind: 'icon', pixel: true },
+          ...artIcons([
+            ['Kabuto', 140],
+            ['Ptéra', 142],
+            ['Lilia', 345],
+            ['Dinoclier', 410],
+            ['Papilusion', 12],
+          ]),
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-21-jeux',
     date: '21 décembre 2026',
     title: 'Les jeux passent de l’autre côté',

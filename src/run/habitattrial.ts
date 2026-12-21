@@ -5,6 +5,7 @@ import { TRIAL_SHEETS, type HabitatGame, type TrialSheet } from '../data/trials'
 import { Actor } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import { typeColor, type CombatFx } from '../render/combatfx';
+import { drawPortal } from '../render/portal';
 import type { WorldMap } from '../world/generate';
 import { Field, clamp, dist, type Extra, type Game, type Pt, type Stage } from './trials/kit';
 import { Bal, Enigme, Rochers, Voleurs } from './trials/minds';
@@ -22,12 +23,18 @@ import { trialHud, type TrialHud } from './trialhud';
 //    grand terrain de son biome (world/trialrooms.ts, fieldRoom). La tombe des Psy et la grotte de Grolem ont leur salle.
 //  - Une fin nette (« il n'y a pas de fin, c'est bizarre, c'est des objectifs ») : le compte y est, c'est gagné, on rentre.
 //    Plus vite, mieux ça paie. À court de temps ou de cœurs, c'est perdu.
-//  - Parler au référent arrête tout.
+//  - On rentre quand on veut par le passage d'arrivée (on s'y tient un instant).
+//  - On y entre à pied (21 décembre 2026, deuxième retour : « j'aime pas le fait de se téléporter comme ça », « tu parles au
+//    Pokémon, il ouvre le portail, et t'as juste à rentrer dedans ») : le référent ouvre un passage dans son habitat (main.ts,
+//    `gates`), on marche dedans. Le même passage attend à l'arrivée, derrière soi : on y repasse pour rentrer (« je peux pas
+//    quitter le jeu »). Un fondu au noir, court, comme les portes des salles : le cercle de couleur n'a pas plu.
 
 const READY = 1.7;
 const OVER = 1.3;
-const FADE = 0.7;
+const FADE = 0.45;
 const DROP = 0.6;
+/** Le temps qu'il faut rester dans le passage du retour. */
+const HOME = 0.9;
 
 /** Une règle, et ce qu'il lui faut : de l'eau où nager. */
 const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; water?: boolean }> = {
@@ -83,6 +90,8 @@ export class HabitatTrial {
   private game: Game | null = null;
   private stage: Stage | null = null;
   private home: Pt = { x: 0, y: 0 };
+  /** Le passage du retour, là où l'on arrive ; il ne s'arme qu'une fois qu'on s'en est écarté. */
+  private exit: (Pt & { armed: boolean; t: number }) | null = null;
   private won = false;
   private gone = false;
   private tick = 0;
@@ -107,10 +116,6 @@ export class HabitatTrial {
   /** Dans une salle à part. */
   get inside(): boolean {
     return this.active && this.world !== null;
-  }
-  /** La couleur du passage (le cercle qui se referme), celle du type. */
-  get color(): string {
-    return typeColor(this.type);
   }
   get frozen(): boolean {
     return this.phase === 'door' || this.phase === 'leave' || this.phase === 'ready' || (this.phase === 'play' && !!this.game?.still);
@@ -142,6 +147,7 @@ export class HabitatTrial {
     const g = GAMES[this.type];
     this.world = world;
     this.home = { x: keeper.x, y: keeper.y };
+    this.exit = { x: player.x, y: player.y + 0.1, armed: false, t: 0 };
     const ok = g.water ? (_x: number, _y: number, i: number) => world.water[i] === 1 && !world.blocked[i] : (_x: number, _y: number, i: number) => !world.blocked[i] && !world.water[i];
     this.stage = {
       sheet: this.sheet,
@@ -169,7 +175,7 @@ export class HabitatTrial {
     this.t = 0;
     this.tick = 0;
     this.hud.root.hidden = false;
-    this.hooks.toast(this.sheet.rule);
+    this.hooks.toast(this.sheet.rule, 'Le passage, derrière toi, ramène au vallon');
     this.hooks.music(true);
     this.refresh();
     sfx('statUp');
@@ -186,6 +192,7 @@ export class HabitatTrial {
     this.game = null;
     this.stage = null;
     this.world = null;
+    this.exit = null;
     this.fade = 0;
     this.npcs.length = 0;
     for (const h of this.huds.values()) {
@@ -245,15 +252,23 @@ export class HabitatTrial {
       this.t = 0;
       return;
     }
-    // Parler au référent : on s'arrête là. (Si [E] sert aussi au jeu, il faut venir tout contre lui, et pas dans les
-    // premières secondes : on part de là.)
-    const busy = game.ask.startsWith('[E]');
-    const near = !game.still && this.t > (busy ? 5 : 1.5) && dist(player, stage.keeper) < (busy ? 1.1 : 1.5);
-    this.hud.ask(near ? '[E] S’arrêter là' : game.ask);
-    if (near && raw.interact) {
-      this.gone = stage.score < this.sheet.goal;
-      return this.conclude();
+    // Repasser le portail : on rentre, sans rien. (Il faut s'y tenir un instant : en courant après un ballon, on y passait
+    // sans le vouloir.)
+    const ex = this.exit;
+    let home = false;
+    if (ex) {
+      const d = dist(player, ex);
+      if (d > 1.6) ex.armed = true;
+      home = ex.armed && d < 0.7;
+      ex.t = home ? ex.t + dt : 0;
+      if (ex.t > HOME) {
+        this.gone = stage.score < this.sheet.goal;
+        return this.conclude();
+      }
     }
+    // (On ne s'arrête plus en parlant au référent, 21 décembre 2026 : [E] sert à jouer, et l'on quittait en lançant un ballon
+    // à côté de lui. On rentre par le passage.)
+    this.hud.ask(home ? 'Reste dans le passage pour rentrer au vallon' : game.ask);
     game.tick(dt, raw);
     stage.left -= dt;
     // Les cinq dernières secondes s'entendent.
@@ -319,7 +334,11 @@ export class HabitatTrial {
   extras(): Extra[] {
     const g = this.game;
     if (!g) return [];
+    const ex = this.exit;
+    const color = typeColor(this.type);
+    const time = performance.now() / 1000;
     return [
+      ...(ex ? [{ y: -Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawPortal(b, camX, camY, k, ex.x, ex.y, this.phase === 'play' || this.phase === 'ready' ? 1 : 0.4, color, time) }] : []),
       { y: -Infinity, draw: (b, camX, camY, k) => g.floor({ b, camX, camY, k }) },
       ...g.things().map((t) => ({ y: t.y * 16, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => t.draw({ b, camX, camY, k }) })),
     ];

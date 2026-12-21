@@ -20,6 +20,9 @@ const PEN = { w: 7, h: 5, gate: 3, up: 7 } as const;
 const SCARE = 3.2;
 const FLEE = 6.4;
 const STROLL = 1.5;
+/** Assommé, il dort tant de secondes, puis se relève et file. Porté, il pèse : on marche à ce pas. */
+const KO = 7;
+const HIT = 1.35;
 
 interface Sheep {
   a: Actor;
@@ -29,11 +32,17 @@ interface Sheep {
   panic: number;
   /** Rentré : il ne ressort plus. */
   home: boolean;
+  /** Assommé : les secondes de sommeil qui restent (0 : debout). */
+  ko: number;
 }
 /**
  * On ne les attrape pas, on les pousse (21 décembre 2026, refait : « impossible à jouer », « faudrait que la ferme soit plus
  * grande ») : six Moumouton se baladent au hasard dans un grand pré, de l'autre côté ; un enclos de barrières, ouvert au sud
  * seulement. Un mouton fuit droit devant soi : il faut passer derrière lui. Tous rentrés, c'est gagné.
+ *
+ * Ou bien on l'assomme (le soir même : « tu tapes le mouton, il est KO, sprite du KO, et après tu peux le porter avec ton
+ * Pokémon, et tu le ramènes dans l'enclos ; ça pourrait être plus fun ») : une attaque ou un dash dans un mouton l'endort (sa
+ * pose Sleep de PMD) ; [E] le charge sur son dos ; on le pose en entrant dans l'enclos. Pousser reste possible.
  */
 export class Troupeau extends Game {
   private flock: Sheep[] = [];
@@ -68,7 +77,7 @@ export class Troupeau extends Game {
       }
     for (let i = 0; i < FLOCK; i++) {
       const at = field.spot({ from: [this.mid, keeper, this.me, ...this.flock.map((f) => f.a)], gap: 4, near: this.mid, min: 9, max: 20 });
-      this.flock.push({ a: this.cast(SHEEP, at, pick([0, 2, 4, 6])), to: at, wait: rand(0, 2), panic: 0, home: false });
+      this.flock.push({ a: this.cast(SHEEP, at, pick([0, 2, 4, 6]), ['Sleep']), to: at, wait: rand(0, 2), panic: 0, home: false, ko: 0 });
     }
   }
   end(): void {
@@ -80,13 +89,83 @@ export class Troupeau extends Game {
   private inside(p: Pt): boolean {
     return p.x > this.pen.x + 1 && p.x < this.pen.x + PEN.w - 1 && p.y > this.pen.y + 1.2 && p.y < this.pen.y + PEN.h - 0.6;
   }
-  step(dt: number): void {
+  /** Celui qu'on porte. */
+  private held: Sheep | null = null;
+  /** Le coup part une fois par pression (une attaque, [E]). */
+  private swing = 0;
+  private knock(f: Sheep): void {
+    f.ko = KO;
+    f.panic = 0;
+    f.a.moving = false;
+    f.a.setPose(['Sleep', 'Hurt']);
+    f.a.flash = { color: '#ffffff', t: 0.2, dur: 0.2, alpha: 0.9 };
+    this.burst({ x: f.a.x, y: f.a.y - 0.6 }, ['#ffe27a', '#ffffff', '#ffd040'], 10, 0.7);
+    this.say(f.a, 'K.O. !', '#ffe27a');
+    this.s.shake(0.12);
+    sfx('hit');
+  }
+  private wake(f: Sheep): void {
+    f.ko = 0;
+    f.a.perch = 0;
+    f.a.setPose(['Idle']);
+    f.panic = 0.9;
+  }
+  step(dt: number, raw: InputSample): void {
     const { field } = this.s;
     const dashing = this.me.dashT > 0;
     const scare = dashing ? SCARE * 1.8 : SCARE;
+    this.swing = Math.max(0, this.swing - dt);
+    const press = (raw.move >= 0 || raw.interact) && this.swing <= 0;
+    // Porté : sur le dos du joueur ; en entrant dans l'enclos, on le pose. [E] ailleurs : on le lâche, toujours endormi.
+    const h = this.held;
+    if (h) {
+      [h.a.x, h.a.y, h.a.prevX, h.a.prevY] = [this.me.x, this.me.y + 0.05, this.me.prevX, this.me.prevY + 0.05];
+      h.a.perch = 15;
+      h.a.dir = this.me.dir;
+      h.ko = KO;
+      if (this.inside(this.me) || dist(this.me, this.mid) < 1.6) {
+        this.held = null;
+        h.a.perch = 0;
+        h.a.x = clamp(this.me.x, this.pen.x + 1.5, this.pen.x + PEN.w - 1.5);
+        h.a.y = clamp(this.me.y, this.pen.y + 1.6, this.pen.y + PEN.h - 1);
+        h.ko = 1.2;
+      } else if (press) {
+        this.swing = 0.3;
+        this.held = null;
+        h.a.perch = 0;
+        sfx('click');
+      }
+    }
+    const near = this.held ? null : this.flock.filter((f) => !f.home && dist(f.a, this.me) < HIT).sort((p, q) => dist(p.a, this.me) - dist(q.a, this.me))[0];
+    this.ask = this.held ? 'Porte-le dans l’enclos · [E] le poser' : near ? (near.ko > 0 ? '[E] Le porter' : '[E] ou attaque : l’assommer') : '';
+    if (near && press) {
+      this.swing = 0.3;
+      if (near.ko > 0) {
+        this.held = near;
+        sfx('confirm');
+      } else {
+        this.me.playAction(['Attack'], 0);
+        this.knock(near);
+      }
+    }
     for (const f of this.flock) {
       const a = f.a;
       const d = dist(a, this.me);
+      if (f === this.held) continue;
+      if (f.ko > 0) {
+        // (Un dash ne réveille pas : il dort, on le ramasse.)
+        if ((f.ko -= dt) <= 0) this.wake(f);
+        else {
+          a.moving = false;
+          if (!f.home && this.inside(a)) this.enter(f);
+          continue;
+        }
+      }
+      // Un dash en plein dedans : assommé.
+      if (dashing && !f.home && d < 1) {
+        this.knock(f);
+        continue;
+      }
       f.panic = Math.max(0, f.panic - dt);
       if (d < scare && !f.home) f.panic = dashing ? 0.9 : 0.4;
       if (f.panic > 0) {
@@ -121,16 +200,18 @@ export class Troupeau extends Game {
           if (f.home ? this.inside(to) : field.has(to.x, to.y) && !this.inside(to)) f.to = to;
         }
       } else a.moving = false;
-      if (!f.home && this.inside(a)) {
-        f.home = true;
-        f.panic = 0;
-        // (Il allait ailleurs, dehors peut-être : désormais, il ne flâne que dans l'enclos.)
-        f.to = { ...this.mid };
-        a.playAction(['Hop'], 0);
-        this.burst(a, ['#ffffff', '#f4ecd8', '#d8ccb0'], 10);
-        this.gain(a);
-      }
+      if (!f.home && this.inside(a)) this.enter(f);
     }
+  }
+  private enter(f: Sheep): void {
+    const a = f.a;
+    f.home = true;
+    f.panic = 0;
+    // (Il allait ailleurs, dehors peut-être : désormais, il ne flâne que dans l'enclos.)
+    f.to = { ...this.mid };
+    if (f.ko <= 0) a.playAction(['Hop'], 0);
+    this.burst(a, ['#ffffff', '#f4ecd8', '#d8ccb0'], 10);
+    this.gain(a);
   }
   floor(v: View): void {
     // De la paille au sol de l'enclos : on le voit d'un coup d'œil.
@@ -162,132 +243,185 @@ export class Troupeau extends Game {
 
 // ── Plante : le potager ──
 
-const PLOTS = 6;
-const DRINKS = 3;
-interface Plot extends Pt {
-  stage: number;
-  thirst: number;
-  /** Séchée ou cueillie : elle repousse dans… */
+const THIEF_WEED = 43;
+const ROWS = 3;
+/** Un Mystherbe qui sort de terre mange la récolte au bout de tant de secondes (de 2,5 à 1,5 à mesure). */
+const MUNCH = 2.5;
+const PULL = 1.4;
+interface Crop extends Pt {
+  /** Le Mystherbe sorti là, et depuis combien de temps il mange. */
+  weed: Actor | null;
+  munch: number;
+  /** Mangée : elle repousse dans… */
   rest: number;
   pop: number;
+  kind: number;
 }
-/** On porte trois gorgées, les pousses sont six, et la soif monte plus vite à mesure : c'est une tournée à organiser. */
+/**
+ * Les Mystherbe au potager (21 décembre 2026, deuxième retour du joueur : « le potager, c'est pas top du tout, je comprends
+ * pas le jeu », à propos du jeu d'arrosage). Plus de tonneau ni de soif : neuf plants en carré, et des Mystherbe qui sortent
+ * de terre pour les manger. On court, on tire (une attaque, [E] ou un dash dessus) ; s'il a le temps de finir, le plant est
+ * mangé, un cœur. Ils sortent de plus en plus vite, jusqu'à quatre à la fois. Ça se comprend d'un coup d'œil.
+ */
 export class Potager extends Game {
-  floor(v: View): void {
-    const { b, camX, camY, k } = v;
-    for (const p of this.plots)
-      for (const [r, c] of [[0.85, '#5a3a24'], [0.72, p.rest <= 0 && p.thirst < 0.3 ? '#6b4830' : '#9a6e48']] as const) {
-        b.fillStyle = c;
-        b.beginPath();
-        b.ellipse((p.x * TILE - camX) * k, ((p.y - 0.1) * TILE - camY) * k, r * TILE * k, r * 0.6 * TILE * k, 0, 0, Math.PI * 2);
-        b.fill();
-      }
-  }
-  private plots: Plot[] = [];
-  private tub: Pt = { x: 0, y: 0 };
-  private water = DRINKS;
+  private crops: Crop[] = [];
+  private next = 1.2;
+  private swing = 0;
 
   begin(): void {
-    const { field, keeper } = this.s;
-    this.tub = field.spot({ near: keeper, min: 1.8, max: 4 });
-    for (let i = 0; i < PLOTS; i++) this.plots.push({ ...field.spot({ from: [this.tub, keeper, ...this.plots], gap: 3.6, near: this.tub, min: 3.2, max: 9.5 }), stage: 0, thirst: rand(0.1, 0.5), rest: 0, pop: 0 });
-    this.show();
+    const { keeper, field } = this.s;
+    // Le carré, au-dessus du référent ; trois cases entre deux plants.
+    const at = field.spot({ near: { x: keeper.x, y: keeper.y - 5 }, min: 0, max: 3, roomy: 4.5 });
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < ROWS; c++) this.crops.push({ x: at.x + (c - 1) * 3, y: at.y + (r - 1) * 2.6, weed: null, munch: 0, rest: 0, pop: 0, kind: (r + c) % 3 });
   }
-  private show(): void {
-    this.marks = '●'.repeat(this.water) + '○'.repeat(DRINKS - this.water) + '  ' + '♥'.repeat(Math.max(0, this.s.hearts));
+  private pull(c: Crop): void {
+    const w = c.weed!;
+    c.weed = null;
+    w.playAction(['Hurt'], 0);
+    this.burst(c, ['#6a4a2a', '#8a6a40', ...LEAF], 14, 1.1);
+    this.gain(c, 1, '#9fe870');
+    sfx('hit');
+    // (Il file hors du potager, et s'efface.)
+    const run = { a: w, t: 0.5, vx: rand(-1, 1) * 6, vy: -4 };
+    this.fleeing.push(run);
   }
-  step(dt: number): void {
-    if (this.water < DRINKS && dist(this.me, this.tub) < 1.5) {
-      this.water = DRINKS;
-      this.burst(this.tub, WATER, 12);
-      moveSfx('water', 'bubble');
+  private fleeing: { a: Actor; t: number; vx: number; vy: number }[] = [];
+  step(dt: number, raw: InputSample): void {
+    this.swing = Math.max(0, this.swing - dt);
+    const press = (raw.move >= 0 || raw.interact) && this.swing <= 0;
+    const dashing = this.me.dashT > 0;
+    // De 1,4 s entre deux sorties à 0,25 s ; jusqu'à quatre à la fois.
+    const ramp = clamp(this.t / 30, 0, 1);
+    const munch = MUNCH - ramp;
+    const out = this.crops.filter((c) => c.weed).length;
+    if ((this.next -= dt) <= 0 && out < 2 + Math.floor(ramp * 2.5)) {
+      const free = this.crops.filter((c) => !c.weed && c.rest <= 0 && dist(c, this.me) > 1.6);
+      if (free.length) {
+        const c = pick(free);
+        c.weed = this.cast(THIEF_WEED, c, 0);
+        c.munch = 0;
+        c.weed.playAction(['Hop'], 0);
+        this.burst(c, ['#6a4a2a', '#8a6a40'], 8, 0.7);
+      }
+      this.next = rand(0.5, 1.4) * (1 - ramp * 0.5);
     }
-    // D'une gorgée toutes les treize secondes à une toutes les huit.
-    const dry = 1 / (13 - 5 * clamp(this.t / 45, 0, 1));
-    for (const p of this.plots) {
-      p.pop = Math.max(0, p.pop - dt * 3);
-      if (p.rest > 0) {
-        if ((p.rest -= dt) <= 0) [p.stage, p.thirst, p.pop] = [0, 0.25, 1];
+    const near = this.crops.filter((c) => c.weed && dist(c, this.me) < PULL).sort((p, q) => dist(p, this.me) - dist(q, this.me))[0];
+    this.ask = near ? '[E] ou attaque : arrache-le !' : 'Cours aux Mystherbe avant qu’ils mangent';
+    if (near && press) {
+      this.swing = 0.2;
+      this.me.playAction(['Attack'], 0);
+      this.pull(near);
+    }
+    for (const c of this.crops) {
+      c.pop = Math.max(0, c.pop - dt * 3);
+      if (c.rest > 0) {
+        if ((c.rest -= dt) <= 0) c.pop = 1;
         continue;
       }
-      p.thirst += dt * dry;
-      if (p.thirst >= 1) {
-        // Séchée sur pied.
-        p.rest = 2.2;
+      if (!c.weed) continue;
+      if (dashing && dist(c, this.me) < 0.9) {
+        this.pull(c);
+        continue;
+      }
+      c.munch += dt;
+      c.weed.animT += dt;
+      if (c.munch >= munch) {
+        // Mangé : le plant disparaît, et repousse plus tard.
+        this.dismiss(c.weed);
+        c.weed = null;
+        c.rest = 4;
         this.mercy = 0;
-        this.hurt('#c8a050');
-        this.burst(p, ['#a08048', '#6a5230', '#d8c080'], 12);
-      } else if (p.thirst > 0.35 && this.water > 0 && dist(this.me, p) < 1.05) {
-        this.water--;
-        p.thirst = 0;
-        p.stage++;
-        p.pop = 1;
-        this.burst(p, WATER, 10);
-        if (p.stage < DRINKS) {
-          moveSfx('water', 'bubble');
-          continue;
-        }
-        p.rest = 1.2;
-        this.gain(p, 1, '#ffd84a');
-        this.burst(p, ['#ffd84a', '#ff9a3a', ...LEAF], 20, 1.3);
+        this.hurt('#9fe870');
+        this.burst(c, LEAF, 12);
       }
     }
-    this.show();
+    for (const f of this.fleeing) {
+      f.t -= dt;
+      f.a.x += f.vx * dt;
+      f.a.y += f.vy * dt;
+      f.a.moving = true;
+      f.a.dir = dirFromVector(f.vx, f.vy);
+      if (f.t <= 0) this.dismiss(f.a);
+    }
+    this.fleeing = this.fleeing.filter((f) => f.t > 0);
+  }
+  floor(v: View): void {
+    // La terre retournée sous chaque plant.
+    const { b, camX, camY, k } = v;
+    for (const c of this.crops)
+      for (const [r, col] of [[0.9, '#5a3a24'], [0.75, '#7a5232']] as const) {
+        b.fillStyle = col;
+        b.beginPath();
+        b.ellipse((c.x * TILE - camX) * k, ((c.y - 0.05) * TILE - camY) * k, r * TILE * k, r * 0.55 * TILE * k, 0, 0, Math.PI * 2);
+        b.fill();
+      }
   }
   things(): { y: number; draw(v: View): void }[] {
     const g = CAMP_PROPS.garden;
     const { atlas } = this.s;
-    return [
-      { y: this.tub.y, draw: (v) => (shade(v, this.tub.x, this.tub.y, 0.5), blit(v, atlas, CAMP_PROPS.barrels[0], this.tub.x, this.tub.y), this.water < DRINKS && ring(v, this.tub.x, this.tub.y, 1.1 + 0.12 * Math.sin(this.t * 6), 'rgba(140,220,255,0.9)')) },
-      ...this.plots.map((p, i) => ({
-        y: p.y,
-        draw: (v: View) => {
-          if (p.rest > 0 && p.stage < DRINKS) return;
-          // La soif la fait pâlir et trembler : on la voit de loin, sans lire sa jauge.
-          const dry = p.rest > 0 ? 0 : p.thirst;
-          shade(v, p.x, p.y, 0.4, 0.22);
-          v.b.filter = dry > 0.35 ? `saturate(${1.2 - dry}) sepia(${dry * 0.8})` : 'none';
-          const s = p.stage >= DRINKS ? g.blooms[i % 3] : [g.seedling, g.sprout, g.buds[i % 3]][p.stage];
-          blit(v, atlas, s, p.x, p.y - p.pop * 0.25, dry > 0.75 ? Math.round(Math.sin(this.t * 30)) : 0);
-          v.b.filter = 'none';
-          if (p.rest <= 0) gauge(v, p.x, p.y - 1.6, 1 - p.thirst, p.thirst > 0.75 ? '#ff5a3a' : p.thirst > 0.35 ? '#ffc23a' : '#5fc8ff');
-        },
-      })),
-    ];
+    return this.crops
+      .filter((c) => c.rest <= 0 && !c.weed)
+      .map((c) => ({ y: c.y, draw: (v: View) => blit(v, atlas, g.blooms[c.kind], c.x, c.y - c.pop * 0.25) }));
+  }
+  glow(v: View): void {
+    // Celui qui va finir de manger : un cercle qui se resserre.
+    const munch = MUNCH - clamp(this.t / 30, 0, 1);
+    for (const c of this.crops) {
+      if (!c.weed) continue;
+      const u = c.munch / munch;
+      ring(v, c.x, c.y, 1.2 - u * 0.7, u > 0.65 ? 'rgba(255,90,58,0.95)' : 'rgba(255,236,160,0.85)', 2);
+      gauge(v, c.x, c.y - 1.5, 1 - u, u > 0.65 ? '#ff5a3a' : '#9fe870');
+    }
   }
 }
 
 // ── Eau : les ballons ──
 
-const HOOP = 0.95;
+const HOOP = 1.05;
 const JELLY = 72;
 const BALL = 0.42;
+/** Le lancer : sa vitesse (cases/s), sa hauteur de départ, la gravité ; il retombe au bout d'environ 0,8 s. */
+const THROW = 10.5;
+const LIFT = 0.9;
+const LOB = 5.2;
+const G = 13;
 interface Ball extends Pt {
   vx: number;
   vy: number;
+  /** En l'air : sa hauteur (cases) et sa vitesse verticale. */
+  h: number;
+  vh: number;
   spin: number;
   /** Il vient de passer : il disparaît, et revient. */
   gone: number;
+  /** Lancé, il compte s'il passe le cerceau avant de toucher l'eau. */
+  fly: boolean;
 }
 /**
  * Des ballons dans les cerceaux (21 décembre 2026, refait : « juste courir dans les ronds, c'est nul », « faire un truc où
- * tu lances des ballons dans les cerceaux ») : dans le bassin de Tarpaud, on nage jusqu'à un ballon et on le pousse ; un
- * dash le frappe. Il file, ralentit, rebondit sur la berge. Passé dans le cerceau, c'est un point, et le cerceau va ailleurs.
- * Les Tentacool dérivent : un ballon qui les touche repart n'importe où, un nageur aussi perd du temps.
+ * tu lances des ballons dans les cerceaux »). Refait encore le soir même (« c'est injouable, c'est injouable ») : on ne
+ * pousse plus un ballon en nageant (on ne savait jamais où il partait). On nage jusqu'à lui, on le prend en le touchant ;
+ * on vise en nageant, une ligne de points montre où il ira ; une attaque, [E] ou un dash le lance en cloche. Passé dans le
+ * cerceau, c'est un point, et le cerceau va ailleurs. Un Tentacool qui touche celui qui porte lui fait lâcher le ballon.
  */
 export class Ballons extends Game {
   private balls: Ball[] = [];
   private hoop: Pt & { pop: number; to: Pt } = { x: 0, y: 0, pop: 0, to: { x: 0, y: 0 } };
   private jellies: { a: Actor; from: Pt; to: Pt; u: number; v: number }[] = [];
   private last: Pt = { x: 0, y: 0 };
+  private held: Ball | null = null;
+  /** Où l'on vise : le dernier sens de nage. */
+  private aim: Pt = { x: 0, y: -1 };
+  /** Un ballon lancé ne se reprend pas tout de suite. */
+  private cool = 0;
 
   begin(): void {
     const { field } = this.s;
     this.last = { x: this.me.x, y: this.me.y };
-    for (let i = 0; i < 3; i++) this.balls.push({ ...field.spot({ from: this.balls, gap: 5, roomy: 1 }), vx: 0, vy: 0, spin: 0, gone: 0 });
+    for (let i = 0; i < 3; i++) this.balls.push({ ...field.spot({ from: [this.me, ...this.balls], gap: 4, near: this.me, min: 2, max: 9, roomy: 1 }), vx: 0, vy: 0, h: 0, vh: 0, spin: 0, gone: 0, fly: false });
     this.move();
-    for (let i = 0; i < 4; i++) {
-      const from = field.spot({ from: [this.hoop, ...this.jellies.map((j) => j.from)], gap: 5 });
+    for (let i = 0; i < 3; i++) {
+      const from = field.spot({ from: [this.hoop, this.me, ...this.jellies.map((j) => j.from)], gap: 5 });
       const to = field.spot({ near: from, min: 4, max: 8 });
       const a = this.cast(JELLY, from);
       a.canSwim = a.swimming = true;
@@ -295,91 +429,143 @@ export class Ballons extends Game {
       this.jellies.push({ a, from, to, u: Math.random(), v: 1 });
     }
   }
-  /** Le cerceau va ailleurs : loin des ballons, pas collé à la berge. */
+  /** Le cerceau va ailleurs : loin des ballons, pas collé à la berge, à portée de lancer du nageur. */
   private move(): void {
-    const at = this.s.field.spot({ from: [this.hoop, ...this.balls], gap: 6, roomy: 1.6 });
+    const at = this.s.field.spot({ from: [this.hoop, this.me, ...this.balls], gap: 4, near: this.me, min: 4, max: 11, roomy: 1.6 });
     this.hoop = { ...at, pop: 0, to: at };
   }
-  step(dt: number): void {
+  private drop(b: Ball): void {
+    if (this.held === b) this.held = null;
+    b.h = 0;
+    b.vh = 0;
+  }
+  step(dt: number, raw: InputSample): void {
     const { field } = this.s;
-    // La vitesse du nageur : c'est elle qui lance.
     const [mvx, mvy] = [(this.me.x - this.last.x) / Math.max(dt, 1e-3), (this.me.y - this.last.y) / Math.max(dt, 1e-3)];
     this.last = { x: this.me.x, y: this.me.y };
+    const sp = Math.hypot(mvx, mvy);
+    if (sp > 1) this.aim = { x: mvx / sp, y: mvy / sp };
+    this.cool = Math.max(0, this.cool - dt);
     this.hoop.pop = Math.min(1, this.hoop.pop + dt * 3);
-    // Passé trois ballons, le cerceau dérive, de plus en plus vite (21 décembre 2026 : « un peu plus de difficulté »).
+    // Passé quatre ballons, le cerceau dérive, doucement (21 décembre 2026 : « un peu plus de difficulté »).
     const h = this.hoop;
-    const drift = this.s.score < 3 ? 0 : 0.7 + 0.15 * this.s.score;
+    const drift = this.s.score < 4 ? 0 : 0.5 + 0.08 * this.s.score;
     const hd = dist(h, h.to);
-    if (hd < 0.2) h.to = this.s.field.spot({ near: h, min: 2, max: 5, roomy: 1.6 });
+    if (hd < 0.2) h.to = this.s.field.spot({ near: h, min: 2, max: 4, roomy: 1.6 });
     else if (drift) [h.x, h.y] = [h.x + ((h.to.x - h.x) / hd) * drift * dt, h.y + ((h.to.y - h.y) / hd) * drift * dt];
     for (const j of this.jellies) {
       const span = Math.max(1, dist(j.from, j.to));
-      j.u += (dt * j.v * 1.8) / span;
+      j.u += (dt * j.v * 1.6) / span;
       if (j.u > 1 || j.u < 0) j.v = -Math.sign(j.u - 0.5);
       j.u = clamp(j.u, 0, 1);
       j.a.x = j.from.x + (j.to.x - j.from.x) * j.u;
       j.a.y = j.from.y + (j.to.y - j.from.y) * j.u;
       j.a.dir = dirFromVector((j.to.x - j.from.x) * j.v, (j.to.y - j.from.y) * j.v);
       j.a.moving = true;
-      if (this.mercy <= 0 && dist(j.a, this.me) < 0.9) {
+      if (this.mercy <= 0 && dist(j.a, this.me) < 0.85) {
         this.mercy = 1.6;
         this.me.flash = { color: '#b07aff', t: 0.25, dur: 0.25, alpha: 0.8 };
         this.me.playAction(['Hurt'], 0);
         this.s.shake(0.15);
-        this.late(4, this.me);
+        this.late(3, this.me);
         moveSfx('poison', 'poison-sting');
+        // (Piqué, on lâche : le ballon tombe à côté.)
+        const b = this.held;
+        if (b) {
+          this.drop(b);
+          [b.vx, b.vy] = [(this.me.x - j.a.x) * 3, (this.me.y - j.a.y) * 3];
+          this.cool = 0.8;
+        }
       }
     }
+    // Lancer : une attaque, [E] ou un dash, dans le sens où l'on nage.
+    const b0 = this.held;
+    if (b0 && (raw.move >= 0 || raw.interact || raw.dash)) {
+      this.held = null;
+      [b0.x, b0.y] = [this.me.x + this.aim.x * 0.4, this.me.y + this.aim.y * 0.4];
+      [b0.vx, b0.vy, b0.h, b0.vh] = [this.aim.x * THROW, this.aim.y * THROW, LIFT, LOB];
+      b0.fly = true;
+      this.cool = 0.5;
+      this.me.playAction(['Attack'], 0);
+      moveSfx('water', 'bubble');
+    }
+    this.ask = this.held ? 'Nage pour viser · [E], attaque ou dash : lancer' : 'Nage jusqu’à un ballon pour le prendre';
     for (const b of this.balls) {
       if (b.gone > 0) {
-        if ((b.gone -= dt) <= 0) Object.assign(b, field.spot({ from: [this.hoop, this.me, ...this.balls], gap: 5, roomy: 1 }), { vx: 0, vy: 0 });
+        if ((b.gone -= dt) <= 0) Object.assign(b, field.spot({ from: [this.hoop, this.me, ...this.balls], gap: 4, near: this.me, min: 3, max: 9, roomy: 1 }), { vx: 0, vy: 0, h: 0, vh: 0, fly: false });
         continue;
       }
-      // Touché : il part dans le sens de la nage, plus fort d'un dash.
-      const d = dist(b, this.me);
-      const sp = Math.hypot(mvx, mvy);
-      if (d < 0.85 && sp > 0.5) {
-        const kick = this.me.dashT > 0 ? 2.1 : 1.25;
-        const [ux, uy] = [(b.x - this.me.x) / Math.max(d, 0.01), (b.y - this.me.y) / Math.max(d, 0.01)];
-        b.vx = (mvx * 0.7 + ux * sp * 0.3) * kick;
-        b.vy = (mvy * 0.7 + uy * sp * 0.3) * kick;
-        b.x += ux * (0.86 - d);
-        b.y += uy * (0.86 - d);
-        if (this.me.dashT > 0) moveSfx('water', 'bubble');
+      if (b === this.held) {
+        [b.x, b.y, b.h] = [this.me.x, this.me.y + 0.02, 1.15];
+        b.spin += dt * 2;
+        continue;
+      }
+      // On le prend en le touchant, s'il est à l'eau (ou presque retombé).
+      if (!this.held && this.cool <= 0 && b.h < 0.5 && dist(b, this.me) < 0.9) {
+        this.held = b;
+        b.fly = false;
+        sfx('click');
+        continue;
       }
       for (const j of this.jellies)
-        if (dist(j.a, b) < 0.8) {
+        if (b.h < 1.2 && dist(j.a, b) < 0.8) {
           const a = Math.random() * Math.PI * 2;
-          [b.vx, b.vy] = [Math.cos(a) * 7, Math.sin(a) * 7];
+          [b.vx, b.vy] = [Math.cos(a) * 5, Math.sin(a) * 5];
+          b.fly = false;
           this.burst(b, ['#c88aff', '#ffffff'], 6);
         }
-      // Il file, ralentit, rebondit sur la berge.
-      const f = Math.exp(-dt * 1.1);
-      [b.vx, b.vy] = [b.vx * f, b.vy * f];
-      if (!field.has(b.x + b.vx * dt, b.y)) b.vx = -b.vx * 0.7;
-      if (!field.has(b.x, b.y + b.vy * dt)) b.vy = -b.vy * 0.7;
+      // En l'air, il file droit ; à l'eau, il ralentit vite. Il rebondit sur la berge.
       const [px, py] = [b.x, b.y];
+      if (b.h > 0 || b.vh > 0) {
+        b.vh -= G * dt;
+        b.h = Math.max(0, b.h + b.vh * dt);
+        if (b.h <= 0) {
+          b.vh = 0;
+          b.fly = false;
+          [b.vx, b.vy] = [b.vx * 0.35, b.vy * 0.35];
+          this.burst(b, WATER, 6, 0.6);
+        }
+      } else {
+        const f = Math.exp(-dt * 2.4);
+        [b.vx, b.vy] = [b.vx * f, b.vy * f];
+      }
+      if (!field.has(b.x + b.vx * dt, b.y)) b.vx = -b.vx * 0.6;
+      if (!field.has(b.x, b.y + b.vy * dt)) b.vy = -b.vy * 0.6;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.spin += Math.hypot(b.vx, b.vy) * dt * 3;
-      // Dans le cerceau : le segment parcouru passe près de son milieu.
-      if (segDist(this.hoop, { x: px, y: py }, b) < HOOP * 0.55) {
+      // Dans le cerceau : lancé, il passe près de son milieu.
+      if (b.fly && segDist(this.hoop, { x: px, y: py }, b) < HOOP * 0.75) {
         this.gain(this.hoop, 1, '#7fe0ff');
         this.burst(this.hoop, WATER, 22, 1.4);
         this.burst(this.hoop, ['#ff5a4a', '#ffffff'], 10, 1);
         this.s.shake(0.1);
-        b.gone = 1.2;
+        b.gone = 1;
+        b.fly = false;
         this.move();
       }
     }
   }
   floor(v: View): void {
-    for (const b of this.balls) if (b.gone <= 0) shade(v, b.x, b.y + 0.15, 0.4, 0.25);
+    for (const b of this.balls) if (b.gone <= 0) shade(v, b.x, b.y + 0.15, 0.4 * (1 - Math.min(0.6, b.h / 3)), 0.25);
+  }
+  /** La ligne de visée : où il retombera, point par point (par-dessus l'eau). */
+  private sight(v: View): void {
+    if (!this.held) return;
+    const { b, camX, camY, k } = v;
+    const fall = (LOB + Math.sqrt(LOB * LOB + 2 * G * LIFT)) / G;
+    for (let i = 1; i <= 9; i++) {
+      const u = (i / 9) * fall;
+      const [x, y] = [this.me.x + this.aim.x * THROW * u, this.me.y + this.aim.y * THROW * u];
+      b.fillStyle = i === 9 ? 'rgba(255,236,160,0.95)' : 'rgba(255,255,255,0.75)';
+      const s = i === 9 ? 3 : 2;
+      b.fillRect(Math.round((x * TILE - camX) * k - s * k * 0.5), Math.round((y * TILE - camY) * k - s * k * 0.5), Math.ceil(s * k), Math.ceil(s * k));
+    }
   }
   things(): { y: number; draw(v: View): void }[] {
     const out: { y: number; draw(v: View): void }[] = this.balls
       .filter((b) => b.gone <= 0)
-      .map((b) => ({ y: b.y, draw: (v: View) => drawBall(v, b.x, b.y - 0.25 + Math.sin(this.t * 4 + b.x) * 0.04, b.spin) }));
+      .map((b) => ({ y: b.y + (b === this.held ? 0.05 : 0), draw: (v: View) => drawBall(v, b.x, b.y - 0.25 - b.h + (b.h ? 0 : Math.sin(this.t * 4 + b.x) * 0.04), b.spin) }));
     // Le cerceau, debout sur l'eau : le fond derrière les ballons, le devant par-dessus.
     const h = this.hoop;
     const s = 0.4 + 0.6 * (1 - (1 - h.pop) ** 3);
@@ -388,9 +574,15 @@ export class Ballons extends Game {
     return out;
   }
   glow(v: View): void {
+    this.sight(v);
     const h = this.hoop;
     ring(v, h.x, h.y, HOOP + 0.3 + 0.3 * ((this.t * 1.2) % 1), `rgba(255,240,170,${0.7 * (1 - ((this.t * 1.2) % 1))})`);
     if (dist(h, this.me) > 7) point(v, this.me, h, '#ffe27a');
+    // Sans ballon : une flèche vers le plus proche.
+    if (!this.held) {
+      const near = this.balls.filter((b) => b.gone <= 0).sort((p, q) => dist(p, this.me) - dist(q, this.me))[0];
+      if (near && dist(near, this.me) > 6) point(v, this.me, near, '#ffffff');
+    }
   }
 }
 /** La distance d'un point à un segment. */

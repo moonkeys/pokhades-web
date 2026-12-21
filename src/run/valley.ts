@@ -59,7 +59,9 @@ const ZONES: Record<PokeType, Zone> = {
   dragon: { rect: [44.5, 27, 90, 48.5], relief: true, wave: 1, sign: [58.6, 51.6] },
   rock: { rect: [44.5, 48.5, 90, 59.5], relief: true, wave: 1, sign: [45.6, 61.6] },
   steel: { rect: [34, 49.5, 90, 70.5], relief: true, wave: 1, sign: [38.5, 62] },
-  normal: { rect: [-47, 46, -26, 57], sign: [-38.6, 60.6] },
+  // (Et vers le nord-ouest, 21 décembre 2026 : « une plus grande ferme… elle s'étale vers le nord, mais surtout vers la
+  // gauche ; tu la décales un peu gauche-nord ». La forêt de l'ouest devient un grand pré, le champ et le verger.)
+  normal: { rect: [-47, 46, -26, 57], more: [-63, 38, -46, 57], sign: [-38.6, 60.6] },
   grass: { rect: [-23, 46, -1, 57], sign: [-10.4, 60.6] },
   fairy: { rect: [8, 46, 33, 62], sign: [18, 60.4] },
   fighting: { rect: [-47, 61, -26, 77], sign: [-26.6, 78.6] },
@@ -76,7 +78,8 @@ const ZONES: Record<PokeType, Zone> = {
   // (Le lagon, au sud-ouest, à la place de la Banquise sous le Cimetière : « tu peux supprimer l'espèce de petit lac […] tu
   // remplaces par une plage et tout ce qu'il faut pour le Pokémon Eau », 18 décembre 2026. Sur la plage, jamais en forêt.)
   water: { rect: [-66, 123, -33, 140], relief: true, wave: 1, sign: [-31, 124.6] },
-  bug: { rect: [-22, 61, 0, 98], wave: 1.4, sign: [-14, 60.8] },
+  // (Jusqu'au pré de l'est, 21 décembre 2026 : « j'aurais bien quand même une plus grande forêt ».)
+  bug: { rect: [-22, 61, 5, 99], wave: 1.4, sign: [-14, 60.8] },
   ghost: { rect: [-61, 99, -28, 123], sign: [-38, 103.9] },
   poison: { rect: [-24, 101, 0, 115], wave: 0.8, sign: [1.4, 105.6] },
   // (De l'autre côté de l'océan, 18 décembre 2026 : « t'as une espèce de chemin de glace, tu glisses tout le long, tu traverses l'eau,
@@ -380,6 +383,8 @@ export interface ValleyHome {
   hole?: Spot;
   /** Le pied de l'arche de Noctali, à la Falaise : elle s'ouvre sur son jeu, de l'autre côté (21 décembre 2026). */
   arch?: Spot;
+  /** La bouche de la Mine de fer : on y entre pour fouiller la paroi (ui/mining.ts, 21 décembre 2026). */
+  dig?: Spot;
   /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
   haunts: Haunt[];
 }
@@ -536,9 +541,9 @@ class Valley {
       this.salt = 9100 + HABITATS.indexOf(h) * 7;
       this.draws = 0;
       new Plot(this, home).decorate();
-      // (En équerre, la Dune a deux cadres : un seul teintait aussi le Marais.)
+      // (En équerre, la Dune et la ferme ont deux cadres : un seul teintait aussi leurs voisins.)
       const z = ZONES[h.type];
-      const frames = h.type === 'ground' ? [z.rect!, z.more!].map(([x0, y0, x1, y1]) => ({ x: x0 + HUB.x, y: y0 + HUB.y, w: x1 - x0, h: Math.min(y1, COAST.y) - y0 })) : [this.bounds(h.type)];
+      const frames = z.rect && z.more ? [z.rect, z.more].map(([x0, y0, x1, y1]) => ({ x: x0 + HUB.x, y: y0 + HUB.y, w: x1 - x0, h: Math.min(y1, COAST.y) - y0 })) : [this.bounds(h.type)];
       for (const b of frames) world.zones!.push({ ...b, ...ZONE_LOOK[h.type] });
       return home;
     });
@@ -576,7 +581,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1584,16 +1589,11 @@ class Plot {
 
   /** Pâturage : un pré clos de bois, la grange au toit rouge au fond, des meules, une barrière au sud. */
   private normal(): void {
-    this.fence(-46, 47, -27, 56, FENCES.wood, (x, y) => y === 56 && x >= -39 && x <= -37);
+    // La cour : l'enclos de la grange, ouvert au sud, et à l'ouest sur le grand pré.
+    this.fence(-46, 47, -27, 56, FENCES.wood, (x, y) => (y === 56 && x >= -39 && x <= -37) || (x === -46 && y >= 50 && y <= 52));
     this.put(DECOR_ART.barn, -37, 51.4);
     this.keep(-39, 52, -35, 57);
-    for (const [x, y] of [[-43.5, 50.2], [-30, 49.8], [-30.6, 53.4]] as const) {
-      // Les meules : la paille du tileset en ballots de trois cases.
-      this.api.each(x - 1.5, y - 1.5, x + 1.5, y + 1.5, (cx, cy, k) => {
-        this.api.decal([CAMP_PROPS.hay.col + (cx - Math.floor(x - 1.5)), CAMP_PROPS.hay.row + (cy - Math.floor(y - 1.5))], cx, cy);
-        this.api.kept.add(k);
-      });
-    }
+    for (const [x, y] of [[-43.5, 50.2], [-30, 49.8], [-30.6, 53.4]] as const) this.hay(x, y);
     this.bed(-43.4, 54.2);
     this.bed(-33, 54);
     this.put(CAMP_PROPS.barrels[0], -41.4, 51.4);
@@ -1602,8 +1602,36 @@ class Plot {
     // Au milieu du pré, entre la barrière et la grange, sur son rond de terre battue.
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) this.api.decal([CAMP_PROPS.dirt.col + dx, CAMP_PROPS.dirt.row + dy], -39 + dx, 53 + dy);
     this.urnAt(-37.5, 54.4);
-    this.tallGrass((x, y) => smoothNoise(x / 3, y / 3, 7) > 0.55);
-    this.flowers(10);
+    // Le grand pré, à l'ouest (21 décembre 2026) : sa barrière blanche, ouverte en face de la cour ; le chemin de l'une à
+    // l'autre reste libre.
+    this.fence(-61, 40, -48, 55, FENCES.white, (x, y) => x === -48 && y >= 50 && y <= 52);
+    this.keep(-49, 50, -45, 53);
+    // Le champ, au nord du pré : la terre labourée en deux planches, ses choux et ses pousses.
+    for (const [x0, y0, x1, y1] of [[-59, 42, -54, 45], [-52, 42, -50, 45]] as const)
+      this.api.each(x0, y0, x1 + 1, y1 + 1, (x, y, k) => {
+        const col = x === x0 ? 0 : x === x1 ? 2 : 1;
+        const row = y === y0 ? 0 : y === y1 ? 2 : 1;
+        this.api.decal([CAMP_PROPS.soil.col + col, CAMP_PROPS.soil.row + row], x, y);
+        this.api.kept.add(k);
+        if ((x + y) % 2 === 0 && row !== 0) this.put(CAMP_PROPS.crops[Math.floor(this.api.rnd() * CAMP_PROPS.crops.length)], x + 0.5, y + 0.95, false);
+      });
+    // Le puits et la cabane du berger, les meules du pré, le tonneau d'eau.
+    this.put(CAMP_PROPS.well, -55.5, 49.4);
+    this.put(CAMP_PROPS.thatchHut, -58.5, 53.9);
+    for (const [x, y] of [[-51.5, 48.5], [-50.5, 53.4]] as const) this.hay(x, y);
+    this.put(CAMP_PROPS.barrels[0], -53.6, 49.6);
+    this.bed(-55, 52.4);
+    // Au-dessus du pré, la lisière : un verger de petits arbres ronds, sans barrière.
+    this.scatter([TREES.round[2], TREES.round[3], ...TREES.small], 9, { gap: 2.4, where: (x, y) => y < 40 && x < -46 });
+    this.tallGrass((x, y) => smoothNoise(x / 3, y / 3, 7) > 0.55 && !(x >= -61 && x <= -48 && y >= 40 && y <= 46));
+    this.flowers(18);
+  }
+  /** Une meule : la paille du tileset en ballot de trois cases. */
+  private hay(x: number, y: number): void {
+    this.api.each(x - 1.5, y - 1.5, x + 1.5, y + 1.5, (cx, cy, k) => {
+      this.api.decal([CAMP_PROPS.hay.col + (cx - Math.floor(x - 1.5)), CAMP_PROPS.hay.row + (cy - Math.floor(y - 1.5))], cx, cy);
+      this.api.kept.add(k);
+    });
   }
   /** Jardin : deux moitiés de part et d'autre d'une allée, des rangs de tournesols et de fleurs en terre labourée. */
   private grass(): void {
@@ -1789,8 +1817,11 @@ class Plot {
       const a = (i / 9) * Math.PI * 2 + 0.35;
       this.put(PROPS.mushrooms[i % 2], -11.5 + Math.cos(a) * 2.6, 77.7 + Math.sin(a) * 2.1, false);
     }
-    this.scatter([...TREES.small, TREES.round[2], TREES.round[3], ...TREES.conifer.slice(1)], 46, { gap: 1.9, where: (x, y) => Math.abs(x + 11) > 4 || !onTrail(x, y, 2.6) });
-    this.scatter(TREES.pineSmall, 12, { gap: 1.7 });
+    // (Une forêt plus grande, 21 décembre 2026 : elle va jusqu'au pré de l'est ; plus d'arbres, et une seconde clairière.)
+    this.put(CAMP_PROPS.mossHut, 1.5, 80.4);
+    this.put(CAMP_PROPS.stump, 0, 89.4);
+    this.scatter([...TREES.small, TREES.round[2], TREES.round[3], ...TREES.conifer.slice(1)], 62, { gap: 1.9, where: (x, y) => (Math.abs(x + 11) > 4 || !onTrail(x, y, 2.6)) && Math.hypot(x - 1.5, y - 82) > 3.5 });
+    this.scatter(TREES.pineSmall, 16, { gap: 1.7 });
     this.scatter(PROPS.log, 5, { gap: 2 });
     this.scatter(PROPS.stump, 5);
     this.scatter(PROPS.mushrooms, 18, { blocks: false, gap: 1 });
@@ -2096,6 +2127,9 @@ class Plot {
     let my = 52;
     for (let y = 52; y < 66; y++) if (rim[k(mx, y)]) my = y + 1;
     this.put(CAVE.mouth.rock, mx + 1, my + 0.1, false);
+    // (Elle mène à la fouille, 21 décembre 2026 : « débloquer des Pokémon fossiles ». On y entre à pied, comme dans la grotte de
+    // Grolem.)
+    this.home.dig = { x: mx + 1, y: my + 0.1 };
     const [h, v] = [VALLEY_ART.rails.h, VALLEY_ART.rails.v];
     const turn = 66;
     for (let y = my; y < turn; y++) for (const dx of [0, 1]) {
