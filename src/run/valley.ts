@@ -376,6 +376,8 @@ export interface ValleyHome {
   trial: Spot | null;
   /** Le pied de l'arche du Cimetière (18 décembre 2026, run/ghosttrial.ts), dont la porte s'ouvre sur l'Envers. */
   portal?: Spot;
+  /** Le trou de la tombe, au Sanctuaire (run/trials/minds.ts, Enigme). */
+  hole?: Spot;
   /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
   haunts: Haunt[];
 }
@@ -554,6 +556,7 @@ class Valley {
     this.openGaps();
     const open = walkable(world);
     for (const home of homes) home.haunts = this.haunts(home, open);
+    for (const home of homes) home.trial ??= this.keeperAt(home, open);
     // La neige est posée avant tout autre décor de sol (sous la glace, les rebords, les couches), d'un seul tenant.
     const under: { tile: Tile; x: number; y: number }[] = [];
     useGrid(this.W, this.H);
@@ -571,7 +574,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1177,6 +1180,30 @@ class Valley {
   }
 
   /**
+   * La place du référent d'un habitat (18 décembre 2026 : « un Pokémon référent pour chaque habitat, lui il sera tout le
+   * temps là ») quand son décor ne lui en donne pas une : à deux pas de l'urne, bien en vue, les cases autour libres.
+   */
+  private keeperAt(home: ValleyHome, open: Uint8Array): Spot | null {
+    const { world, W } = this;
+    const u = home.urn ?? home.at;
+    let best: (Spot & { d: number }) | null = null;
+    this.each(u.x - 9, u.y - 7, u.x + 9, u.y + 8, (x, y, k) => {
+      if (zoneAt(x, y) !== home.habitat.type || this.rim[k] || world.ice?.[k]) return;
+      for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) if (!open[k + dx + dy * W] || world.water[k + dx + dy * W]) return;
+      const at = { x: x + 0.5, y: y + 0.7 };
+      const from = Math.hypot(at.x - u.x, at.y - u.y);
+      if (from < 1.9) return;
+      const [px, py] = [(at.x + HUB.x) * TILE, (at.y + HUB.y) * TILE];
+      const hidden = world.objects.some((o) => Math.abs(o.x - px) < o.sprite.rect[2] / 2 + 10 && o.y > py + 2 && o.y - o.sprite.foot < py - 2);
+      // (Sur le côté de l'urne plutôt que derrière, et pas sur un nid.)
+      const d = from + (hidden ? 6 : 0) + (at.y < u.y - 0.6 ? 2 : 0) + (Math.abs(at.x - u.x) < 1.6 ? 1 : 0) + (home.beds.some((b) => Math.hypot(b.x - at.x, b.y - at.y) < 2) ? 5 : 0) + (world.tall[k] ? 1 : 0);
+      if (!best || d < best.d) best = { ...at, d };
+    });
+    const b = best as Spot | null;
+    return b && { x: b.x, y: b.y };
+  }
+
+  /**
    * Ce que rien n'atteint à pied, au sol, entre un rebord et la forêt : quelques arbres, clairsemés. (On barrait
    * tout, et les arbres n'en montraient que la moitié : des murs invisibles, depuis qu'un dash saute les
    * corniches. Maintenant, seul le pied de chaque arbre arrête ; `traps`, debug/valley.ts, vérifie qu'on en ressort.)
@@ -1776,6 +1803,9 @@ class Plot {
    */
   private water(): void {
     const { home } = this;
+    // Tarpaud, sur la plage, face au large : c'est dans l'océan qu'on fait la course (run/trials/meadows.ts, Bouees).
+    home.trial = { x: -50.5, y: 134.5 };
+    this.keep(-53, 133, -48, 135);
     const { world, k, kept } = this.api;
     const W = world.w;
     const pool = this.ovals([[-48.5, 129.6, 10.6, 3.7], [-58, 130.6, 3.6, 2.4]], 0.12);
@@ -1964,6 +1994,14 @@ class Plot {
       this.put(cushion, kx, ky);
       home.beds.push({ x: kx, y: ky + 0.02, half: 12, top: CUSHION_TOP });
     }
+    // Derrière le grand cristal, un trou au pied d'une stèle, et Mentali qui le garde (18 décembre 2026 : « un trou qui descend
+    // […] et tu tombes sur une tombe »). On y descend avec elle (world/trialrooms.ts, tombRoom) ; seul, on n'y tombe pas.
+    home.hole = { x: 37.5, y: 33.4 };
+    for (const x of [36, 37, 38]) for (const y of [32, 33]) this.api.block(this.api.k(x, y));
+    // (Une seule : à droite, elle tombait sur l'escalier de la montagne.)
+    this.put(GRAVES[0], X - 2.4, 32.9);
+    home.trial = { x: 39.9, y: 35.2 };
+    this.keep(35, 31, 41, 36);
     this.put(sphere, 33.5, 44.9);
     this.put(basin, 42, 45.4);
     this.bed(42, 35.5);
@@ -2003,6 +2041,9 @@ class Plot {
     this.lay(GREAT_NESTS.dragon, 8, 6, 57, 33);
     this.circle('dragon', 61, 42);
     this.urnAt(X, 43, 2);
+    // Drattak, au bord du grand nid : c'est là qu'il faut rapporter les œufs (run/trials/eggs.ts).
+    this.home.trial = { x: 61.5, y: 40.3 };
+    this.keep(60, 39, 63, 41);
     this.keep(60, 44, 63, 49);
     for (const side of [-1, 1]) {
       this.put(fangs[side < 0 ? 1 : 0], X + side * 6.5, 37.9);
@@ -2029,6 +2070,12 @@ class Plot {
     // D'un escalier à l'autre, un passage large et net ; l'urne au fond du cirque, adossée à ses deux blocs.
     for (const [px, py] of smoothLane([[51, 59], [53, 56], [58, 53], [61.5, 49]])) this.keep(px - 1.5, py - 1, px + 1.5, py + 1);
     this.urnAt(68.5, 53.9);
+    // Au pied des marches du dragon, dans la paroi, la bouche de la grotte aux rochers (18 décembre 2026, rockRoom), Grolem devant.
+    let foot = 47;
+    for (let y = 44; y < 52; y++) if (this.api.rim[this.api.k(57, y)]) foot = y + 1;
+    this.put(CAVE.mouth.rock, 57.5, foot + 0.1, false);
+    this.keep(55, foot, 61, foot + 3);
+    this.home.trial = { x: 59.4, y: foot + 1.2 };
     this.put(PROPS.boulder[0], 67, 52.1);
     this.put(PROPS.boulder[0], 70, 52.1);
     this.bed(73, 54.6);

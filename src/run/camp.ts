@@ -3,7 +3,9 @@ import { hash2, Rng } from '../core/rng';
 import { linesOf } from '../data/bestiary';
 import { fillLine, MUSINGS, PERSONAS, SLEEPY } from '../data/chatter';
 import { evolutionOf, preEvolutionOf } from '../data/evolutions';
+import { drawHole } from '../combat/fury';
 import { builderId, CAMP_NPCS, ISLAND_NPCS, SWIMMERS, TRIAL_NPCS } from '../data/species';
+import { isHabitatGame, TRIAL_SHEETS, type OwnTrial } from '../data/trials';
 import { Actor, dirFromVector } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { BuildingId } from '../meta/catalog';
@@ -222,10 +224,11 @@ export const STATIONS: Record<Station, { id: number; type: string; title: string
   },
 };
 /** Le nom de l'épreuve de chaque habitat : Chartor au volcan (run/eruption.ts), Mackogneur au dojo (run/dojotrial.ts), Ectoplasma au portail (run/ghosttrial.ts). */
-const TRIALS: Record<keyof typeof TRIAL_NPCS, string> = { fire: 'Épreuve du volcan', fighting: 'Épreuves du dojo', ghost: 'Le portail de l’Envers' };
+const OWN_TRIALS: Record<OwnTrial, string> = { fire: 'Épreuve du volcan', fighting: 'Épreuves du dojo', ghost: 'Le portail de l’Envers' };
+const trialTitle = (type: keyof typeof TRIAL_NPCS): string => (isHabitatGame(type) ? TRIAL_SHEETS[type].title : OWN_TRIALS[type]);
 /** L'habitat d'un référent (`arg` : 1 + l'habitat). */
 const trialType = (arg = 1) => HABITATS[arg - 1].type as keyof typeof TRIAL_NPCS;
-const postTitle = (p: { station: Station; arg?: number }) => (p.station === 'trial' ? TRIALS[trialType(p.arg)] : STATIONS[p.station].title);
+const postTitle = (p: { station: Station; arg?: number }) => (p.station === 'trial' ? trialTitle(trialType(p.arg)) : STATIONS[p.station].title);
 
 /**
  * Le gardien d'un poste : le bâtisseur évolue avec le nombre d'aménagements
@@ -563,6 +566,8 @@ export class Camp {
   private berth = 0;
   /** Le pied de l'arche du Cimetière, s'il est bâti (run/ghosttrial.ts). */
   portal: Spot | null = null;
+  /** Le trou de la tombe, au Sanctuaire, s'il est bâti (run/trials/minds.ts). */
+  hole: Spot | null = null;
   /** Les mannequins du Tatami qu'aucun habitant ne frappe (pied, en cases). */
   private idleDummies: Spot[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
@@ -648,6 +653,10 @@ export class Camp {
       .catch(() => {});
   }
 
+  /** Le référent d'un habitat, là où il se tient (run/habitattrial.ts). */
+  keeper(type: PokeType): Actor | null {
+    return this.posts.find((p) => p.station === 'trial' && trialType(p.arg) === type)?.actor ?? null;
+  }
   clear(): void {
     this.active = false;
     this.posts = [];
@@ -657,6 +666,7 @@ export class Camp {
     this.berth = 0;
     this.valleySpots = [];
     this.portal = null;
+    this.hole = null;
     this.idleDummies = [];
     this.atFerry = -1;
     this.crossing = null;
@@ -1465,6 +1475,7 @@ export class Camp {
       posts.push(['visitor', place.freeSpot(Math.floor(h.urn.x - 1.5), Math.floor(h.urn.y) + 1, 3), 0, 1 + HABITATS.indexOf(h.habitat)]);
     }
     this.portal = valleyHomes.find((h) => h.portal)?.portal ?? null;
+    this.hole = valleyHomes.find((h) => h.hole)?.hole ?? null;
     for (const h of valleyHomes) if (h.trial) posts.push(['trial', h.trial, 0, 1 + HABITATS.indexOf(h.habitat)]);
     for (const [station, spot, rest, arg] of posts) {
       const news = document.createElement('div');
@@ -2244,6 +2255,8 @@ export class Camp {
     // Le ponton, au ras du sol : on marche sur son plancher.
     const jetty = this.jetty;
     if (jetty) out.push({ y: -Infinity, draw: (b, camX, camY, k) => this.drawSprite(b, camX, camY, k, CAMP_PROPS.jetty, jetty.x, jetty.y) });
+    const hole = this.hole;
+    if (hole) out.push({ y: -Infinity, draw: (b, camX, camY, k) => drawHole(b, Math.round((hole.x * TILE - camX) * k), Math.round((hole.y * TILE - 8 - camY) * k), 24 * k, 1, 99, 3, k) });
     const lure = this.lure;
     if (lure) out.push({ y: lure.y * TILE + 1, draw: (b, camX, camY, k) => this.drawLure(b, camX, camY, k, lure, time) });
     // Le parfum d'une urne pleine, qui monte de son col ; et son visiteur arrivé, une colonne de lumière.

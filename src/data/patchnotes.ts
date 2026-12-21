@@ -40,6 +40,50 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-21-habitats',
+    date: '21 décembre 2026',
+    title: 'Un jeu par habitat',
+    sections: [
+      {
+        title: 'Quinze référents',
+        items: [
+          'Chaque habitat du vallon a son référent, près de son urne. Parle-lui : il a un jeu à te proposer, chacun sa règle.',
+          'Pousse les Moumouton dans l’enclos, arrose le potager, nage de bouée en bouée, fouille le buisson qui tremble deux fois, attrape les plumes avant qu’elles tombent.',
+          'Trie le métal des piquants avec l’aimant de Magnéton, relance les bornes de la Centrale, mélange les couleurs au Marais, cherche le trésor de la Dune à l’oreille.',
+          'Glisse sur le lac sans repasser trois fois au même endroit, vole les gemmes de Noctali quand il ne regarde pas, danse au bal de la Fontaine, rapporte les œufs de Drattak.',
+          'Le jour se lève le temps du jeu : on y voit enfin clair.',
+        ],
+        images: [
+          { src: '/game/patchnotes/habitats-troupeau.webp', caption: 'L’enclos du troupeau', kind: 'shot' },
+          { src: '/game/patchnotes/habitats-glace.webp', caption: 'La glace qui craque', kind: 'shot' },
+          { src: '/game/patchnotes/habitats-bal.webp', caption: 'Le bal de la Fontaine', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Sous terre',
+        items: [
+          'Près du Sanctuaire, un trou. Saute : une tombe dort dessous, et ses dalles jouent un air qu’il faut refaire du pied.',
+          'Au pied de la montagne, Grolem ouvre sa grotte : pousse chaque rocher sur sa dalle. On pousse, on ne tire pas.',
+        ],
+        images: [
+          { src: '/game/patchnotes/habitats-tombe.webp', caption: 'La tombe du Sanctuaire', kind: 'shot' },
+          { src: '/game/patchnotes/habitats-rochers.webp', caption: 'La grotte aux rochers', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Ce que ça rapporte',
+        items: ['Des Baies et un matériau de l’habitat, une fois par run ; plus tu dépasses la cible, plus il y en a. Le nectar du type à la première victoire.'],
+        images: artIcons([
+          ['Écrémeuh', 241],
+          ['Obalie', 363],
+          ['Mentali', 196],
+          ['Grolem', 76],
+          ['Drattak', 373],
+        ]),
+      },
+    ],
+  },
+  {
     id: '2026-12-18-spectres',
     date: '18 décembre 2026',
     title: 'Les spectres t’attrapent',

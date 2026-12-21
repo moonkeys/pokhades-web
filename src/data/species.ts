@@ -88,9 +88,13 @@ export const SHOP_IDLER = 79;
  * Les référents des habitats du vallon (18 décembre 2026, demande du joueur : « un Pokémon référent pour chaque
  * habitat, lui il sera tout le temps là, tu lui parles et tu peux lancer une épreuve »), par type d'habitat.
  * Chartor, une tortue qui fume, veille sur le volcan (run/eruption.ts) ; Mackogneur tient la porte du dojo, et l'on
- * finit par le battre (run/dojotrial.ts) ; Ectoplasma a perdu les feux follets du portail (run/ghosttrial.ts).
+ * finit par le battre (run/dojotrial.ts) ; Ectoplasma a perdu les feux follets du portail (run/ghosttrial.ts). Les quinze
+ * autres partagent un déroulé (run/habitattrial.ts) ; leurs mots et leurs règles : data/trials.ts.
  */
-export const TRIAL_NPCS = { fire: 324, fighting: 68, ghost: 94 } as const;
+export const TRIAL_NPCS = {
+  fire: 324, fighting: 68, ghost: 94,
+  normal: 241, grass: 45, water: 186, bug: 123, flying: 18, steel: 82, electric: 125, poison: 89, ground: 328, ice: 363, dark: 197, fairy: 35, dragon: 373, psychic: 196, rock: 76,
+} as const;
 
 export const CAMP_NPCS = { start: 149, team: 137, builder: 532, moves: 122, upgrades: 65, items: 52, online: 18, missions: 229, quests: 115, lore: 465, garden: 192, craft: 235, feats: 178 } as const;
 

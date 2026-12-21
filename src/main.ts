@@ -17,10 +17,11 @@ import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, M
 import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
-import { inValley, valleyOpen } from './run/valley';
+import { inValley, valleyOpen, valleyZone } from './run/valley';
 import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
+import { HabitatTrial } from './run/habitattrial';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
@@ -49,6 +50,7 @@ import { escortPreviousOf } from './data/evolutions';
 import { STEP, startLoop } from './core/loop';
 import { Rng } from './core/rng';
 import { CAMP_NPCS, ISLAND_NPCS, MERC_POOLS, SWIMMERS, TRIAL_NPCS, type BiomeId } from './data/species';
+import { TRIAL_SHEETS, type HabitatGame } from './data/trials';
 import { evolutionChoices, evolutionOf, regionalEvolution, evolutionsOf, evolvedStart } from './data/evolutions';
 import { Actor, dirFromVector } from './entities/actor';
 import { Input } from './input/input';
@@ -130,6 +132,7 @@ import { generate, landReachable, type WorldMap, type WorldObject } from './worl
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
 import { decorateArena, decorateTemple, craterRoom, dojoRoom, underRoom } from './world/arena';
+import { rockRoom, tombRoom } from './world/trialrooms';
 import { CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
 import { net, type HostMsg, type Loadout, type RemotePick, type RemoteUi, type WorldKey } from './net/net';
 import { ClientField, NetIds, snapActor } from './net/sync';
@@ -2682,7 +2685,7 @@ async function boot(): Promise<void> {
     audio.playMusic('camp');
   };
   /** Une épreuve est en cours. (La salle n'existe que chez soi : les invités du Repaire resteraient devant une carte vide.) */
-  const onTrial = () => eruption.active || dojoTrial.active || ghostTrial.active;
+  const onTrial = () => eruption.active || dojoTrial.active || ghostTrial.active || habitatTrial.active;
   const trialAlone = (title: string, art: number) => {
     if (!net.guests.length) return true;
     runHud.notify({ title, text: 'On y entre seul : reviens quand tes invités seront partis.', art, color: 'var(--ink)' });
@@ -2821,6 +2824,37 @@ async function boot(): Promise<void> {
           ],
     );
   };
+  /**
+   * Les quinze autres jeux d'habitat (18 décembre 2026, « le jeu pour les autres types ») : un déroulé commun
+   * (run/habitattrial.ts), une règle chacun (run/trials/). Sur place, sauf la tombe des Psy et la grotte de l'Éboulis.
+   */
+  const habitatTrial = new HabitatTrial(document.body, atlas, fx, {
+    toast: (text, stamp) => runHud.toast(text, stamp),
+    shake: (n) => combat.addShake(n),
+    keeper: (type) => camp.keeper(type),
+    hole: () => camp.hole,
+    zone: valleyZone,
+    music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' ? 'grotte' : 'gym') : 'camp'),
+    enter: (type) => {
+      const room = type === 'psychic' ? tombRoom() : rockRoom();
+      return enterRoom(room, 'grotte', room.spawn, 4);
+    },
+    exit: leaveRoom,
+    done: ({ type, won, left, score, quality }) => {
+      const s = TRIAL_SHEETS[type];
+      const art = TRIAL_NPCS[type];
+      const count = `${score} ${s.unit[score > 1 ? 1 : 0]}`;
+      if (left) return runHud.notify({ title: s.title, text: `Tu t’arrêtes là. ${s.who} t’attend : reviens quand tu veux.`, art, color: 'var(--ink)' });
+      if (!won) return runHud.notify({ title: s.title, text: `${count} sur ${s.goal}. ${s.who} t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
+      const paid = { baies: 15 + Math.round(quality * 25), mat: s.mat, n: 1 + Math.round(quality * 2), from: s.from };
+      if (trialWon(type, score, (a, b) => a > b, { who: s.who, record: `${count} : ton meilleur score.`, ...paid })) enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+    },
+  });
+  const startHabitatTrial = (type: HabitatGame) => {
+    if (onTrial() || duel || hostCamp || mode !== 'camp') return;
+    input.flush();
+    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player, world);
+  };
   /** Parler au référent d'un habitat (`arg` : 1 + l'habitat, HABITATS) : il propose son épreuve. */
   const meetKeeper = (arg = 1) => {
     const type = HABITATS[arg - 1].type;
@@ -2829,7 +2863,33 @@ async function boot(): Promise<void> {
     refreshNews();
     if (type === 'fighting') meetDojoMaster();
     else if (type === 'ghost') meetGengar();
-    else meetChartor();
+    else if (type === 'fire') meetChartor();
+    else meetHabitatKeeper(type);
+  };
+  /** Les quinze autres référents : la règle à la première rencontre, le record ensuite (data/trials.ts). */
+  const meetHabitatKeeper = (type: HabitatGame) => {
+    const s = TRIAL_SHEETS[type];
+    const t = save.trials[type];
+    const paid = t?.paid === save.runs;
+    const record = t ? ` Ton record : ${t.best} ${s.unit[t.best > 1 ? 1 : 0]}.` : '';
+    const nectar = nectarFor(type);
+    const mat = MATERIALS[s.mat];
+    talkScreen.show(
+      TRIAL_NPCS[type],
+      s.who,
+      t?.wins ? `${s.again}${record}${paid ? ' (Plus rien à gagner avant ta prochaine run.)' : ''}` : s.intro,
+      [
+        { label: s.start, pick: () => startHabitatTrial(type) },
+        { label: 'Pas maintenant', pick: () => input.flush() },
+      ],
+      () => input.flush(),
+      paid
+        ? undefined
+        : [
+            { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: `Dès ${s.goal} ${s.unit[1]} ; plus tu en fais, plus il y en a. Une fois par run.` },
+            ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
+          ],
+    );
   };
   const meetChartor = () => {
     const t = save.trials.fire;
@@ -4927,7 +4987,7 @@ async function boot(): Promise<void> {
     const raw = input.sample();
     // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
     // (Niché dans un nid du vallon, Camp.nesting : il dort, une direction le réveille.)
-    const sample = mode === 'camp' && (camp.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside ? { ...raw, move: -1, ult: false } : raw;
+    const sample = mode === 'camp' && (camp.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active ? { ...raw, move: -1, ult: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
@@ -4958,8 +5018,8 @@ async function boot(): Promise<void> {
     // on peut dash vraiment plus souvent »). On s'y promène, on ne s'y bat pas.
     // (Pas pendant une épreuve : un dash traverse tout, il n'y aurait plus rien à esquiver.)
     // (Dans l'Envers et au volcan, on ne frappe rien : le cercle de portée n'y a pas sa place non plus.)
-    player.reachCap = dojoTrial.inside || ghostTrial.inside || eruption.inside ? DOJO_REACH : Infinity;
-    player.dashRate = mode === 'camp' && !eruption.active && !dojoTrial.active && !ghostTrial.inside ? HUB_DASH_RATE : 1;
+    player.reachCap = dojoTrial.inside || ghostTrial.inside || eruption.inside || habitatTrial.active ? DOJO_REACH : Infinity;
+    player.dashRate = mode === 'camp' && !eruption.active && !dojoTrial.active && !ghostTrial.inside && !habitatTrial.active ? HUB_DASH_RATE : 1;
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
@@ -5101,6 +5161,13 @@ async function boot(): Promise<void> {
       document.body.classList.toggle('trial-on', ghostTrial.active);
       if (!ghostTrial.active) combat.givesXp = true;
     } else if (ghostTrial.fade > 0) ghostTrial.fade = Math.max(0, ghostTrial.fade - dt * 2);
+    habitatTrial.sky(dt);
+    if (habitatTrial.active) {
+      if (mode === 'camp') habitatTrial.update(dt, raw, player, world);
+      else habitatTrial.stop();
+      document.body.classList.toggle('trial-on', habitatTrial.active);
+      if (!habitatTrial.active) combat.givesXp = true;
+    } else if (habitatTrial.fade > 0) habitatTrial.fade = Math.max(0, habitatTrial.fade - dt * 2);
     if (trainer?.gone) trainer = null;
     // K.O. : retirés après leur fondu.
     wild = wild.filter((a) => a.deathT < DEATH_TIME);
@@ -5200,14 +5267,15 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time)];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras()];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
-    renderer.setWide(mode === 'camp' && Boolean(world.zones?.length) && inValley(player.x, player.y), frameDt);
+    renderer.setWide(mode === 'camp' && (habitatTrial.inside || (Boolean(world.zones?.length) && inValley(player.x, player.y))), frameDt);
     renderer.lift = eruption.lift;
-    renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => ghostTrial.drawLit(b, camX, camY, k, time) : null;
-    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
+    renderer.dawn = habitatTrial.light;
+    renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;
+    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
     document.body.classList.toggle('modal', paused());
@@ -5248,7 +5316,7 @@ async function boot(): Promise<void> {
     runHud.setRevives(mode === 'run' && level(save, 'revives') > 0 ? revives : null);
     // Au Repaire, les places : combien de Pokémon il loge sur combien, et ceux qui attendent qu'on
     // leur parle (retour de test : « avoir un moyen de voir combien t'as de place dans ton hub »).
-    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
+    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
     else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade, camp.fade));
     if (frameDt > 0) fps += (1 / frameDt - fps) * 0.05;
     const name = player.info?.name ?? '…';
@@ -5292,6 +5360,7 @@ async function boot(): Promise<void> {
         eruption,
         dojoTrial,
         ghostTrial,
+        habitatTrial,
         /** Jeu en ligne : la scène reçue (invité), le décor de la salle (hôte), la session. */
         netDebug: () => ({ scene: hostScene, extras: runExtras().length, net, field }),
         /** Jeu en ligne, pour les tests à deux onglets (deux origines : deux sauvegardes) : héberger, rejoindre, partir. */

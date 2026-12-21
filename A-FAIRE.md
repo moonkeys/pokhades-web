@@ -28,14 +28,19 @@ Précisé le 18 décembre 2026 : « à chaque fois qu'on a un Pokémon, il y a u
 sera tout le temps là, tu lui parles et tu peux lancer une épreuve en mini-jeu ». Chaque habitat a un élément avec lequel on
 interagit, qui s'ouvre sur une épreuve :
 - Spectre : le portail du Cimetière s'ouvre après une mission, et mène ailleurs. **Fait** (Ectoplasma, `run/ghosttrial.ts`).
-- Psy : une tombe, ou le cristal, mène à un souterrain et à une autre épreuve.
+- Psy : une tombe, ou le cristal, mène à un souterrain et à une autre épreuve. **Fait** : un trou, et la tombe dessous (Mentali).
 - Combat : le dojo s'ouvre par un combat, puis des épreuves. **Fait** (Mackogneur, `run/dojotrial.ts`).
-- La ferme (Normal), la Centrale (Électrik), la grotte de l'Éboulis et la mine (Roche, Acier) : chacun son élément.
+- La ferme (Normal), la Centrale (Électrik), la grotte de l'Éboulis et la mine (Roche, Acier) : chacun son élément. **Fait**.
 - Feu : le volcan entre en éruption, « un truc stylé ». **Fait** (Chartor, `run/eruption.ts`).
 Le cadre est posé avec la première, le volcan : `ValleyHome.trial` (où se tient le référent), `TRIAL_NPCS` (son espèce), le
 poste `trial` du camp, `Save.trials` (record, victoires, paie une fois par run), la bande `.trial-hud`. Le dojo y
 ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.enter`, `exit`) : de quoi faire le souterrain des Psy
-(main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Restent les quinze autres.
+(main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Les quinze autres sont faits (21 décembre 2026,
+README, `run/habitattrial.ts`, `run/trials/`).
+
+À juger en jeu, les quinze jeux d'habitat (21 décembre 2026, README) : la difficulté de chacun (`TRIAL_SHEETS`, goal et top ; réglés
+sur des joueurs robots, pas sur des mains), la lisibilité de nuit qui se lève le temps du jeu (`Renderer.dawn`), l'enclos du troupeau
+qui tombe parfois sur les bottes de foin, le Sokoban de Grolem (trois ou quatre rochers, est-ce assez court ?), la paie commune.
 
 À juger en jeu, le dojo (18 décembre 2026, README) : la force du maître (`MASTER_ATK`, `MASTER_BARS`), le compte des mannequins
 (40 s), et l'arène de roche qui jaillit dans la salle quand le maître entre en lice. On y entre seul, sans ses invités en ligne.

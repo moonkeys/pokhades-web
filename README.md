@@ -2157,6 +2157,43 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
 
+## Les quinze autres jeux d'habitat (18 au 21 décembre 2026)
+
+« Le jeu pour les autres types » : chaque habitat a maintenant son référent, toujours là, et son mini-jeu, chacun sa règle.
+Le déroulé est commun (`src/run/habitattrial.ts`), la règle à part (`src/run/trials/`), les textes dans `src/data/trials.ts`.
+
+- **Le référent** se tient près de l'urne de son habitat (`keeperAt`, valley.ts ; `TRIAL_NPCS`, species.ts). On lui parle : la règle à
+  la première rencontre, le record ensuite, et ce que ça rapporte tant que la run ne l'a pas payé.
+- **Le déroulé** : trois tops, puis le jeu ; la cible à atteindre, mais on peut continuer au-delà, ça paie mieux (15 à 40 Baies et 1 à 3
+  d'un matériau, une fois par run ; le nectar du type à la première victoire). On s'arrête en revenant parler au référent (tout contre
+  lui si [E] sert aussi au jeu, et pas dans les cinq premières secondes), ou en s'éloignant de plus de 46 cases : sans rien.
+- **Le jour se lève** le temps d'un jeu dehors (`Renderer.dawn`), à moitié chez Noctali : la nuit du Repaire cachait les pousses, les plumes et
+  les ombres. Le vallon prend son recul de caméra aussi dans les deux salles.
+- **Les quinze règles** :
+  - Normal, Écrémeuh : pousser les Moumouton dans un enclos blanc posé sur un coin dégagé (`Field.spot`, `bare`) ; ils fuient qui approche.
+  - Plante, Rafflesia : puiser au tonneau (trois gorgées), arroser les pousses avant qu'elles sèchent, sur leur carré de terre.
+  - Eau, Tarpaud : nager de bouée en bouée au large de la plage, chacune rend un peu de temps ; frôler un Tentacool en coûte.
+  - Insecte, Insécateur : un buisson secoué deux fois cache un Chenipan, une fois c'est le vent ; dans les autres, un Aspicot pique.
+    De vrais arbustes taillés (`TOWN_DECOR.bushes`) : les touffes d'herbe se perdaient dans le sous-bois.
+  - Vol, Roucarnage : être sous la plume quand elle touche le sol ; le vent pousse ; les dorées comptent triple.
+  - Acier, Magnéton : [E] attire ou repousse ; garder le métal, rejeter les piquants qui viennent avec.
+  - Électrik, Élektek : relancer la borne qui grésille, hors des lignes de courant qui s'allument au sol.
+  - Poison, Grotadmorv : deux champignons pour la couleur demandée, chacun cerclé de sa couleur.
+  - Sol, Kraknoix : le trésor ne se voit pas ; les pas battent plus vite et plus rouge à l'approche. [E] creuse. Jamais aux pieds du référent.
+  - Glace, Obalie : on glisse sans tourner ; chaque case passée se fend (un fil, puis une case pâle étoilée, puis le trou). Repêché, le
+    lac se referme d'un coup ; une seconde sans rien fendre pour repartir.
+  - Ténèbres, Noctali : un, deux, trois, Noctali ; prendre ses gemmes tant qu'il compte, ne plus bouger quand il regarde.
+  - Fée, Mélofée : un pas vers le cœur qui touche la ronde, au rythme qui accélère. Des cœurs de pixels, de la couleur de leur côté.
+  - Dragon, Drattak : rapporter les œufs au grand nid un par un, hors de son souffle ; un dash fait lâcher l'œuf.
+  - Psy, Mentali : **un trou** près du Sanctuaire, on y tombe (`Actor.fall`), et c'est la tombe en dessous (`tombRoom`, world/trialrooms.ts) :
+    six dalles jouent un air, on le refait du pied ; il s'allonge d'une note à chaque fois. On remonte au bord, devant Mentali.
+  - Roche, Grolem : sa grotte, au pied de la montagne (`rockRoom`) ; des rochers à pousser sur leurs dalles, salle après salle.
+    Chaque salle est faite à l'envers, rochers tirés depuis leurs dalles (`makeLevel`) : toujours une solution. [E] près de Grolem remet la salle.
+- Essayé sous `?debug`, à la manette simulée, un joueur robot par jeu (trois parties chacun) : la cible est atteinte par un joueur
+  appliqué, pas à coup sûr (troupeau 5 à 19 Moumouton pour 7, glace 8 à 14 cristaux pour 10, dune 17 à 21 trésors pour 7 en déduisant
+  le chaud et le froid, rochers 12 à 24 dalles pour 5, Noctali près de 50 gemmes pour 18 avec un robot parfait). Paie une seule fois par
+  run, nectar à la première victoire, défaite, abandon chez le référent ou au loin, retour des deux salles : vérifiés. `tsc` et `vite build` passent.
+
 ## Le portail du Cimetière, troisième épreuve d'un habitat (18 décembre 2026)
 
 « Il y a une espèce de portail. Il faut que le portail il s'ouvre dès que tu fais une mission, et ça t'emmène quelque part »

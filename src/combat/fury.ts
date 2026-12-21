@@ -940,7 +940,7 @@ function drawCrack(b: CanvasRenderingContext2D, cx: number, cy: number, R: numbe
 }
 
 /** Un trou : un bord de pierres, un fond noir ; il s'ouvre d'un coup et se comble à la fin. */
-function drawHole(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, t: number, life: number, seed: number, k: number): void {
+export function drawHole(b: CanvasRenderingContext2D, cx: number, cy: number, R: number, t: number, life: number, seed: number, k: number): void {
   const open = Math.min(1, t / 0.15) * Math.min(1, (life - t) / 0.8);
   const r = R * open;
   if (r <= 1) return;
