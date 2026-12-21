@@ -697,11 +697,13 @@ function drawFlame(b: CanvasRenderingContext2D, x: number, y: number, k: number,
   }
 }
 
+/** Les couleurs du tourbillon : celles des feux follets ; l'arche de Noctali a les siennes (main.ts). */
+const SWIRL = [FLAME[0], FLAME[2], '#4a3fb8', '#2a2470', '#1a1548'] as const;
 /**
  * Derrière l'arche (GHOST_ARCH, dessinée juste après : elle en cache les bords) : la lune du croissant, qui se remplit avec
  * les feux follets, et le tourbillon de la porte. Au grain du décor, un carré par pixel.
  */
-function drawGate(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, at: Point, open: number, moon: number, time: number): void {
+export function drawGate(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, at: Point, open: number, moon: number, time: number, pal: readonly string[] = SWIRL): void {
   const [, , w] = GHOST_ARCH.rect;
   // Le coin haut-gauche de l'arche, en pixels du décor.
   const ox = at.x * TILE - w / 2;
@@ -735,7 +737,7 @@ function drawGate(b: CanvasRenderingContext2D, camX: number, camY: number, k: nu
         if (d > 1) continue;
         // Deux bras qui s'enroulent vers le fond.
         const s = Math.sin(Math.atan2(y / ry, x / rx) * 2 + d * 7 - time * 2.6);
-        px(cx + x, cy + y, s > 0.55 ? (d < 0.4 ? FLAME[0] : FLAME[2]) : s > -0.1 ? '#4a3fb8' : d < 0.3 ? '#2a2470' : '#1a1548');
+        px(cx + x, cy + y, s > 0.55 ? (d < 0.4 ? pal[0] : pal[1]) : s > -0.1 ? pal[2] : d < 0.3 ? pal[3] : pal[4]);
       }
   }
 }

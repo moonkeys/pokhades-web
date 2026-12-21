@@ -40,6 +40,52 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-21-jeux',
+    date: '21 décembre 2026',
+    title: 'Les jeux passent de l’autre côté',
+    sections: [
+      {
+        title: 'Un vrai terrain pour chaque jeu',
+        items: [
+          'Chaque jeu du vallon se joue maintenant de l’autre côté : un grand terrain rien qu’à lui, dans le décor de son type. On y entre dans un cercle aux couleurs du type.',
+          'Un objectif net : atteint, c’est gagné, et c’est fini. Le temps qui reste fait la paie et le record.',
+          'Avant de partir, une fiche : l’objectif en gros, comment s’y prendre, le temps, les cœurs, ton meilleur temps et ce que tu gagnes.',
+          'Les référents flânent autour de leur poste, et pendant le jeu aussi.',
+        ],
+        images: [{ src: '/game/patchnotes/jeux-fiche.jpg', caption: 'La fiche de Givrali', kind: 'shot' }],
+      },
+      {
+        title: 'Trois jeux refaits',
+        items: [
+          'Le troupeau : six Moumouton se baladent dans un grand pré. Passe derrière eux pour les pousser par la porte de l’enclos.',
+          'Les ballons : dans le bassin de Tarpaud, nage jusqu’aux ballons et pousse-les dans le cerceau. Il change de place, puis se met à dériver.',
+          'Les voleurs : des Farfuret ont pris les gemmes de Noctali. Dans le noir, on ne voit que leurs yeux ; ils esquivent le dash et les Grahyèna font leur ronde.',
+        ],
+        images: [
+          { src: '/game/patchnotes/jeux-troupeau.webp', caption: 'Le grand pré du troupeau', kind: 'shot' },
+          { src: '/game/patchnotes/jeux-ballons.webp', caption: 'Les ballons du bassin', kind: 'shot' },
+          { src: '/game/patchnotes/jeux-voleurs.webp', caption: 'Les voleurs dans le noir', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'L’arche de Noctali',
+        items: [
+          'Noctali a perdu son Morceau d’Étoile quelque part dans le vallon. Rapporte-le-lui : son arche s’ouvre, et l’on passe dessous pour jouer.',
+          'Plus dur partout : il faut plus de fleurs, de trésors, de pas de danse ; au bal, un cœur manqué coûte un cœur.',
+        ],
+        images: [
+          { src: '/game/patchnotes/jeux-arche.webp', caption: 'L’arche ouverte', kind: 'shot' },
+          ...artIcons([
+            ['Givrali', 471],
+            ['Noctali', 197],
+            ['Farfuret', 215],
+            ['Tarpaud', 186],
+          ]),
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-21-habitats',
     date: '21 décembre 2026',
     title: 'Un jeu par habitat',

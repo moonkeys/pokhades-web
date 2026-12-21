@@ -19,6 +19,7 @@ interface Egg extends Pt {
   pop: number;
 }
 export class Oeufs extends Game {
+  roam = false;
   private eggs: Egg[] = [];
   private nest: Pt = { x: 0, y: 0 };
   private breath: { a: number; t: number } | null = null;

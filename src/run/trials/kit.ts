@@ -79,6 +79,19 @@ export class Field {
       }
     return best;
   }
+  /** Une case de plus, ou de moins (une barrière posée par le jeu). */
+  add(i: number): void {
+    if (this.set.has(i)) return;
+    this.set.add(i);
+    this.cells.push({ x: (i % this.world.w) + 0.5, y: Math.floor(i / this.world.w) + 0.7 });
+  }
+  cut(i: number): void {
+    if (!this.set.delete(i)) return;
+    const [x, y] = [(i % this.world.w) + 0.5, Math.floor(i / this.world.w) + 0.7];
+    const keep = (c: Pt) => c.x !== x || c.y !== y;
+    this.cells.splice(0, this.cells.length, ...this.cells.filter(keep));
+    this.shown = this.shown.filter(keep);
+  }
   has(x: number, y: number): boolean {
     return this.set.has(Math.floor(y - 0.2) * this.world.w + Math.floor(x));
   }
@@ -279,6 +292,34 @@ export abstract class Game {
     this.mercy = Math.max(0, this.mercy - dt);
     this.drift(dt);
     this.step(dt, raw);
+    if (this.roam && !this.still) this.stroll(dt);
+  }
+  /**
+   * Le référent flâne autour de son poste pendant qu'on joue (21 décembre 2026, retour du joueur : « faut faire genre ils se
+   * baladent un peu de manière aléatoire dans le jeu ») : quelques pas, une pause, ailleurs. Un jeu où il sert reste `roam`
+   * à false (Drattak souffle de son nid).
+   */
+  roam = true;
+  private strolling: { home: Pt | null; to: Pt | null; wait: number } = { home: null, to: null, wait: 1.5 };
+  private stroll(dt: number): void {
+    const k = this.s.keeper;
+    const r = this.strolling;
+    r.home ??= { x: k.x, y: k.y };
+    if ((r.wait -= dt) > 0) {
+      k.moving = false;
+      return;
+    }
+    if (!r.to) {
+      const to = { x: r.home.x + rand(-3.5, 3.5), y: r.home.y + rand(-2.5, 2.5) };
+      if (this.s.field.has(to.x, to.y)) r.to = to;
+      return;
+    }
+    const d = dist(k, r.to);
+    if (d < 0.25 || this.walk(k, ((r.to.x - k.x) / d) * 1.7 * dt, ((r.to.y - k.y) / d) * 1.7 * dt)) {
+      r.to = null;
+      r.wait = rand(1, 3.5);
+      k.moving = false;
+    }
   }
   drift(dt: number): void {
     for (const p of this.sparks) {

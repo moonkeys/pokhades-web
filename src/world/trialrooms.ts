@@ -1,6 +1,7 @@
-import { GROTTE, type Ambiance } from './biomes';
-import { cleanThin, useGrid, type WorldMap, type WorldObject } from './generate';
-import { ALTAR_PROPS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, PROPS, PSYCHIC_ART, TILE, VALLEY_ART, type SpriteDef } from './tiles';
+import type { BiomeId } from '../data/species';
+import { BIOMES, GROTTE, type Ambiance } from './biomes';
+import { blobTile, cleanThin, generate, useGrid, type WorldMap, type WorldObject } from './generate';
+import { ALTAR_PROPS, BLOB, GREAT_NESTS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, PROPS, PSYCHIC_ART, TILE, VALLEY_ART, type Blob, type SpriteDef } from './tiles';
 
 // Les deux salles des jeux d'habitat qui en ont une (18 décembre 2026, run/trials/minds.ts) : la tombe sous le Sanctuaire
 // (« un trou qui descend, et tu tombes sur une tombe ») et la grotte aux rochers de l'Éboulis. Taillées dans la roche
@@ -111,4 +112,96 @@ export function rockRoom(): WorldMap {
   r.put(PROPS.mushrooms[0], gx + w - 3.5, gy + h + 3.9);
   r.put(CAVE.exit, gx + 9.5, gy + h + 8.9, false);
   return finish(W, H, r, { hub, spawn: { x: gx + 9, y: gy + h + 1.5 }, ambiance: ROCK_AMBIANCE, name: 'La grotte aux rochers', seed: 4205, paving: [] });
+}
+
+/**
+ * Le terrain d'un jeu d'habitat (21 décembre 2026, retour du joueur : « faudrait que tous les espaces soient plus grands pour
+ * jouer », « n'hésite pas à faire des trucs qu'on doit rentrer dans », « passer de l'autre côté ») : on n'y joue plus serré
+ * dans son habitat du vallon, on passe chez lui, dans une grande clairière de son biome, la même que les arènes des
+ * champions (generate, `arena`), sans ses sorties : on en repart par le référent. `hub` : son milieu, où il se tient.
+ */
+export const FIELD_BIOME = {
+  normal: 'prairie',
+  grass: 'prairie',
+  water: 'lac',
+  bug: 'foret',
+  flying: 'rocailleux',
+  steel: 'rocailleux',
+  electric: 'village',
+  poison: 'marais',
+  ground: 'plage',
+  ice: 'glace',
+  dark: 'foret',
+  fairy: 'automne',
+  dragon: 'volcan',
+} as const satisfies Record<string, BiomeId>;
+export type FieldGame = keyof typeof FIELD_BIOME;
+/** L'autre côté de l'arche de Noctali : la forêt, de nuit (le jeu pose le noir par-dessus, sauf autour de soi). */
+// (Pas de nuit du moteur : le noir, c'est le jeu qui le pose autour de la lueur ; dedans, on doit voir la forêt.)
+export const DARK_SIDE: Ambiance = { tint: '#3a3070', tintAlpha: 0.3, light: '#9a8aff', lightAlpha: 0.06, desat: 0.2, vignette: 0.3, particles: 'fireflies', night: 0 };
+/** Ses demi-axes : au-delà, ce n'est plus le jeu. */
+export const FIELD = { rx: 15.2, ry: 11.6 } as const;
+
+export function fieldRoom(type: FieldGame, seed: number, ambiance?: Ambiance): WorldMap {
+  const world = generate(BIOMES[FIELD_BIOME[type]], seed, { arena: true });
+  const { w: W, h: H, hub } = world;
+  // Les trois sorties de l'arène se ferment : tout ce qui sort de l'ovale barre.
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (Math.hypot((x + 0.5 - hub.x) / FIELD.rx, (y + 0.5 - hub.y) / FIELD.ry) < 1) continue;
+      const i = y * W + x;
+      world.blocked[i] = 1;
+      world.reachable[i] = 0;
+    }
+  world.exits = [];
+  world.spawn = { x: hub.x, y: hub.y + 5.5 };
+  world.entrySide = 'S';
+  world.layoutName = `Le jeu ${FIELD_BIOME[type]}`;
+  // (Les biomes du jour gardent leur lumière ; on n'y voit ni nuit ni brouillard.)
+  world.ambiance = ambiance ?? { ...world.biome.ambiance, night: 0 };
+  // L'eau des ballons, la glace de Givrali : un grand bassin au nord, le référent sur la rive.
+  if (type === 'water' || type === 'ice') {
+    const [cx, cy, rx, ry] = [hub.x, hub.y - 4.2, 12, 5.6];
+    const mask = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) if (Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry) + Math.sin(x * 0.9 + y * 0.4) * 0.04 < 1) mask[y * W + x] = 1;
+    paint(world, mask, type === 'water' ? BLOB.pond : BLOB.ice, type === 'water');
+    world.hub = { x: hub.x, y: cy + ry + 2.2 };
+    world.spawn = { x: hub.x, y: world.hub.y + 4 };
+  }
+  // Le grand nid de Drattak, juste derrière lui (run/trials/eggs.ts y rapporte les œufs) : celui du vallon, dégagé autour.
+  if (type === 'dragon') {
+    const [nx, ny] = [hub.x - 0.5, hub.y - 2.2];
+    const den = GREAT_NESTS.dragon;
+    const top = ny * TILE - den.at[1];
+    world.objects = world.objects.filter((o) => Math.hypot(o.x / TILE - nx, o.y / TILE - ny) > 5);
+    world.flat = world.flat.filter((f) => Math.hypot(f.x + 0.5 - nx, f.y + 0.5 - ny) > 4);
+    for (let y = Math.floor(ny - 4); y <= ny + 4; y++) for (let x = Math.floor(nx - 5); x <= nx + 5; x++) world.tall[y * W + x] = world.hide[y * W + x] = 0;
+    const x = nx * TILE + den.base.rect[2] / 2 - den.at[0];
+    world.objects.push({ sprite: den.base, x, y: top + den.base.foot, fades: false });
+    if (den.rim) world.objects.push({ sprite: den.rim, x, y: top + den.rim.foot, fades: false });
+  }
+  return world;
+}
+
+/** Une mare ou un lac gelé posé sur le terrain : ce qui y poussait s'en va. */
+function paint(world: WorldMap, mask: Uint8Array, blob: Blob, swim: boolean): void {
+  const { w: W, h: H } = world;
+  useGrid(W, H);
+  cleanThin(mask, () => false);
+  world.objects = world.objects.filter((o) => !mask[Math.floor((o.y - 2) / TILE) * W + Math.floor(o.x / TILE)]);
+  world.flat = world.flat.filter((f) => !mask[f.y * W + f.x]);
+  if (!swim) world.ice ??= new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i]) continue;
+    const [x, y] = [i % W, Math.floor(i / W)];
+    if (blob.fill) world.decals.push({ tile: blob.fill, x, y });
+    world.decals.push({ tile: blobTile(mask, x, y, blob), x, y });
+    world.tall[i] = world.hide[i] = 0;
+    world.blocked[i] = world.solid[i] = 0;
+    if (swim) {
+      world.pools ??= new Uint8Array(W * H);
+      world.water[i] = world.pools[i] = 1;
+    } else world.ice![i] = 1;
+  }
 }

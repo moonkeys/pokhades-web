@@ -2157,6 +2157,34 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
 
+## Les jeux de l'autre côté (21 décembre 2026)
+
+Retour du joueur sur la première version : « les jeux sont pas très jouables », « faudrait que tous les espaces soient plus grands »,
+« il n'y a pas de fin », « c'est pas très clair », « passer de l'autre côté ». Tout le déroulé est repris :
+
+- **Un terrain par jeu** (`fieldRoom`, world/trialrooms.ts) : une clairière du biome du type (`FIELD_BIOME`), fermée en ovale de
+  15 × 11 cases autour du référent ; un bassin pour l'Eau, un lac gelé pour la Glace, le grand nid de Drattak pour le Dragon. Chaque
+  jeu y entre par `enterRoom` et en ressort à la porte, comme le dojo. La tombe des Psy et la grotte de Grolem gardent leur salle.
+- **Une fin nette** (`HabitatTrial.update`) : l'objectif atteint, c'est gagné et fini ; le temps écoulé ou les cœurs perdus, raté.
+  Pas de jauge (`.trial-hud.timeless`) : le compte et les secondes. Le record, ce sont les secondes d'avance (`trialWon`, plus c'est
+  mieux) ; la paie monte avec elles. Parler au référent arrête toujours.
+- **La fiche** (`src/ui/trialcard.ts`) remplace le dialogue : le référent en grand, l'objectif tamponné, deux ou trois consignes
+  (`goalText`, `steps`, data/trials.ts), le temps, les cœurs, le meilleur temps, la paie ; Entrée ou E lance, Échap referme.
+- **Le cercle** (`RunHud.update`, `iris`) : on entre et on sort dans un cercle qui se referme, bordé de la couleur du type ; aussi
+  pour l'Envers, l'éruption et le dojo (`irisColor`, main.ts).
+- **Ils flânent** : les référents autour de leur poste au vallon (`wander`, camp.ts), et dans le jeu (`Game.roam`, kit.ts).
+- **Trois jeux refaits** : le troupeau (six Moumouton qui se baladent, un enclos barré qui ne s'ouvre qu'au sud), les ballons
+  (pousser des ballons dans un cerceau qui finit par dériver, à la place des bouées), les voleurs (des Farfuret dans le noir,
+  qui esquivent le dash, et deux Grahyèna en ronde, à la place des gemmes de Noctali).
+- **L'arche de Noctali** : son Morceau d'Étoile est tombé dans un autre habitat (`Camp.star`) ; on le ramasse, on le lui rend
+  (`Save.star`), l'arche s'ouvre sur un tourbillon violet (`drawGate`, ghosttrial.ts), et l'on passe dessous pour avoir sa fiche.
+- **Givrali** remplace Obalie à la Banquise (« Ovali », dit le joueur). Objectifs relevés (potager 10, dune 10, glace 11,
+  bal 40 pas et un cœur par pas raté, rochers 4 salles).
+- Corrigé au passage : les Pokémon des jeux se dessinaient à mi-chemin de leur point de départ (`prevX` jamais reporté) ; un
+  mouton qui courait semblait ailleurs que là où il était. C'est sans doute ce qui rendait le troupeau « impossible à jouer ».
+- Essayé à la manette simulée sous `?debug` : le troupeau rentré en une minute par un robot, les ballons en 40 s, les voleurs en
+  36 s sans les gardes (un robot qui les ignore perd ses trois cœurs). La fiche, le cercle, l'étoile et l'arche aussi.
+
 ## Les quinze autres jeux d'habitat (18 au 21 décembre 2026)
 
 « Le jeu pour les autres types » : chaque habitat a maintenant son référent, toujours là, et son mini-jeu, chacun sa règle.
@@ -2167,12 +2195,12 @@ Le déroulé est commun (`src/run/habitattrial.ts`), la règle à part (`src/run
 - **Le déroulé** : trois tops, puis le jeu ; la cible à atteindre, mais on peut continuer au-delà, ça paie mieux (15 à 40 Baies et 1 à 3
   d'un matériau, une fois par run ; le nectar du type à la première victoire). On s'arrête en revenant parler au référent (tout contre
   lui si [E] sert aussi au jeu, et pas dans les cinq premières secondes), ou en s'éloignant de plus de 46 cases : sans rien.
-- **Le jour se lève** le temps d'un jeu dehors (`Renderer.dawn`), à moitié chez Noctali : la nuit du Repaire cachait les pousses, les plumes et
+- **Le jour se levait** le temps d'un jeu dehors (`Renderer.dawn`, retiré le 21 décembre : chaque jeu a son terrain), à moitié chez Noctali : la nuit du Repaire cachait les pousses, les plumes et
   les ombres. Le vallon prend son recul de caméra aussi dans les deux salles.
 - **Les quinze règles** :
   - Normal, Écrémeuh : pousser les Moumouton dans un enclos blanc posé sur un coin dégagé (`Field.spot`, `bare`) ; ils fuient qui approche.
   - Plante, Rafflesia : puiser au tonneau (trois gorgées), arroser les pousses avant qu'elles sèchent, sur leur carré de terre.
-  - Eau, Tarpaud : nager de bouée en bouée au large de la plage, chacune rend un peu de temps ; frôler un Tentacool en coûte.
+  - Eau, Tarpaud : nager de bouée en bouée au large de la plage (remplacé le 21 décembre par les ballons, plus haut).
   - Insecte, Insécateur : un buisson secoué deux fois cache un Chenipan, une fois c'est le vent ; dans les autres, un Aspicot pique.
     De vrais arbustes taillés (`TOWN_DECOR.bushes`) : les touffes d'herbe se perdaient dans le sous-bois.
   - Vol, Roucarnage : être sous la plume quand elle touche le sol ; le vent pousse ; les dorées comptent triple.
@@ -2180,9 +2208,9 @@ Le déroulé est commun (`src/run/habitattrial.ts`), la règle à part (`src/run
   - Électrik, Élektek : relancer la borne qui grésille, hors des lignes de courant qui s'allument au sol.
   - Poison, Grotadmorv : deux champignons pour la couleur demandée, chacun cerclé de sa couleur.
   - Sol, Kraknoix : le trésor ne se voit pas ; les pas battent plus vite et plus rouge à l'approche. [E] creuse. Jamais aux pieds du référent.
-  - Glace, Obalie : on glisse sans tourner ; chaque case passée se fend (un fil, puis une case pâle étoilée, puis le trou). Repêché, le
+  - Glace, Obalie (Givrali depuis le 21 décembre) : on glisse sans tourner ; chaque case passée se fend (un fil, puis une case pâle étoilée, puis le trou). Repêché, le
     lac se referme d'un coup ; une seconde sans rien fendre pour repartir.
-  - Ténèbres, Noctali : un, deux, trois, Noctali ; prendre ses gemmes tant qu'il compte, ne plus bouger quand il regarde.
+  - Ténèbres, Noctali : un, deux, trois, Noctali (remplacé le 21 décembre par les voleurs, plus haut).
   - Fée, Mélofée : un pas vers le cœur qui touche la ronde, au rythme qui accélère. Des cœurs de pixels, de la couleur de leur côté.
   - Dragon, Drattak : rapporter les œufs au grand nid un par un, hors de son souffle ; un dash fait lâcher l'œuf.
   - Psy, Mentali : **un trou** près du Sanctuaire, on y tombe (`Actor.fall`), et c'est la tombe en dessous (`tombRoom`, world/trialrooms.ts) :

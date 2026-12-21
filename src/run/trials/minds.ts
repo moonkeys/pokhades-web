@@ -1,5 +1,5 @@
 import { moveSfx, sfx } from '../../audio/audio';
-import { dirFromVector } from '../../entities/actor';
+import { dirFromVector, type Actor } from '../../entities/actor';
 import type { InputSample } from '../../input/input';
 import { CAVE, PROPS, TILE, VALLEY_ART } from '../../world/tiles';
 import { ROCK_ROOM, SLABS } from '../../world/trialrooms';
@@ -8,111 +8,190 @@ import { blit, clamp, dist, Game, heart, pick, rand, ring, shade, type Pt, type 
 // Les jeux de tête et de nerfs (18 décembre 2026) : la Falaise des Ténèbres, la Fontaine, la tombe du Sanctuaire, la
 // grotte de l'Éboulis.
 
-// ── Ténèbres : un, deux, trois, soleil ──
+// ── Ténèbres : les voleurs ──
 
-const GEMS = 5;
-/** Il compte, il se retourne, il regarde. */
-type Beat = 'count' | 'turn' | 'look';
+const THIEF = 215;
+const GUARD = 262;
+const THIEVES = 6;
+/** La lueur autour de soi (cases) : hors d'elle, on ne voit que des yeux. */
+const LIGHT = 5.2;
+/** Un Farfuret qui nous voit fuit à ce pas (le joueur en fait 9,4), et s'efface dans l'ombre au bout de `SLIP` s de course. */
+const RUN = 8.4;
+const SLIP = 1.8;
+/** Un dash qui arrive : il fait un pas de côté, puis il lui faut `DODGE` s pour recommencer. */
+const DODGE = 2.6;
+interface Thief {
+  a: Actor;
+  to: Pt;
+  wait: number;
+  /** Depuis quand il fuit. */
+  fled: number;
+  /** Prêt à esquiver quand ça tombe à zéro. */
+  dodge: number;
+  caught: boolean;
+}
+interface Guard {
+  a: Actor;
+  /** Sa ronde : deux bouts, et où il en est. */
+  path: [Pt, Pt];
+  u: number;
+  dir: number;
+  /** Il nous a flairé : il charge, jusqu'à… */
+  hunt: number;
+  /** Après une morsure, il retourne à sa ronde un moment. */
+  rest: number;
+}
 /**
- * Noctali compte, le dos tourné : on vole. « Trois » : il se retourne ; il regarde, et tout ce qui bouge perd un cœur. Le
- * compte n'a jamais le même rythme.
+ * De l'autre côté de l'arche de Noctali (21 décembre 2026, refait : « le truc des gemmes, c'est pas très agréable », « on
+ * peut trouver un meilleur jeu ») : une forêt dans le noir, une lueur autour de soi. Des Farfuret lui ont volé ses gemmes ;
+ * ils se baladent, on ne voit que leurs yeux. Qui entre dans la lueur fuit, puis se fond dans l'ombre ailleurs : il faut
+ * l'acculer, ou le rattraper d'un dash. Deux Grahyèna font leur ronde, et chargent qui passe trop près.
  */
-export class Soleil extends Game {
-  private gems: (Pt & { kind: number; age: number })[] = [];
-  private beat: Beat = 'count';
-  private clock = 0;
-  private span = 2.6;
-  private word = 0;
-  private seen = 0;
+export class Voleurs extends Game {
+  private thieves: Thief[] = [];
+  private guards: Guard[] = [];
 
   begin(): void {
-    for (let i = 0; i < GEMS; i++) this.seed();
-    this.s.keeper.dir = 4;
-  }
-  private seed(): void {
     const { field, keeper } = this.s;
-    this.gems.push({ ...field.spot({ from: [this.me, ...this.gems], gap: 4.5, near: keeper, min: 2.5, max: 12 }), kind: Math.floor(Math.random() * VALLEY_ART.gems.length), age: 0 });
+    for (let i = 0; i < THIEVES; i++) {
+      const at = field.spot({ from: [keeper, this.me, ...this.thieves.map((t) => t.a)], gap: 6, near: keeper, min: 6, max: 16 });
+      this.thieves.push({ a: this.cast(THIEF, at, pick([0, 2, 4, 6])), to: at, wait: rand(0, 2), fled: 0, dodge: 0, caught: false });
+    }
+    for (let i = 0; i < 2; i++) {
+      const a = field.spot({ from: [keeper, this.me, ...this.guards.map((g) => g.path[0])], gap: 8, near: keeper, min: 6, max: 13 });
+      const b = field.spot({ near: a, min: 7, max: 11 });
+      this.guards.push({ a: this.cast(GUARD, a), path: [a, b], u: Math.random(), dir: 1, hunt: 0, rest: 0 });
+    }
   }
   step(dt: number): void {
-    const { keeper } = this.s;
-    this.clock += dt;
-    const hard = clamp(this.t / 50, 0, 1);
-    if (this.beat === 'count') {
-      keeper.dir = 4;
-      const w = Math.min(2, Math.floor((this.clock / this.span) * 3));
-      if (w >= this.word) {
-        this.say(keeper, ['Un…', 'Deux…', 'Trois…'][w], '#d8c8ff');
-        sfx('click');
-        this.word = w + 1;
+    const { field } = this.s;
+    for (const t of this.thieves) {
+      if (t.caught) continue;
+      const a = t.a;
+      const d = dist(a, this.me);
+      t.dodge = Math.max(0, t.dodge - dt);
+      // Un dash qui fonce sur lui : un pas de côté, en travers (une fois toutes les DODGE s ; il faut le prendre à revers).
+      if (this.me.dashT > 0 && d < 2.4 && t.dodge <= 0) {
+        t.dodge = DODGE;
+        const [ux, uy] = [(a.x - this.me.x) / Math.max(d, 0.01), (a.y - this.me.y) / Math.max(d, 0.01)];
+        const side = Math.random() < 0.5 ? 1 : -1;
+        this.s.field.slide(a, -uy * side * 1.9, ux * side * 1.9);
+        a.playAction(['Hop'], 0);
+        this.say(a, 'Raté !', '#c8a0ff');
+        continue;
       }
-      if (this.clock >= this.span) this.go('turn', 0.42 - 0.12 * hard);
-    } else if (this.beat === 'turn') {
-      // Il se retourne : de quoi s'arrêter.
-      keeper.dir = this.clock < this.span / 2 ? 2 : 0;
-      if (this.clock >= this.span) {
-        this.go('look', rand(0.9, 1.6));
-        this.say(keeper, 'NOCTALI !', '#ff5a5a');
-        sfx('alert');
-        this.seen = 0;
+      // Pris : au contact, un peu plus large d'un dash.
+      if (d < (this.me.dashT > 0 ? 1.0 : 0.75)) {
+        t.caught = true;
+        a.playAction(['Hurt'], 0);
+        this.burst(a, ['#c8a0ff', '#ffffff', '#5a3aa0'], 16, 1.2);
+        this.s.fx.poof(a.x, a.y);
+        this.dismiss(a);
+        this.gain(a, 1, '#d8c0ff');
+        sfx('loot');
+        continue;
       }
-    } else {
-      keeper.dir = dirFromVector(this.me.x - keeper.x, this.me.y - keeper.y);
-      // (Un souffle de grâce : on a le droit de finir son pas.)
-      if (this.clock > 0.14 && (this.me.moving || this.me.dashT > 0)) this.seen += dt;
-      if (this.seen > 0.05 && this.hurt('#ff3a3a')) {
-        this.say(this.me, 'Vu !', '#ff5a5a');
-        this.burst(this.me, ['#ff3a3a', '#3a1020', '#ffb0b0'], 18, 1.3);
+      if (d < LIGHT) {
+        // Vu : il file droit devant lui, en crochet. Trop longtemps traqué, il s'efface et reparaît loin.
+        if ((t.fled += dt) > SLIP) {
+          this.s.fx.poof(a.x, a.y);
+          const to = field.spot({ from: [this.me], gap: 11, near: this.me, min: 11, max: 20 });
+          [a.x, a.y, a.prevX, a.prevY] = [to.x, to.y, to.x, to.y];
+          t.to = to;
+          t.fled = 0;
+          moveSfx('dark', 'feint-attack');
+          continue;
+        }
+        const want = Math.atan2(a.y - this.me.y, a.x - this.me.x) + Math.sin(this.t * 4 + a.x * 3) * 0.6;
+        let best = want;
+        let off = Infinity;
+        for (let i = 0; i < 16; i++) {
+          const g = want + (Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI) / 8;
+          const o = Math.abs(((g - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+          if (o < off && field.has(a.x + Math.cos(g) * 0.9, a.y + Math.sin(g) * 0.9)) [best, off] = [g, o];
+        }
+        this.walk(a, Math.cos(best) * RUN * dt, Math.sin(best) * RUN * dt);
+        t.to = { x: a.x, y: a.y };
+        continue;
+      }
+      t.fled = Math.max(0, t.fled - dt * 0.5);
+      // Dans le noir, il se balade : quelques pas, une pause, ailleurs.
+      if ((t.wait -= dt) > 0) {
+        a.moving = false;
+        continue;
+      }
+      const dd = dist(a, t.to);
+      if (dd < 0.3 || this.walk(a, ((t.to.x - a.x) / dd) * 2.2 * dt, ((t.to.y - a.y) / dd) * 2.2 * dt)) {
+        a.moving = false;
+        t.wait = rand(0.4, 1.8);
+        const to = { x: a.x + rand(-5, 5), y: a.y + rand(-4, 4) };
+        if (field.has(to.x, to.y)) t.to = to;
+      }
+    }
+    for (const g of this.guards) {
+      const a = g.a;
+      const d = dist(a, this.me);
+      g.rest = Math.max(0, g.rest - dt);
+      if (d < 3.6 && g.hunt <= 0 && g.rest <= 0) {
+        g.hunt = 2.4;
+        this.say(a, '!', '#ff5a5a');
         moveSfx('dark', 'bite');
-        this.go('count', this.pace(hard));
-        return;
       }
-      if (this.clock >= this.span) this.go('count', this.pace(hard));
+      if (g.hunt > 0) {
+        g.hunt -= dt;
+        this.walk(a, ((this.me.x - a.x) / Math.max(d, 0.01)) * 6.8 * dt, ((this.me.y - a.y) / Math.max(d, 0.01)) * 6.8 * dt);
+        if (d < 0.85 && this.hurt('#ff5a5a')) {
+          g.hunt = 0;
+          g.rest = 3;
+          a.playAction(['Attack'], 0);
+          // (Il nous repousse un peu : on repart.)
+          const [ux, uy] = [(this.me.x - a.x) / Math.max(d, 0.01), (this.me.y - a.y) / Math.max(d, 0.01)];
+          this.me.kbVx = ux * 9;
+          this.me.kbVy = uy * 9;
+          this.me.kbT = 0.18;
+        }
+        continue;
+      }
+      // Sa ronde, d'un bout à l'autre.
+      const [p, q] = g.path;
+      const span = Math.max(1, dist(p, q));
+      g.u += (dt * g.dir * 2.4) / span;
+      if (g.u > 1 || g.u < 0) g.dir = -g.dir;
+      g.u = clamp(g.u, 0, 1);
+      const to = { x: p.x + (q.x - p.x) * g.u, y: p.y + (q.y - p.y) * g.u };
+      this.walk(a, to.x - a.x, to.y - a.y);
     }
-    for (const g of this.gems) g.age += dt;
-    for (const g of [...this.gems]) {
-      if (dist(g, this.me) > 0.95) continue;
-      this.gems.splice(this.gems.indexOf(g), 1);
-      this.gain(g, 1, '#d8b0ff');
-      this.burst(g, ['#ffffff', '#d8b0ff', '#b45aff'], 10);
-      this.seed();
-    }
-  }
-  private pace(hard: number): number {
-    return rand(1.1, 3) - 0.35 * hard;
-  }
-  private go(beat: Beat, span: number): void {
-    [this.beat, this.clock, this.span, this.word] = [beat, 0, span, 0];
-  }
-  things(): { y: number; draw(v: View): void }[] {
-    return this.gems.map((g) => ({
-      y: g.y,
-      draw: (v: View) => {
-        shade(v, g.x, g.y, 0.3);
-        blit(v, this.s.atlas, VALLEY_ART.gems[g.kind], g.x, g.y - 0.15 - 0.1 * Math.sin(this.t * 3 + g.x), 0, 1.5);
-      },
-    }));
+    if (this.thieves.every((t) => t.caught)) this.over = true;
   }
   glow(v: View): void {
+    // Le noir, sauf autour de soi ; puis ce qui y perce : les yeux, violets chez les voleurs, rouges chez les gardes.
     const { b, camX, camY, k } = v;
-    for (const g of this.gems) ring(v, g.x, g.y, 0.5 + 0.15 * Math.sin(this.t * 4 + g.y), 'rgba(216,176,255,0.6)');
-    if (this.beat === 'count') return;
-    // Son regard : le monde rougit sur les bords, ses yeux s'allument.
-    const u = this.beat === 'turn' ? 0.35 * (this.clock / this.span) : 1;
-    const { width: W, height: H } = b.canvas;
-    const g = b.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.62);
-    g.addColorStop(0, 'rgba(120,0,20,0)');
-    g.addColorStop(1, `rgba(150,0,24,${0.6 * u})`);
+    const [W, H] = [b.canvas.width, b.canvas.height];
+    const [px, py] = [(this.me.x * TILE - camX) * k, ((this.me.y - 0.5) * TILE - camY) * k];
+    const r = LIGHT * TILE * k * (1 + 0.03 * Math.sin(this.t * 2.3));
+    const g = b.createRadialGradient(px, py, r * 0.55, px, py, r);
+    g.addColorStop(0, 'rgba(6,4,14,0)');
+    g.addColorStop(1, 'rgba(6,4,14,0.94)');
     b.fillStyle = g;
     b.fillRect(0, 0, W, H);
-    if (this.beat !== 'look') return;
-    const { keeper } = this.s;
-    const [x, y] = [(keeper.x * TILE - camX) * k, ((keeper.y - 0.75) * TILE - camY) * k];
-    const r = 24 * k * (1 + 0.08 * Math.sin(this.t * 20));
-    const e = b.createRadialGradient(x, y, 0, x, y, r);
-    e.addColorStop(0, 'rgba(255,60,60,0.75)');
-    e.addColorStop(1, 'rgba(255,60,60,0)');
-    b.fillStyle = e;
-    b.fillRect(x - r, y - r, r * 2, r * 2);
+    b.fillStyle = 'rgba(6,4,14,0.94)';
+    b.beginPath();
+    b.rect(0, 0, W, H);
+    b.arc(px, py, r, 0, Math.PI * 2, true);
+    b.fill();
+    const eyes = (a: Actor, c: string) => {
+      if (dist(a, this.me) < LIGHT * 0.8) return;
+      const blink = Math.sin(this.t * 2 + a.x * 5) > 0.96;
+      if (blink) return;
+      const [ex, ey] = [(a.x * TILE - camX) * k, ((a.y - 0.75) * TILE - camY) * k];
+      // (Deux yeux de trois pixels, et leur halo : on les repère de loin.)
+      b.fillStyle = c.replace('rgb', 'rgba').replace(')', ',0.22)');
+      b.fillRect(Math.round(ex - 7 * k), Math.round(ey - 4 * k), Math.ceil(14 * k), Math.ceil(8 * k));
+      b.fillStyle = c;
+      for (const s of [-1, 1]) b.fillRect(Math.round(ex + s * 3.5 * k - 1.5 * k), Math.round(ey - 1.5 * k), Math.ceil(3 * k), Math.ceil(3 * k));
+    };
+    for (const t of this.thieves) if (!t.caught) eyes(t.a, 'rgb(224,176,255)');
+    for (const gd of this.guards) eyes(gd.a, gd.hunt > 0 ? 'rgb(255,48,48)' : 'rgb(255,138,106)');
   }
 }
 
@@ -139,7 +218,7 @@ export class Bal extends Game {
   private pads = [0, 0, 0, 0];
 
   begin(): void {
-    this.marks = '♪';
+    this.marks = '♥♥♥';
   }
   step(dt: number, raw: InputSample): void {
     this.pads = this.pads.map((p) => Math.max(0, p - dt * 4));
@@ -160,11 +239,14 @@ export class Bal extends Game {
     for (const n of this.notes) {
       if (n.gone || this.t < n.at + HIT) continue;
       n.gone = true;
-      if (this.run >= 5) this.say(this.me, 'Raté', '#b8a8c8');
+      this.say(this.me, 'Raté', '#b8a8c8');
       this.run = 0;
+      // (Plus difficile, 21 décembre 2026 : un cœur manqué coûte un cœur.)
+      this.hurt('#ff6ab0');
     }
     this.notes = this.notes.filter((n) => !n.gone || this.t < n.at + 0.6);
-    this.marks = this.run >= 3 ? `♪ ×${this.run}` : '♪';
+    const h = Math.max(0, this.s.hearts);
+    this.marks = '♥'.repeat(h) + '♡'.repeat(this.s.sheet.hearts - h) + (this.run >= 3 ? ` ♪×${this.run}` : '');
     // Mélofée mène la danse.
     const next = this.notes.find((n) => !n.gone);
     if (next && next.at - this.t < 0.25) {
@@ -181,8 +263,11 @@ export class Bal extends Game {
     this.pads[dir] = 1;
     const n = this.notes.find((n) => !n.gone && n.side === dir && Math.abs(n.at - this.t) < HIT);
     if (!n) {
+      // Un pas dans le vide, quand rien n'arrive par là : un cœur aussi.
       this.run = 0;
-      return sfx('click');
+      sfx('click');
+      if (this.notes.some((n) => !n.gone && n.at - this.t < 0.6)) this.hurt('#ff6ab0');
+      return;
     }
     n.gone = true;
     this.run++;
@@ -448,7 +533,8 @@ export class Rochers extends Game {
   private depth = 0;
   private press = 0;
   private done = 0;
-  private base = 0;
+  /** Les dalles prises dans la salle. */
+  private set = 0;
 
   begin(): void {
     this.next();
@@ -460,12 +546,12 @@ export class Rochers extends Game {
   private next(): void {
     this.level = makeLevel(Math.min(4, 1 + Math.ceil(this.depth / 2) + (this.depth ? 0 : 1)));
     this.depth++;
-    this.base = this.s.score;
     this.reset();
   }
   private reset(): void {
     this.blocks = this.level.blocks.map((i) => ({ c: i % C, r: Math.floor(i / C), from: { x: i % C, y: Math.floor(i / C) }, u: 1 }));
-    this.s.score = this.base;
+    this.set = 0;
+    this.marks = `0/${this.level.goals.length} dalles`;
     this.done = 0;
     const p = this.mid(this.level.start % C, Math.floor(this.level.start / C));
     this.me.x = this.me.prevX = p.x;
@@ -535,14 +621,16 @@ export class Rochers extends Game {
     moveSfx('rock', 'rock-throw');
     this.s.shake(0.04);
     const set = this.blocks.filter((b) => this.level.goals.includes(b.r * C + b.c)).length;
-    const was = this.s.score - this.base;
-    this.s.score = this.base + set;
+    const was = this.set;
+    this.set = set;
+    this.marks = `${set}/${this.level.goals.length} dalles`;
     if (set > was) {
       sfx('statUp');
       this.burst(this.mid(c2, r2), ['#ffe27a', '#ffffff'], 16);
     }
     if (set < this.level.goals.length) return;
     this.done = 0.01;
+    this.gain(this.me, 1, '#ffe27a');
     this.say(this.me, 'Ouvert !', '#ffe27a');
     this.s.shake(0.15);
     sfx('doorOpen');

@@ -17,8 +17,9 @@ import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, M
 import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
-import { inValley, valleyOpen, valleyZone } from './run/valley';
+import { inValley, valleyOpen } from './run/valley';
 import { clock as trialClock, DojoTrial } from './run/dojotrial';
+import { drawGate } from './run/ghosttrial';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
 import { HabitatTrial } from './run/habitattrial';
@@ -119,6 +120,7 @@ import { RunHud } from './ui/runhud';
 import { RecruitScreen } from './ui/recruitscreen';
 import { SwapScreen } from './ui/swapscreen';
 import { TalkScreen } from './ui/talkscreen';
+import { TrialCard } from './ui/trialcard';
 import { TrainScreen } from './ui/trainscreen';
 import { StarterScreen } from './ui/starterscreen';
 import { QuizScreen, STARTER_NATURE } from './ui/quizscreen';
@@ -132,7 +134,7 @@ import { generate, landReachable, type WorldMap, type WorldObject } from './worl
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
 import { decorateArena, decorateTemple, craterRoom, dojoRoom, underRoom } from './world/arena';
-import { rockRoom, tombRoom } from './world/trialrooms';
+import { DARK_SIDE, fieldRoom, rockRoom, tombRoom } from './world/trialrooms';
 import { CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
 import { net, type HostMsg, type Loadout, type RemotePick, type RemoteUi, type WorldKey } from './net/net';
 import { ClientField, NetIds, snapActor } from './net/sync';
@@ -327,6 +329,7 @@ async function boot(): Promise<void> {
   const recruitScreen = new RecruitScreen(document.body);
   const swapScreen = new SwapScreen(document.body);
   const talkScreen = new TalkScreen(document.body);
+  const trialCard = new TrialCard(document.body);
   /** Les recrues qui attendent, chez Dracolosse (ui/recruitlist.ts). */
   const trainScreen = new TrainScreen(document.body);
   const starterScreen = new StarterScreen(document.body);
@@ -1492,7 +1495,7 @@ async function boot(): Promise<void> {
     cry(player.speciesId, -4);
   };
   /** Un écran ouvert par-dessus le jeu : la simulation se fige. */
-  const paused = () => rewardScreen.open || evolutionScreen.open || bossPreview.open || runSummary.open || settingsMenu.open || campScreen.open || statSheet.open || recruitScreen.open || swapScreen.open || talkScreen.open || trainScreen.open || starterScreen.open || quizScreen.open || journal.open || titleScreen.open || accountScreen.open;
+  const paused = () => rewardScreen.open || evolutionScreen.open || bossPreview.open || runSummary.open || settingsMenu.open || campScreen.open || statSheet.open || recruitScreen.open || swapScreen.open || talkScreen.open || trialCard.open || trainScreen.open || starterScreen.open || quizScreen.open || journal.open || titleScreen.open || accountScreen.open;
   /** Clic sur un membre du HUD : comme Tab, mais vers celui-là, s'il est debout et qu'on l'est aussi. */
   const pickMember = (i: number) => {
     const m = team[i];
@@ -2826,34 +2829,38 @@ async function boot(): Promise<void> {
   };
   /**
    * Les quinze autres jeux d'habitat (18 décembre 2026, « le jeu pour les autres types ») : un déroulé commun
-   * (run/habitattrial.ts), une règle chacun (run/trials/). Sur place, sauf la tombe des Psy et la grotte de l'Éboulis.
+   * (run/habitattrial.ts), une règle chacun (run/trials/). Depuis le 21 décembre, chacun de l'autre côté, dans son terrain
+   * (world/trialrooms.ts) ; la tombe des Psy et la grotte de Grolem ont leur salle.
    */
   const habitatTrial = new HabitatTrial(document.body, atlas, fx, {
     toast: (text, stamp) => runHud.toast(text, stamp),
     shake: (n) => combat.addShake(n),
-    keeper: (type) => camp.keeper(type),
     hole: () => camp.hole,
-    zone: valleyZone,
-    music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' ? 'grotte' : 'gym') : 'camp'),
+    music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' || habitatTrial.playing === 'rock' || habitatTrial.playing === 'dark' ? 'grotte' : 'gym') : 'camp'),
     enter: (type) => {
-      const room = type === 'psychic' ? tombRoom() : rockRoom();
-      return enterRoom(room, 'grotte', room.spawn, 4);
+      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : fieldRoom(type, 1 + Math.floor(Math.random() * 9999), type === 'dark' ? DARK_SIDE : undefined);
+      return enterRoom(room, type === 'psychic' || type === 'rock' ? 'grotte' : 'gym', room.spawn, 0);
     },
     exit: leaveRoom,
-    done: ({ type, won, left, score, quality }) => {
+    done: ({ type, won, left, score, time, quality }) => {
       const s = TRIAL_SHEETS[type];
       const art = TRIAL_NPCS[type];
       const count = `${score} ${s.unit[score > 1 ? 1 : 0]}`;
       if (left) return runHud.notify({ title: s.title, text: `Tu t’arrêtes là. ${s.who} t’attend : reviens quand tu veux.`, art, color: 'var(--ink)' });
       if (!won) return runHud.notify({ title: s.title, text: `${count} sur ${s.goal}. ${s.who} t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
+      // Le record : les secondes qu'il restait (tout le monde finit au même compte ; le plus rapide l'emporte).
+      const spare = Math.max(0, Math.floor(s.time - time));
       const paid = { baies: 15 + Math.round(quality * 25), mat: s.mat, n: 1 + Math.round(quality * 2), from: s.from };
-      if (trialWon(type, score, (a, b) => a > b, { who: s.who, record: `${count} : ton meilleur score.`, ...paid })) enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
+      if (trialWon(type, spare, (a, b) => a > b, { who: s.who, record: `Fini en ${trialClock(time)} : ton meilleur temps.`, ...paid })) enterCampKeep({ x: player.x, y: player.y, dir: player.dir });
     },
   });
+  /** La couleur du cercle qui se referme quand on passe dans un jeu du vallon (RunHud.update, `iris`). */
+  const irisColor = (): string | null =>
+    habitatTrial.fade > 0 ? habitatTrial.color : ghostTrial.fade > 0 ? '#8a5aff' : eruption.fade > 0 ? '#ff7a2a' : dojoTrial.fade > 0 ? '#e0503a' : null;
   const startHabitatTrial = (type: HabitatGame) => {
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
     input.flush();
-    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player, world);
+    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player);
   };
   /** Parler au référent d'un habitat (`arg` : 1 + l'habitat, HABITATS) : il propose son épreuve. */
   const meetKeeper = (arg = 1) => {
@@ -2866,30 +2873,129 @@ async function boot(): Promise<void> {
     else if (type === 'fire') meetChartor();
     else meetHabitatKeeper(type);
   };
-  /** Les quinze autres référents : la règle à la première rencontre, le record ensuite (data/trials.ts). */
+  /**
+   * Les quinze autres référents : leur fiche (ui/trialcard.ts, 21 décembre 2026, « j'aime pas l'interface que tu fais pour
+   * lancer le jeu », « c'est pas très clair ») : l'objectif en gros, comment s'y prendre, le temps, le record, ce qu'on gagne.
+   */
   const meetHabitatKeeper = (type: HabitatGame) => {
+    if (type === 'dark' && save.star !== 2) return meetNoctali();
     const s = TRIAL_SHEETS[type];
     const t = save.trials[type];
     const paid = t?.paid === save.runs;
-    const record = t ? ` Ton record : ${t.best} ${s.unit[t.best > 1 ? 1 : 0]}.` : '';
     const nectar = nectarFor(type);
     const mat = MATERIALS[s.mat];
+    trialCard.show(
+      {
+        species: TRIAL_NPCS[type],
+        who: s.who,
+        says: t?.wins ? s.again : s.intro,
+        title: s.title,
+        color: typeColor(type),
+        goal: s.goalText,
+        steps: s.steps,
+        time: s.time,
+        hearts: s.hearts,
+        // (Le record garde les secondes d'avance : le meilleur temps, c'est la durée moins elles.)
+        record: t?.wins ? `Meilleur temps : ${trialClock(Math.max(0, s.time - t.best))}${paid ? ' · plus rien à gagner avant ta prochaine run' : ''}` : '',
+        rewards: paid
+          ? []
+          : [
+              { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: 'Plus tu finis vite, plus il y en a. Une fois par run.' },
+              ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
+            ],
+        start: s.start,
+      },
+      () => startHabitatTrial(type),
+      () => input.flush(),
+    );
+  };
+  /**
+   * Noctali, avant son jeu (21 décembre 2026, retour du joueur : « le portail, ça peut être juste lui apporter un objet ») :
+   * son arche ne s'ouvre qu'à la lueur d'une étoile, et la sienne est tombée dans un autre habitat (camp.star). On la ramasse
+   * en passant dessus ; on la lui rend, l'arche s'ouvre, et l'on passe dessous pour jouer.
+   */
+  const meetNoctali = () => {
+    const where = camp.star?.name ?? 'dans le vallon';
+    const held = save.star === 1;
     talkScreen.show(
-      TRIAL_NPCS[type],
-      s.who,
-      t?.wins ? `${s.again}${record}${paid ? ' (Plus rien à gagner avant ta prochaine run.)' : ''}` : s.intro,
+      TRIAL_NPCS.dark,
+      'Noctali',
+      held
+        ? 'Elle brille encore… Merci. Regarde mon arche.'
+        : `Mon arche ne s’ouvre qu’à la lueur d’une étoile. La mienne est tombée cette nuit, quelque part ${where}. Tu me la rapportes ?`,
       [
-        { label: s.start, pick: () => startHabitatTrial(type) },
-        { label: 'Pas maintenant', pick: () => input.flush() },
+        held
+          ? {
+              label: 'Rendre le Morceau d’Étoile',
+              pick: () => {
+                save.star = 2;
+                writeSave(save);
+                input.flush();
+                sfx('confirm');
+                runHud.toast('L’arche de Noctali s’ouvre', 'OUVERTE');
+                combat.addShake(0.25);
+                archOpen = 0;
+              },
+            }
+          : { label: 'J’y vais', pick: () => input.flush() },
       ],
       () => input.flush(),
-      paid
-        ? undefined
-        : [
-            { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: `Dès ${s.goal} ${s.unit[1]} ; plus tu en fais, plus il y en a. Une fois par run.` },
-            ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
-          ],
     );
+  };
+  /** L'arche ouverte, qui s'éclaire en une seconde ; passer dessous montre la fiche (une fois par passage). */
+  let archOpen = 1;
+  let archArmed = true;
+  const archUpdate = (dt: number) => {
+    archOpen = Math.min(1, archOpen + dt);
+    const star = camp.star;
+    if (star && !save.star && mode === 'camp' && !onTrial() && Math.hypot(player.x - star.x, player.y - star.y) < 0.9) {
+      save.star = 1;
+      writeSave(save);
+      sfx('loot');
+      fx.poof(star.x, star.y);
+      runHud.notify({ title: 'Morceau d’Étoile', text: 'Celui que Noctali a perdu. Rapporte-le-lui, à la Falaise.', art: TRIAL_NPCS.dark, color: 'var(--yel)' });
+    }
+    const arch = camp.arch;
+    if (!arch || save.star !== 2 || mode !== 'camp' || onTrial()) return;
+    const under = Math.abs(player.x - arch.x) < 1.1 && player.y < arch.y + 0.4 && player.y > arch.y - 2.5;
+    if (under && archArmed && !paused()) {
+      archArmed = false;
+      player.y = arch.y + 0.6;
+      meetHabitatKeeper('dark');
+    }
+    if (!under) archArmed = true;
+  };
+  /** Le Morceau d'Étoile au sol, qui scintille ; et le tourbillon violet sous l'arche ouverte. */
+  const starIcon = new Image();
+  starIcon.src = '/game/assets/essentials/items/STARPIECE.png';
+  const archExtras = (time: number) => {
+    const out: { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void }[] = [];
+    if (mode !== 'camp' || onTrial()) return out;
+    const star = camp.star;
+    if (star && !save.star)
+      out.push({
+        y: star.y * TILE,
+        draw: (b, camX, camY, k) => {
+          const bob = Math.sin(time * 3) * 2;
+          const [x, y] = [(star.x * TILE - camX) * k, (star.y * TILE - 10 + bob - camY) * k];
+          b.fillStyle = 'rgba(0,0,0,0.25)';
+          b.beginPath();
+          b.ellipse((star.x * TILE - camX) * k, (star.y * TILE - camY) * k, 6 * k, 2.5 * k, 0, 0, Math.PI * 2);
+          b.fill();
+          b.save();
+          b.globalCompositeOperation = 'lighter';
+          b.fillStyle = `rgba(255,230,140,${0.25 + 0.12 * Math.sin(time * 5)})`;
+          b.beginPath();
+          b.arc(x, y, 11 * k, 0, Math.PI * 2);
+          b.fill();
+          b.restore();
+          if (starIcon.complete) b.drawImage(starIcon, Math.round(x - 12 * k), Math.round(y - 12 * k), Math.round(24 * k), Math.round(24 * k));
+        },
+      });
+    const arch = camp.arch;
+    // (Par-dessus l'arche, elle : sa porte est peinte, pleine ; le tourbillon la remplace.)
+    if (arch && save.star === 2) out.push({ y: arch.y * TILE + 1, draw: (b, camX, camY, k) => drawGate(b, camX, camY, k, arch, archOpen, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) });
+    return out;
   };
   const meetChartor = () => {
     const t = save.trials.fire;
@@ -5139,6 +5245,7 @@ async function boot(): Promise<void> {
     else pension.hide();
     camp.quiet = onTrial();
     camp.update(dt, dialogue.open || camp.quiet ? { ...sample, interact: false } : sample, player, world);
+    if (!hostCamp) archUpdate(dt);
     if (eruption.active) {
       if (mode === 'camp') eruption.update(dt, sample, player, world);
       else eruption.stop();
@@ -5161,7 +5268,6 @@ async function boot(): Promise<void> {
       document.body.classList.toggle('trial-on', ghostTrial.active);
       if (!ghostTrial.active) combat.givesXp = true;
     } else if (ghostTrial.fade > 0) ghostTrial.fade = Math.max(0, ghostTrial.fade - dt * 2);
-    habitatTrial.sky(dt);
     if (habitatTrial.active) {
       if (mode === 'camp') habitatTrial.update(dt, raw, player, world);
       else habitatTrial.stop();
@@ -5267,13 +5373,12 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras()];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...archExtras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
     renderer.setWide(mode === 'camp' && (habitatTrial.inside || (Boolean(world.zones?.length) && inValley(player.x, player.y))), frameDt);
     renderer.lift = eruption.lift;
-    renderer.dawn = habitatTrial.light;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;
     renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
@@ -5316,7 +5421,7 @@ async function boot(): Promise<void> {
     runHud.setRevives(mode === 'run' && level(save, 'revives') > 0 ? revives : null);
     // Au Repaire, les places : combien de Pokémon il loge sur combien, et ceux qui attendent qu'on
     // leur parle (retour de test : « avoir un moyen de voir combien t'as de place dans ton hub »).
-    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
+    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies', irisColor());
     else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade, camp.fade));
     if (frameDt > 0) fps += (1 / frameDt - fps) * 0.05;
     const name = player.info?.name ?? '…';

@@ -152,11 +152,6 @@ export class Renderer {
   private baseScale = 1;
   /** Le regard levé au-dessus du joueur (cases), pour une épreuve qui se joue aussi en l'air (run/eruption.ts). */
   lift = 0;
-  /**
-   * Le jour qui se lève le temps d'un jeu d'habitat (run/habitattrial.ts), 0 à 1 : il fait toujours nuit au Repaire, et l'on
-   * n'y voyait ni les pousses, ni les plumes, ni l'ombre d'une marque.
-   */
-  dawn = 0;
   /** Ce qui fait sa propre lumière (bombes de lave, braises) : dessiné après l'étalonnage, la nuit ne l'éteint pas. */
   lit: ((b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => void) | null = null;
   private wide = 0;
@@ -1600,7 +1595,7 @@ export class Renderer {
     if (opts.particles) particles.draw(b, camX, camY, k);
     // Les zones d'ambiance (le vallon des habitats) : leur teinte, fondue sur les bords, puis leurs particules.
     const zones = this.zonesInView(world, camX, camY, time);
-    if (opts.grading && this.dawn < 0.5) for (const [z] of zones) this.tintZone(b, z, camX, camY, k);
+    if (opts.grading) for (const [z] of zones) this.tintZone(b, z, camX, camY, k);
     if (opts.particles) {
       for (const [z] of zones) this.haze.mist(b, z, camX, camY, k, time);
       this.haze.smoke(b, world, camX, camY, this.viewW, this.viewH, k, time);
@@ -1610,11 +1605,10 @@ export class Renderer {
     // Étalonnage par biome + progression clair → sombre.
     const amb = world.ambiance ?? world.biome.ambiance;
     const d = opts.danger;
-    const dim = 1 - this.dawn;
     const W = this.buf.width;
     const H = this.buf.height;
     if (opts.grading) {
-      const desat = Math.min(1, amb.desat + d * 0.35) * dim;
+      const desat = Math.min(1, amb.desat + d * 0.35);
       if (desat > 0) {
         b.globalCompositeOperation = 'saturation';
         b.fillStyle = `rgba(128,128,128,${desat})`;
@@ -1622,10 +1616,10 @@ export class Renderer {
       }
       if (amb.tintAlpha > 0) {
         b.globalCompositeOperation = 'multiply';
-        b.fillStyle = rgba(amb.tint, amb.tintAlpha * dim);
+        b.fillStyle = rgba(amb.tint, amb.tintAlpha);
         b.fillRect(0, 0, W, H);
       }
-      const dusk = Math.max(d, amb.night ?? 0) * dim;
+      const dusk = Math.max(d, amb.night ?? 0);
       if (dusk > 0) {
         b.globalCompositeOperation = 'multiply';
         b.fillStyle = `rgba(52,44,110,${dusk * 0.6})`;
@@ -1663,7 +1657,7 @@ export class Renderer {
     }
 
     // Lampadaires : ils s'allument quand la nuit tombe (curseur clair → sombre).
-    const night = Math.min(1, Math.max(0, (Math.max(d, amb.night ?? 0) - 0.3) / 0.3)) * dim;
+    const night = Math.min(1, Math.max(0, (Math.max(d, amb.night ?? 0) - 0.3) / 0.3));
     this.lava.glow(b, camX, camY, k, night);
     if (night > 0 && falls.length) {
       b.save();

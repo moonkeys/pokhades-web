@@ -378,6 +378,8 @@ export interface ValleyHome {
   portal?: Spot;
   /** Le trou de la tombe, au Sanctuaire (run/trials/minds.ts, Enigme). */
   hole?: Spot;
+  /** Le pied de l'arche de Noctali, à la Falaise : elle s'ouvre sur son jeu, de l'autre côté (21 décembre 2026). */
+  arch?: Spot;
   /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
   haunts: Haunt[];
 }
@@ -574,7 +576,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1675,6 +1677,7 @@ class Plot {
     this.lane((x, y) => (x >= -52 && x < -49 && y >= 82 && y < 100) || Math.hypot((x + 0.5 - X) / 4.6, (y + 0.5 - 85.8) / 3.2) < 1, VALLEY_ART.paving.dark, all);
     // (Au fond du plateau, ses cornes par-dessus la forêt : « monte-le beaucoup plus haut, sinon il prend trop de place ».)
     this.put(arch, X, 81.98, false);
+    this.home.arch = { x: X, y: 81.98 };
     // (Ses deux piliers seuls arrêtent : on passe dessous, et l'on marche sur ses marches.)
     // (Sur deux rangées : on marchait sur leurs pieds.)
     for (const x of [-54, -53, -52, -50, -49, -48]) for (const y of [80, 81]) this.api.block(this.api.k(x, y));
@@ -1803,7 +1806,7 @@ class Plot {
    */
   private water(): void {
     const { home } = this;
-    // Tarpaud, sur la plage, face au large : c'est dans l'océan qu'on fait la course (run/trials/meadows.ts, Bouees).
+    // Tarpaud, sur la plage, face au large. (Son jeu, depuis le 21 décembre 2026, se joue de l'autre côté, dans un bassin : run/trials/meadows.ts, Ballons.)
     home.trial = { x: -50.5, y: 134.5 };
     this.keep(-53, 133, -48, 135);
     const { world, k, kept } = this.api;

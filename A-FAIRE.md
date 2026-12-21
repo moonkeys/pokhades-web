@@ -38,9 +38,12 @@ ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.
 (main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Les quinze autres sont faits (21 décembre 2026,
 README, `run/habitattrial.ts`, `run/trials/`).
 
-À juger en jeu, les quinze jeux d'habitat (21 décembre 2026, README) : la difficulté de chacun (`TRIAL_SHEETS`, goal et top ; réglés
-sur des joueurs robots, pas sur des mains), la lisibilité de nuit qui se lève le temps du jeu (`Renderer.dawn`), l'enclos du troupeau
-qui tombe parfois sur les bottes de foin, le Sokoban de Grolem (trois ou quatre rochers, est-ce assez court ?), la paie commune.
+À juger en jeu, les jeux de l'autre côté (21 décembre 2026, README « Les jeux de l'autre côté ») : la difficulté de chacun
+(`TRIAL_SHEETS`, `time` et `goal` ; réglés sur des robots, pas sur des mains : le troupeau, les ballons et les voleurs surtout), la
+fiche (`ui/trialcard.ts`), le cercle de la transition, la nuit des voleurs (`LIGHT`, les Grahyèna peut-être trop mordants), l'étoile
+de Noctali (assez visible ? `Camp.star`), les douze autres jeux sur leur grand terrain (Potager, Cache-cache, Plumes, Aimant, Panne,
+Potion, Trésor, Glace, Bal, Œufs : seulement lancés et regardés, pas rejoués). Pas encore compris : « le truc du saut et tout, c'est
+pas top » (le saut dans le trou des Psy ? le bond des moutons ?).
 
 À juger en jeu, le dojo (18 décembre 2026, README) : la force du maître (`MASTER_ATK`, `MASTER_BARS`), le compte des mannequins
 (40 s), et l'arène de roche qui jaillit dans la salle quand le maître entre en lice. On y entre seul, sans ses invités en ligne.

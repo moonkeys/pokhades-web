@@ -568,6 +568,12 @@ export class Camp {
   portal: Spot | null = null;
   /** Le trou de la tombe, au Sanctuaire, s'il est bâti (run/trials/minds.ts). */
   hole: Spot | null = null;
+  /**
+   * L'arche de Noctali, et le Morceau d'Étoile qu'il a perdu (21 décembre 2026, retour du joueur : « le portail, ça peut être
+   * juste lui apporter un objet ») : tombé dans un autre habitat ; `name`, où, pour qu'il le dise (« à la Fontaine »).
+   */
+  arch: Spot | null = null;
+  star: (Spot & { name: string }) | null = null;
   /** Les mannequins du Tatami qu'aucun habitant ne frappe (pied, en cases). */
   private idleDummies: Spot[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
@@ -1476,6 +1482,11 @@ export class Camp {
     }
     this.portal = valleyHomes.find((h) => h.portal)?.portal ?? null;
     this.hole = valleyHomes.find((h) => h.hole)?.hole ?? null;
+    this.arch = valleyHomes.find((h) => h.arch)?.arch ?? null;
+    // (Chez la Fée d'abord, sinon le premier habitat bâti, à quelques pas de son centre.)
+    const near = { fairy: 'à la Fontaine', water: 'au Lagon', grass: 'au Jardin', normal: 'au Pâturage', bug: 'dans le Sous-bois', ice: 'sur la Banquise', ground: 'dans la Dune' } as const;
+    const fell = this.arch && (Object.keys(near) as (keyof typeof near)[]).map((t) => valleyHomes.find((h) => h.habitat.type === t)).find((h) => h);
+    this.star = fell ? { ...place.freeSpot(Math.floor(fell.floor.x) + 2, Math.floor(fell.floor.y) + 1, 4), name: near[fell.habitat.type as keyof typeof near] } : null;
     for (const h of valleyHomes) if (h.trial) posts.push(['trial', h.trial, 0, 1 + HABITATS.indexOf(h.habitat)]);
     for (const [station, spot, rest, arg] of posts) {
       const news = document.createElement('div');
@@ -1483,7 +1494,8 @@ export class Camp {
       news.hidden = true;
       this.layer.append(news);
       const id = station === 'visitor' && arg ? (craft.habitatLures?.[HABITATS[arg - 1].type]?.visitor ?? 0) : station === 'trial' ? TRIAL_NPCS[trialType(arg)] : stationId(station, built, craft.nectar?.visitor, craft.candidates[arg ?? 0]?.species);
-      const wander = station === 'recruit' ? { home: spot, radius: 2.2, goal: spot, wait: Math.random() * 2 } : undefined;
+      // (Les référents des jeux flânent aussi autour de leur poste, 21 décembre 2026 : « ils se baladent un peu de manière aléatoire ».)
+      const wander = station === 'recruit' || station === 'trial' ? { home: spot, radius: station === 'trial' ? 2.6 : 2.2, goal: spot, wait: Math.random() * 2 } : undefined;
       this.posts.push({ station, actor: this.spawn(id, spot, rest, ['Idle']), rest, news, arg, wander });
     }
 

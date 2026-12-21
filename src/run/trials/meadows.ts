@@ -13,73 +13,93 @@ const WATER = ['#e8fbff', '#9fe0ff', '#4fb0f0'];
 // ── Normal : le troupeau ──
 
 const SHEEP = 831;
-const LOOSE = 5;
-const PEN = 2.9;
-/** Ils fuient qui approche à moins de `SCARE` cases (le double d'un dash), à ce pas ; le joueur en fait 9,4. */
-const SCARE = 3.4;
-const FLEE = 6.2;
+const FLOCK = 6;
+/** L'enclos : sept cases sur cinq, au nord du référent, ouvert de trois cases au sud. */
+const PEN = { w: 7, h: 5, gate: 3, up: 7 } as const;
+/** Ils fuient qui approche à moins de `SCARE` cases, à ce pas ; le joueur en fait 9,4. Un dash les affole plus loin. */
+const SCARE = 3.2;
+const FLEE = 6.4;
+const STROLL = 1.5;
 
 interface Sheep {
   a: Actor;
-  /** Où il broute, tranquille ; affolé jusqu'à… */
+  /** Où il flâne ; il y va, s'arrête, repart ailleurs. */
   to: Pt;
   wait: number;
   panic: number;
-  /** Rentré, il se serre avec les autres. */
-  home: number;
+  /** Rentré : il ne ressort plus. */
+  home: boolean;
 }
 /**
- * On ne les attrape pas, on les pousse : un mouton fuit droit devant nous, et le troupeau se serre. Un enclos dessiné sur
- * place (deux coins de barrière par côté), au large du référent ; le compte n'a pas de plafond, un mouton rentré en
- * ramène un autre au loin.
+ * On ne les attrape pas, on les pousse (21 décembre 2026, refait : « impossible à jouer », « faudrait que la ferme soit plus
+ * grande ») : six Moumouton se baladent au hasard dans un grand pré, de l'autre côté ; un enclos de barrières, ouvert au sud
+ * seulement. Un mouton fuit droit devant soi : il faut passer derrière lui. Tous rentrés, c'est gagné.
  */
 export class Troupeau extends Game {
   private flock: Sheep[] = [];
-  private pen: Pt = { x: 0, y: 0 };
+  /** Le coin nord-ouest de l'enclos (cases entières). */
+  private pen = { x: 0, y: 0 };
+  private fence: number[] = [];
 
   begin(): void {
-    const { field, keeper } = this.s;
-    // (Sur un coin dégagé : posé dans les bottes de foin, l'enclos ne se voyait plus, 21 décembre 2026.)
-    this.pen = field.spot({ near: keeper, min: 3.5, max: 9, roomy: PEN + 0.4, bare: 3.5 });
-    for (let i = 0; i < LOOSE; i++) this.come();
+    const { field, keeper, world } = this.s;
+    this.pen = { x: Math.floor(keeper.x) - Math.floor(PEN.w / 2), y: Math.floor(keeper.y) - PEN.up - PEN.h };
+    // La barrière barre (le joueur aussi la contourne) ; la porte est au milieu du côté sud. Dedans et devant, on dégage
+    // l'herbe haute et les touffes : un mouton rentré se voit, et la porte aussi. (Le pré est refait à chaque jeu.)
+    const { x: x0, y: y0 } = this.pen;
+    const clear = (x: number, y: number) => x >= x0 - 1 && x <= x0 + PEN.w && y >= y0 - 1 && y <= y0 + PEN.h + 2;
+    world.flat = world.flat.filter((f) => !clear(f.x, f.y));
+    // (Les touffes posées en décor aussi ; pas ce qui barre sa case, un rocher : la case resterait barrée, sans rien dessus.)
+    world.objects = world.objects.filter((o) => {
+      const [x, y] = [Math.floor(o.x / TILE), Math.floor((o.y - 2) / TILE)];
+      return !clear(x, y) || !!world.blocked[y * world.w + x];
+    });
+    for (let y = y0 - 1; y <= y0 + PEN.h + 2; y++) for (let x = x0 - 1; x <= x0 + PEN.w; x++) world.tall[y * world.w + x] = world.hide[y * world.w + x] = 0;
+    for (let x = x0; x < x0 + PEN.w; x++)
+      for (let y = y0; y < y0 + PEN.h; y++) {
+        const edge = x === x0 || x === x0 + PEN.w - 1 || y === y0 || y === y0 + PEN.h - 1;
+        const gate = y === y0 + PEN.h - 1 && Math.abs(x - (x0 + (PEN.w - 1) / 2)) <= (PEN.gate - 1) / 2;
+        const i = y * world.w + x;
+        if (edge && !gate) {
+          this.fence.push(i);
+          world.blocked[i] = 1;
+          field.cut(i);
+        } else field.add(i);
+      }
+    for (let i = 0; i < FLOCK; i++) {
+      const at = field.spot({ from: [this.mid, keeper, this.me, ...this.flock.map((f) => f.a)], gap: 4, near: this.mid, min: 9, max: 20 });
+      this.flock.push({ a: this.cast(SHEEP, at, pick([0, 2, 4, 6])), to: at, wait: rand(0, 2), panic: 0, home: false });
+    }
   }
-  private come(): void {
-    const at = this.s.field.spot({ from: [this.pen, this.me, ...this.flock.map((f) => f.a)], gap: 6, near: this.pen, min: 6, max: 15 });
-    this.flock.push({ a: this.cast(SHEEP, at, pick([0, 2, 4, 6])), to: at, wait: rand(0.5, 2), panic: 0, home: 0 });
-    this.s.fx.poof(at.x, at.y);
+  end(): void {
+    for (const i of this.fence) this.s.world.blocked[i] = 0;
+  }
+  private get mid(): Pt {
+    return { x: this.pen.x + PEN.w / 2, y: this.pen.y + PEN.h / 2 };
+  }
+  private inside(p: Pt): boolean {
+    return p.x > this.pen.x + 1 && p.x < this.pen.x + PEN.w - 1 && p.y > this.pen.y + 1.2 && p.y < this.pen.y + PEN.h - 0.6;
   }
   step(dt: number): void {
     const { field } = this.s;
-    const scare = this.me.dashT > 0 ? SCARE * 1.9 : SCARE;
-    for (const f of [...this.flock]) {
+    const dashing = this.me.dashT > 0;
+    const scare = dashing ? SCARE * 1.8 : SCARE;
+    for (const f of this.flock) {
       const a = f.a;
-      if (f.home > 0) {
-        // Rentré : deux bonds de joie, puis il s'en va brouter ailleurs, et un autre paraît au loin.
-        f.home += dt;
-        a.moving = false;
-        if (f.home < 1.6) continue;
-        this.s.fx.poof(a.x, a.y);
-        this.dismiss(a);
-        this.flock.splice(this.flock.indexOf(f), 1);
-        this.come();
-        continue;
-      }
       const d = dist(a, this.me);
       f.panic = Math.max(0, f.panic - dt);
-      if (d < scare) f.panic = this.me.dashT > 0 ? 0.9 : 0.35;
-      let [vx, vy] = [0, 0];
+      if (d < scare && !f.home) f.panic = dashing ? 0.9 : 0.4;
       if (f.panic > 0) {
-        // Droit devant soi, un peu vers les autres.
+        // Droit devant soi, un peu de travers, un peu vers les autres ; contre un bord, la direction libre la plus proche.
         const u = Math.max(0.01, d);
-        [vx, vy] = [(a.x - this.me.x) / u, (a.y - this.me.y) / u];
+        let [vx, vy] = [(a.x - this.me.x) / u, (a.y - this.me.y) / u];
         for (const o of this.flock) {
-          if (o === f || o.home > 0) continue;
+          if (o === f || o.home) continue;
           const od = dist(o.a, a);
           if (od < 0.9) [vx, vy] = [vx + (a.x - o.a.x) * 0.9, vy + (a.y - o.a.y) * 0.9];
-          else if (od < 5) [vx, vy] = [vx + ((o.a.x - a.x) / od) * 0.25, vy + ((o.a.y - a.y) / od) * 0.25];
+          else if (od < 5) [vx, vy] = [vx + ((o.a.x - a.x) / od) * 0.2, vy + ((o.a.y - a.y) / od) * 0.2];
         }
-        // Coincé contre un bord : la direction libre la plus proche de celle-là (il ne reste pas collé au mur).
-        const want = Math.atan2(vy, vx);
+        const want = Math.atan2(vy, vx) + Math.sin(this.t * 3 + a.x) * 0.25;
         let best = want;
         let off = Infinity;
         for (let i = 0; i < 16; i++) {
@@ -87,23 +107,25 @@ export class Troupeau extends Game {
           const o = Math.abs(((g - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
           if (o < off && field.has(a.x + Math.cos(g) * 0.9, a.y + Math.sin(g) * 0.9)) [best, off] = [g, o];
         }
-        const pace = FLEE * (d < 1.6 ? 1.25 : 1);
+        const pace = FLEE * (d < 1.6 ? 1.2 : 1);
         this.walk(a, Math.cos(best) * pace * dt, Math.sin(best) * pace * dt);
         f.to = { x: a.x, y: a.y };
-        f.wait = rand(0.4, 1.4);
+        f.wait = rand(0.3, 1.2);
       } else if ((f.wait -= dt) < 0) {
-        // Il broute, et flâne. (Jamais vers l'enclos de lui-même.)
+        // Il se balade au hasard : quelques pas, une pause à brouter, ailleurs. (Rentré, il tourne dans l'enclos.)
         const dd = dist(a, f.to);
-        if (dd < 0.3 || this.walk(a, ((f.to.x - a.x) / dd) * 1.6 * dt, ((f.to.y - a.y) / dd) * 1.6 * dt)) {
+        if (dd < 0.3 || this.walk(a, ((f.to.x - a.x) / dd) * STROLL * dt, ((f.to.y - a.y) / dd) * STROLL * dt)) {
           a.moving = false;
-          f.wait = rand(0.8, 2.6);
-          const to = { x: a.x + rand(-2.5, 2.5), y: a.y + rand(-2, 2) };
-          if (field.has(to.x, to.y) && dist(to, this.pen) > PEN + 1) f.to = to;
+          f.wait = rand(0.6, 2.4);
+          const to = { x: a.x + rand(-4, 4), y: a.y + rand(-3, 3) };
+          if (f.home ? this.inside(to) : field.has(to.x, to.y) && !this.inside(to)) f.to = to;
         }
       } else a.moving = false;
-      if (Math.hypot(a.x - this.pen.x, (a.y - this.pen.y) / 0.8) < PEN - 0.35) {
-        f.home = 0.01;
-        a.moving = false;
+      if (!f.home && this.inside(a)) {
+        f.home = true;
+        f.panic = 0;
+        // (Il allait ailleurs, dehors peut-être : désormais, il ne flâne que dans l'enclos.)
+        f.to = { ...this.mid };
         a.playAction(['Hop'], 0);
         this.burst(a, ['#ffffff', '#f4ecd8', '#d8ccb0'], 10);
         this.gain(a);
@@ -111,24 +133,27 @@ export class Troupeau extends Game {
     }
   }
   floor(v: View): void {
-    const { x, y } = this.pen;
-    v.b.fillStyle = 'rgba(255,236,160,0.16)';
-    v.b.beginPath();
-    v.b.ellipse((x * TILE - v.camX) * v.k, (y * TILE - v.camY) * v.k, PEN * TILE * v.k, PEN * TILE * v.k * 0.8, 0, 0, Math.PI * 2);
-    v.b.fill();
+    // De la paille au sol de l'enclos : on le voit d'un coup d'œil.
+    const { b, camX, camY, k } = v;
+    b.fillStyle = 'rgba(236,196,92,0.42)';
+    b.fillRect(Math.round(((this.pen.x + 1) * TILE - camX) * k), Math.round(((this.pen.y + 1) * TILE - camY) * k), Math.round((PEN.w - 2) * TILE * k), Math.round((PEN.h - 2) * TILE * k));
   }
   things(): { y: number; draw(v: View): void }[] {
-    // Une barrière blanche de sept cases sur cinq, ouverte au milieu de chaque côté : on entre par où l'on veut.
     const [c, r] = FENCES.white.origin;
-    const out: { y: number; draw(v: View): void }[] = [];
-    for (let i = -3; i <= 3; i++)
-      for (let j = -2; j <= 2; j++) {
-        const [col, row] = [i === -3 ? 0 : i === 3 ? 2 : 1, j === -2 ? 0 : j === 2 ? 2 : 1];
-        if ((col === 1 && row === 1) || (row !== 1 && Math.abs(i) < 2) || (col !== 1 && j === 0)) continue;
-        const [x, y] = [this.pen.x + i, this.pen.y + j];
-        out.push({ y: y + 0.5, draw: (v) => this.tile(v, [c + col, r + row], x, y) });
-      }
-    return out;
+    const W = this.s.world.w;
+    return this.fence.map((i) => {
+      const [x, y] = [i % W, Math.floor(i / W)];
+      const col = x === this.pen.x ? 0 : x === this.pen.x + PEN.w - 1 ? 2 : 1;
+      const row = y === this.pen.y ? 0 : y === this.pen.y + PEN.h - 1 ? 2 : 1;
+      return { y: y + 1, draw: (v: View) => this.tile(v, [c + col, r + row], x + 0.5, y + 0.5) };
+    });
+  }
+  glow(v: View): void {
+    // La porte : deux poteaux qui brillent, et une flèche quand on ne la voit pas.
+    const gx = this.pen.x + PEN.w / 2;
+    const gy = this.pen.y + PEN.h - 0.4;
+    ring(v, gx, gy, 1.5 + 0.1 * Math.sin(this.t * 4), 'rgba(255,236,160,0.7)', 2);
+    if (dist({ x: gx, y: gy }, this.me) > 9) point(v, this.me, { x: gx, y: gy }, '#ffe27a');
   }
   private tile(v: View, [c, r]: Tile, x: number, y: number): void {
     v.b.drawImage(this.s.atlas, c * TILE, r * TILE, TILE, TILE, Math.round((x * TILE - 8 - v.camX) * v.k), Math.round((y * TILE - 8 - v.camY) * v.k), Math.ceil(TILE * v.k), Math.ceil(TILE * v.k));
@@ -232,97 +257,196 @@ export class Potager extends Game {
   }
 }
 
-// ── Eau : les bouées ──
+// ── Eau : les ballons ──
 
-const GATE = 1.25;
+const HOOP = 0.95;
 const JELLY = 72;
-/** Une course : chaque bouée rend de moins en moins de temps. On en voit deux d'avance, pour couper les virages. */
-export class Bouees extends Game {
-  private line: Pt[] = [];
+const BALL = 0.42;
+interface Ball extends Pt {
+  vx: number;
+  vy: number;
+  spin: number;
+  /** Il vient de passer : il disparaît, et revient. */
+  gone: number;
+}
+/**
+ * Des ballons dans les cerceaux (21 décembre 2026, refait : « juste courir dans les ronds, c'est nul », « faire un truc où
+ * tu lances des ballons dans les cerceaux ») : dans le bassin de Tarpaud, on nage jusqu'à un ballon et on le pousse ; un
+ * dash le frappe. Il file, ralentit, rebondit sur la berge. Passé dans le cerceau, c'est un point, et le cerceau va ailleurs.
+ * Les Tentacool dérivent : un ballon qui les touche repart n'importe où, un nageur aussi perd du temps.
+ */
+export class Ballons extends Game {
+  private balls: Ball[] = [];
+  private hoop: Pt & { pop: number; to: Pt } = { x: 0, y: 0, pop: 0, to: { x: 0, y: 0 } };
   private jellies: { a: Actor; from: Pt; to: Pt; u: number; v: number }[] = [];
+  private last: Pt = { x: 0, y: 0 };
 
   begin(): void {
-    // (Du bord : on court se jeter à l'eau pendant l'annonce.)
-    this.s.left = 13;
-    let near: Pt = this.me;
-    for (let i = 0; i < 3; i++) this.line.push((near = this.next(near, i === 0 ? 3 : 6)));
+    const { field } = this.s;
+    this.last = { x: this.me.x, y: this.me.y };
+    for (let i = 0; i < 3; i++) this.balls.push({ ...field.spot({ from: this.balls, gap: 5, roomy: 1 }), vx: 0, vy: 0, spin: 0, gone: 0 });
+    this.move();
     for (let i = 0; i < 4; i++) {
-      const from = this.s.field.spot({ from: [this.me, ...this.jellies.map((j) => j.from)], gap: 7 });
-      const to = this.s.field.spot({ near: from, min: 4, max: 7 });
+      const from = field.spot({ from: [this.hoop, ...this.jellies.map((j) => j.from)], gap: 5 });
+      const to = field.spot({ near: from, min: 4, max: 8 });
       const a = this.cast(JELLY, from);
       a.canSwim = a.swimming = true;
       a.swimBlend = 1;
       this.jellies.push({ a, from, to, u: Math.random(), v: 1 });
     }
   }
-  private next(from: Pt, min: number): Pt {
-    return this.s.field.spot({ from: this.line.slice(-2), gap: 4, near: from, min, max: 12, roomy: 0.8 });
+  /** Le cerceau va ailleurs : loin des ballons, pas collé à la berge. */
+  private move(): void {
+    const at = this.s.field.spot({ from: [this.hoop, ...this.balls], gap: 6, roomy: 1.6 });
+    this.hoop = { ...at, pop: 0, to: at };
   }
   step(dt: number): void {
+    const { field } = this.s;
+    // La vitesse du nageur : c'est elle qui lance.
+    const [mvx, mvy] = [(this.me.x - this.last.x) / Math.max(dt, 1e-3), (this.me.y - this.last.y) / Math.max(dt, 1e-3)];
+    this.last = { x: this.me.x, y: this.me.y };
+    this.hoop.pop = Math.min(1, this.hoop.pop + dt * 3);
+    // Passé trois ballons, le cerceau dérive, de plus en plus vite (21 décembre 2026 : « un peu plus de difficulté »).
+    const h = this.hoop;
+    const drift = this.s.score < 3 ? 0 : 0.7 + 0.15 * this.s.score;
+    const hd = dist(h, h.to);
+    if (hd < 0.2) h.to = this.s.field.spot({ near: h, min: 2, max: 5, roomy: 1.6 });
+    else if (drift) [h.x, h.y] = [h.x + ((h.to.x - h.x) / hd) * drift * dt, h.y + ((h.to.y - h.y) / hd) * drift * dt];
     for (const j of this.jellies) {
       const span = Math.max(1, dist(j.from, j.to));
-      j.u += (dt * j.v * 2.4) / span;
+      j.u += (dt * j.v * 1.8) / span;
       if (j.u > 1 || j.u < 0) j.v = -Math.sign(j.u - 0.5);
       j.u = clamp(j.u, 0, 1);
-      const [x, y] = [j.from.x + (j.to.x - j.from.x) * j.u, j.from.y + (j.to.y - j.from.y) * j.u];
+      j.a.x = j.from.x + (j.to.x - j.from.x) * j.u;
+      j.a.y = j.from.y + (j.to.y - j.from.y) * j.u;
       j.a.dir = dirFromVector((j.to.x - j.from.x) * j.v, (j.to.y - j.from.y) * j.v);
-      [j.a.x, j.a.y, j.a.moving] = [x, y, true];
-      if (this.mercy <= 0 && dist(j.a, this.me) < 0.95) {
+      j.a.moving = true;
+      if (this.mercy <= 0 && dist(j.a, this.me) < 0.9) {
         this.mercy = 1.6;
         this.me.flash = { color: '#b07aff', t: 0.25, dur: 0.25, alpha: 0.8 };
         this.me.playAction(['Hurt'], 0);
         this.s.shake(0.15);
-        this.late(2, this.me);
+        this.late(4, this.me);
         moveSfx('poison', 'poison-sting');
       }
     }
-    const b = this.line[0];
-    if (dist(b, this.me) > GATE) return;
-    this.line.shift();
-    this.line.push(this.next(this.line[1], 6));
-    this.gain(b);
-    this.burst(b, WATER, 18, 1.2);
-    const back = Math.max(1.1, 2.9 - this.s.score * 0.075);
-    this.s.left = Math.min(this.s.sheet.time, this.s.left + back);
-    moveSfx('water', 'bubble');
+    for (const b of this.balls) {
+      if (b.gone > 0) {
+        if ((b.gone -= dt) <= 0) Object.assign(b, field.spot({ from: [this.hoop, this.me, ...this.balls], gap: 5, roomy: 1 }), { vx: 0, vy: 0 });
+        continue;
+      }
+      // Touché : il part dans le sens de la nage, plus fort d'un dash.
+      const d = dist(b, this.me);
+      const sp = Math.hypot(mvx, mvy);
+      if (d < 0.85 && sp > 0.5) {
+        const kick = this.me.dashT > 0 ? 2.1 : 1.25;
+        const [ux, uy] = [(b.x - this.me.x) / Math.max(d, 0.01), (b.y - this.me.y) / Math.max(d, 0.01)];
+        b.vx = (mvx * 0.7 + ux * sp * 0.3) * kick;
+        b.vy = (mvy * 0.7 + uy * sp * 0.3) * kick;
+        b.x += ux * (0.86 - d);
+        b.y += uy * (0.86 - d);
+        if (this.me.dashT > 0) moveSfx('water', 'bubble');
+      }
+      for (const j of this.jellies)
+        if (dist(j.a, b) < 0.8) {
+          const a = Math.random() * Math.PI * 2;
+          [b.vx, b.vy] = [Math.cos(a) * 7, Math.sin(a) * 7];
+          this.burst(b, ['#c88aff', '#ffffff'], 6);
+        }
+      // Il file, ralentit, rebondit sur la berge.
+      const f = Math.exp(-dt * 1.1);
+      [b.vx, b.vy] = [b.vx * f, b.vy * f];
+      if (!field.has(b.x + b.vx * dt, b.y)) b.vx = -b.vx * 0.7;
+      if (!field.has(b.x, b.y + b.vy * dt)) b.vy = -b.vy * 0.7;
+      const [px, py] = [b.x, b.y];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.spin += Math.hypot(b.vx, b.vy) * dt * 3;
+      // Dans le cerceau : le segment parcouru passe près de son milieu.
+      if (segDist(this.hoop, { x: px, y: py }, b) < HOOP * 0.55) {
+        this.gain(this.hoop, 1, '#7fe0ff');
+        this.burst(this.hoop, WATER, 22, 1.4);
+        this.burst(this.hoop, ['#ff5a4a', '#ffffff'], 10, 1);
+        this.s.shake(0.1);
+        b.gone = 1.2;
+        this.move();
+      }
+    }
   }
   floor(v: View): void {
-    // Les bouées, des anneaux qui dansent ; la prochaine en clair, celles d'après en pâle, un trait entre les deux.
-    const { b, camX, camY, k } = v;
-    const [p, q] = this.line;
-    if (!p) return;
-    b.setLineDash([3 * k, 4 * k]);
-    b.strokeStyle = 'rgba(255,255,255,0.35)';
-    b.lineWidth = k;
-    b.beginPath();
-    b.moveTo((p.x * TILE - camX) * k, (p.y * TILE - camY) * k);
-    b.lineTo((q.x * TILE - camX) * k, (q.y * TILE - camY) * k);
-    b.stroke();
-    b.setLineDash([]);
+    for (const b of this.balls) if (b.gone <= 0) shade(v, b.x, b.y + 0.15, 0.4, 0.25);
   }
   things(): { y: number; draw(v: View): void }[] {
-    return this.line.map((p, i) => ({
-      y: p.y - 1,
-      draw: (v: View) => {
-        const bob = Math.sin(this.t * 3 + i) * 0.06;
-        v.b.globalAlpha = [1, 0.6, 0.3][i] ?? 0.3;
-        for (const [w, c] of [[4, '#17233f'], [3, i ? '#cfe4f4' : '#ff5a4a']] as const) ring(v, p.x, p.y + bob, GATE, c, w);
-        // (Rouge et blanche, comme une vraie.)
-        if (!i) {
-          v.b.setLineDash([5 * v.k, 7 * v.k]);
-          ring(v, p.x, p.y + bob, GATE, '#ffffff', 3);
-          v.b.setLineDash([]);
-        }
-        v.b.globalAlpha = 1;
-      },
-    }));
+    const out: { y: number; draw(v: View): void }[] = this.balls
+      .filter((b) => b.gone <= 0)
+      .map((b) => ({ y: b.y, draw: (v: View) => drawBall(v, b.x, b.y - 0.25 + Math.sin(this.t * 4 + b.x) * 0.04, b.spin) }));
+    // Le cerceau, debout sur l'eau : le fond derrière les ballons, le devant par-dessus.
+    const h = this.hoop;
+    const s = 0.4 + 0.6 * (1 - (1 - h.pop) ** 3);
+    out.push({ y: h.y - 0.01, draw: (v) => hoop(v, h.x, h.y, s, true, this.t) });
+    out.push({ y: h.y + 0.01, draw: (v) => hoop(v, h.x, h.y, s, false, this.t) });
+    return out;
   }
   glow(v: View): void {
-    const p = this.line[0];
-    if (p) ring(v, p.x, p.y, GATE + 0.25 + 0.2 * ((this.t * 1.4) % 1), `rgba(255,240,170,${0.8 * (1 - ((this.t * 1.4) % 1))})`);
-    // Trop loin pour la voir : une flèche au bord de soi.
-    if (p && dist(p, this.me) > 5) point(v, this.me, p, '#ffe27a');
+    const h = this.hoop;
+    ring(v, h.x, h.y, HOOP + 0.3 + 0.3 * ((this.t * 1.2) % 1), `rgba(255,240,170,${0.7 * (1 - ((this.t * 1.2) % 1))})`);
+    if (dist(h, this.me) > 7) point(v, this.me, h, '#ffe27a');
   }
+}
+/** La distance d'un point à un segment. */
+function segDist(p: Pt, a: Pt, b: Pt): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const l = dx * dx + dy * dy;
+  const u = l ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l, 0, 1) : 0;
+  return Math.hypot(a.x + dx * u - p.x, a.y + dy * u - p.y);
+}
+/** Un ballon de plage, en pixels : trois quartiers de couleur qui tournent. */
+function drawBall(v: View, x: number, y: number, spin: number): void {
+  const { b, camX, camY, k } = v;
+  const [cx, cy, r] = [(x * TILE - camX) * k, (y * TILE - camY) * k, BALL * TILE * k];
+  b.fillStyle = '#1c2034';
+  b.beginPath();
+  b.arc(cx, cy, r + k, 0, Math.PI * 2);
+  b.fill();
+  const cols = ['#ff4a4a', '#ffffff', '#3a8aff', '#ffffff', '#ffd23a', '#ffffff'];
+  for (let i = 0; i < 6; i++) {
+    b.fillStyle = cols[i];
+    b.beginPath();
+    b.moveTo(cx, cy);
+    b.arc(cx, cy, r, spin + (i * Math.PI) / 3, spin + ((i + 1) * Math.PI) / 3);
+    b.fill();
+  }
+  b.fillStyle = 'rgba(255,255,255,0.75)';
+  b.fillRect(Math.round(cx - r * 0.45), Math.round(cy - r * 0.6), Math.ceil(r * 0.35), Math.ceil(r * 0.3));
+}
+/** Le cerceau rouge et blanc, debout : une moitié (le fond ou le devant), sur son flotteur. */
+function hoop(v: View, x: number, y: number, s: number, back: boolean, t: number): void {
+  const { b, camX, camY, k } = v;
+  const bob = Math.sin(t * 2.5) * 0.06;
+  const [cx, cy] = [(x * TILE - camX) * k, ((y - 1.05 * s + bob) * TILE - camY) * k];
+  const [rx, ry] = [HOOP * 0.55 * TILE * k * s, HOOP * TILE * k * s];
+  const from = back ? Math.PI : 0;
+  for (const [w, c] of [[5, '#1c2034'], [3, '#ff4a4a']] as const) {
+    b.strokeStyle = c;
+    b.lineWidth = w * k * 0.6;
+    b.beginPath();
+    b.ellipse(cx, cy, rx, ry, 0, from - Math.PI / 2, from + Math.PI / 2);
+    b.stroke();
+  }
+  // Ses bandes blanches.
+  b.strokeStyle = '#ffffff';
+  b.lineWidth = 3 * k * 0.6;
+  b.setLineDash([4 * k, 5 * k]);
+  b.beginPath();
+  b.ellipse(cx, cy, rx, ry, 0, from - Math.PI / 2, from + Math.PI / 2);
+  b.stroke();
+  b.setLineDash([]);
+  if (!back) return;
+  // Le flotteur, à la surface.
+  b.fillStyle = '#1c2034';
+  b.fillRect(Math.round(cx - 4 * k), Math.round(cy + ry - k), Math.ceil(8 * k), Math.ceil(4 * k));
+  b.fillStyle = '#ffd23a';
+  b.fillRect(Math.round(cx - 3 * k), Math.round(cy + ry), Math.ceil(6 * k), Math.ceil(2 * k));
 }
 /** Une flèche qui tourne autour du joueur, vers ce qu'on ne voit pas. */
 function point(v: View, from: Pt, to: Pt, color: string): void {
