@@ -83,3 +83,6 @@ export const TREASURES: Readonly<Record<string, { name: string; baies: number; m
 export const MINING_SHEETS = ['bg', 'cracks', 'cursor', 'hits', 'irons', 'items', 'tiles', 'toolicons', 'tools'] as const;
 /** Les icônes des objets qu'on en rapporte (Graphics/Items). */
 export const MINING_ICONS: readonly string[] = [...new Set(MINE_ITEMS.map((i) => i[0]))];
+
+/** Les parois à fouiller par run, à la Mine de fer (main.ts, Galeking). */
+export const DIGS = 2;

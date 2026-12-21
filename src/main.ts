@@ -17,15 +17,14 @@ import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, M
 import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
-import { inValley, valleyOpen } from './run/valley';
+import { inValley, valleyOpen, valleyZone } from './run/valley';
 import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { drawGate } from './run/ghosttrial';
-import { drawPortal } from './render/portal';
 import { MiningScreen } from './ui/mining';
-import { FOSSILS, TREASURES } from './data/mining';
+import { DIGS, FOSSILS, TREASURES } from './data/mining';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
-import { HabitatTrial } from './run/habitattrial';
+import { HabitatTrial, inRoom } from './run/habitattrial';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
@@ -2424,7 +2423,10 @@ async function boot(): Promise<void> {
   function refreshNews(): void {
     const trials = new Set(freshNews(save, 'trial'));
     for (const h of HABITATS) if (save.trials[h.type as PokeType]?.paid !== save.runs) trials.add(h.type);
-    camp.setNews(campNews(save, camp.stations), trials);
+    const news = new Set(campNews(save, camp.stations));
+    // (Galeking aussi, tant qu'il reste une paroi à fouiller cette run.)
+    if ((save.mine?.run === save.runs ? save.mine.walls : 0) < DIGS) news.add('dig');
+    camp.setNews(news, trials);
   }
 
   /**
@@ -2873,16 +2875,19 @@ async function boot(): Promise<void> {
   };
   /**
    * Les quinze autres jeux d'habitat (18 décembre 2026, « le jeu pour les autres types ») : un déroulé commun
-   * (run/habitattrial.ts), une règle chacun (run/trials/). Depuis le 21 décembre, chacun de l'autre côté, dans son terrain
-   * (world/trialrooms.ts) ; la tombe des Psy et la grotte de Grolem ont leur salle.
+   * (run/habitattrial.ts), une règle chacun (run/trials/). Sur place, dans l'habitat (21 décembre 2026, « je veux pas me
+   * téléporter, pour l'immersion ») ; la tombe de Mentali, la grotte de Grolem et le noir de Noctali gardent leur salle.
    */
   const habitatTrial = new HabitatTrial(document.body, atlas, fx, {
     toast: (text, stamp) => runHud.toast(text, stamp),
     shake: (n) => combat.addShake(n),
+    keeper: (type) => camp.keeper(type),
+    zone: valleyZone,
+    pen: (type) => (type === 'normal' ? camp.pen : null),
     hole: () => camp.hole,
     music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' || habitatTrial.playing === 'rock' || habitatTrial.playing === 'dark' ? 'grotte' : 'gym') : 'camp'),
     enter: (type) => {
-      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : fieldRoom(type, 1 + Math.floor(Math.random() * 9999), type === 'dark' ? DARK_SIDE : undefined);
+      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : fieldRoom('dark', 1 + Math.floor(Math.random() * 9999), DARK_SIDE);
       return enterRoom(room, type === 'psychic' || type === 'rock' ? 'grotte' : 'gym', room.spawn, 0);
     },
     exit: leaveRoom,
@@ -2896,12 +2901,14 @@ async function boot(): Promise<void> {
       const spare = Math.max(0, Math.floor(s.time - time));
       const paid = { baies: 15 + Math.round(quality * 25), mat: s.mat, n: 1 + Math.round(quality * 2), from: s.from };
       if (trialWon(type, spare, (a, b) => a > b, { who: s.who, record: `Fini en ${trialClock(time)} : ton meilleur temps.`, ...paid })) backToCamp({ x: player.x, y: player.y, dir: player.dir });
+      // (Sur place, le référent qu'on a payé perd son « ! ».)
+      else refreshNews();
     },
   });
   const startHabitatTrial = (type: HabitatGame) => {
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
     input.flush();
-    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player);
+    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player, world);
   };
   /** Parler au référent d'un habitat (`arg` : 1 + l'habitat, HABITATS) : il propose son épreuve. */
   const meetKeeper = (arg = 1) => {
@@ -2943,22 +2950,23 @@ async function boot(): Promise<void> {
               { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: 'Plus tu finis vite, plus il y en a. Une fois par run.' },
               ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
             ],
-        start: type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : 'Ouvrir le passage',
+        start: type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : type === 'rock' ? 'Ouvrir la grotte' : s.start,
       },
-      () => openGate(type),
+      () => (inRoom(type) ? openGate(type) : startHabitatTrial(type)),
       () => input.flush(),
     );
   };
   /**
    * Le passage d'un référent (21 décembre 2026, deuxième retour du joueur : « j'aime pas le fait de se téléporter comme ça »,
    * « tu parles au Pokémon, après il ouvre le portail, et après t'as juste à rentrer dedans… c'est là où ça lance vraiment le
-   * jeu », « les meilleurs trucs pour moi, ça reste toujours la porte »). La fiche n'envoie plus nulle part : elle ouvre le
-   * passage, à deux pas du référent (camp.gates), sous l'arche de Noctali, ou au fond du trou de la tombe ; on y marche.
-   * Un seul ouvert à la fois ; il se referme quand on y entre, ou quand le Repaire se recompose.
+   * jeu », « les meilleurs trucs pour moi, ça reste toujours la porte »). Puis, le soir même : « ouvre le passage, je veux pas
+   * ça, c'est trop chelou », « tu enlèves tous les portails qui apparaissent sur le sol ». Les jeux se jouent sur place ; seuls
+   * ceux qui ont une vraie entrée en gardent une : le trou de la tombe (on y saute), l'arche de Noctali (on passe dessous),
+   * la bouche de la grotte de Grolem (on y entre). Une seule ouverte à la fois ; elle se referme quand on y entre, ou quand
+   * le Repaire se recompose.
    */
   let gate: { type: HabitatGame; x: number; y: number; open: number } | null = null;
-  /** La tombe : le trou est le passage (on y saute, HabitatTrial.start). L'arche : on passe dessous. */
-  const gateSpot = (type: HabitatGame) => (type === 'psychic' ? camp.hole : type === 'dark' ? camp.arch : camp.gates.get(type)) ?? null;
+  const gateSpot = (type: HabitatGame) => (type === 'psychic' ? camp.hole : type === 'dark' ? camp.arch : type === 'rock' ? camp.cave : null) ?? null;
   const openGate = (type: HabitatGame) => {
     input.flush();
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
@@ -2968,7 +2976,7 @@ async function boot(): Promise<void> {
     gate = { type, x: at.x, y: at.y, open: 0 };
     sfx('ability');
     combat.addShake(0.2);
-    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : saute dans le trou' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : 'Le passage est ouvert : entre dedans', 'OUVERT');
+    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : saute dans le trou' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : 'Les rochers roulent : entre dans la grotte', 'OUVERT');
   };
   /** L'arche d'Ectoplasma, ouverte pour de bon : on y entre à pied, une fois qu'on s'en est écarté (on revient devant). */
   let ghostArmed = true;
@@ -2979,7 +2987,42 @@ async function boot(): Promise<void> {
    */
   let digArmed = true;
   let digHinted = false;
-  const DIGS = 2;
+  /** La fiche de Galeking, le mineur : la fouille expliquée, ce qu'on y trouve, et la paroi. */
+  const meetDigger = () => {
+    const left = DIGS - (save.mine?.run === save.runs ? save.mine.walls : 0);
+    const owned = Object.values(FOSSILS).filter((f) => ownsSpecies(save, f.species)).length;
+    trialCard.show(
+      {
+        species: 306,
+        who: 'Galeking',
+        says: left > 0 ? 'Grrr… La paroi est pleine de trésors. Comme dans les souterrains de Sinnoh : tu casses, et ça apparaît.' : 'Grrr… J’ai plus de paroi à te prêter. Il en tombera d’autres pendant ta prochaine run.',
+        title: 'La fouille de la Mine de fer',
+        color: typeColor('steel'),
+        goal: 'Dégage les trésors de la paroi.',
+        steps: ['La pioche creuse une case ; le marteau tape plus large, mais fissure la paroi deux fois plus.', 'Un trésor ne compte que dégagé en entier. Le fer gris ne se casse pas.', 'Au bout de 49 coups, la paroi s’effondre : tu gardes ce qui est sorti.'],
+        time: 0,
+        limit: ['PAROIS', `${Math.max(0, left)} / ${DIGS}`],
+        hearts: 0,
+        record: `Fossiles réveillés : ${owned} / ${Object.keys(FOSSILS).length}`,
+        rewards: left > 0 ? [
+          { icon: 'HELIXFOSSIL', label: 'Des fossiles', desc: 'Le premier de chaque sorte réveille son Pokémon au Repaire.' },
+          { icon: 'HEARTSCALE', label: 'Des pierres et des écailles', desc: 'Revendues en Baies.' },
+        ] : [],
+        start: left > 0 ? 'Fouiller la paroi' : 'D’accord',
+      },
+      () => (left > 0 ? openWall() : input.flush()),
+      () => input.flush(),
+    );
+  };
+  const openWall = () => {
+    input.flush();
+    const m = save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0 });
+    if (m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Les parois sont à nu. Il en tombera d’autres pendant ta prochaine run.', art: 306, color: 'var(--ink)' });
+    m.walls++;
+    writeSave(save);
+    refreshNews();
+    mining.show(dug);
+  };
   const digUpdate = () => {
     const at = camp.dig;
     if (!at) return;
@@ -2987,26 +3030,22 @@ async function boot(): Promise<void> {
     const inside = Math.abs(player.x - at.x) < 1.2 && player.y < at.y + 1.6 && player.y > at.y - 1;
     const far = Math.hypot(player.x - at.x, player.y - at.y);
     // (On l'annonce en approchant : rien d'autre ne dit qu'on y entre.)
-    if (far < 4 && !digHinted) {
+    if (far < 5 && !digHinted) {
       digHinted = true;
-      runHud.toast('La Mine de fer : entre fouiller la paroi', 'FOSSILES');
-    } else if (far > 8) digHinted = false;
+      runHud.toast('La Mine de fer : Galeking y fait fouiller la paroi', 'FOSSILES');
+    } else if (far > 9) digHinted = false;
     if (!inside) {
       if (far > 2.2) digArmed = true;
       return;
     }
     if (!digArmed) return;
     digArmed = false;
-    input.flush();
-    const m = save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0 });
-    if (m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Les parois sont à nu. Il en tombera d’autres pendant ta prochaine run.', art: TRIAL_NPCS.steel, color: 'var(--ink)' });
-    m.walls++;
-    writeSave(save);
-    mining.show(dug);
+    // (Entrer dans la bouche, c'est comme parler à Galeking : sa fiche, puis la paroi.)
+    meetDigger();
   };
   const dug = (found: string[]) => {
     input.flush();
-    if (!found.length) return runHud.notify({ title: 'La fouille', text: 'Rien de dégagé en entier, cette fois. La paroi d’à côté, peut-être…', art: TRIAL_NPCS.steel, color: 'var(--ink)' });
+    if (!found.length) return runHud.notify({ title: 'La fouille', text: 'Rien de dégagé en entier, cette fois. La paroi d’à côté, peut-être…', art: 306, color: 'var(--ink)' });
     let joined = false;
     let baies = 0;
     for (const id of found) {
@@ -3051,24 +3090,22 @@ async function boot(): Promise<void> {
     gate.open = Math.min(1, gate.open + dt * 1.6);
     if (gate.open < 0.6) return;
     const g = gate;
-    // L'arche : sous la voûte ; la tombe : contre le trou (il barre) ; ailleurs : au cœur du tourbillon.
+    // L'arche : sous la voûte ; la tombe : contre le trou (il barre) ; la grotte : contre sa bouche (la roche barre aussi).
     const inside =
       g.type === 'dark'
         ? Math.abs(player.x - g.x) < 1.1 && player.y < g.y + 0.4 && player.y > g.y - 2.5
         : g.type === 'psychic'
           ? Math.abs(player.x - g.x) < 1.6 && player.y < g.y + 1.2 && player.y > g.y - 1
-          : Math.hypot(player.x - g.x, player.y - (g.y - 0.3)) < 0.75;
+          : Math.abs(player.x - g.x) < 1.2 && player.y < g.y + 1.6 && player.y > g.y - 1;
     if (!inside) return;
     gate = null;
     startHabitatTrial(g.type);
   };
-  /** Le tourbillon : le passage ouvert, aux couleurs du type ; sous l'arche, le violet de Noctali (comme l'Envers). */
+  /** Sous l'arche, le violet de Noctali (comme l'Envers). Le trou et la grotte sont déjà des entrées. */
   const gateExtras = (time: number) => {
     const g = gate;
-    if (!g || mode !== 'camp' || onTrial() || g.type === 'psychic') return [];
-    if (g.type === 'dark')
-      return [{ y: g.y * TILE + 1, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawGate(b, camX, camY, k, g, g.open, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) }];
-    return [{ y: -Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawPortal(b, camX, camY, k, g.x, g.y - 0.3, g.open, typeColor(g.type), time) }];
+    if (!g || mode !== 'camp' || onTrial() || g.type !== 'dark') return [];
+    return [{ y: g.y * TILE + 1, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawGate(b, camX, camY, k, g, g.open, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) }];
   };
   const meetChartor = () => {
     const t = save.trials.fire;
@@ -3179,6 +3216,7 @@ async function boot(): Promise<void> {
     if (station === 'visitor') return meetVisitor(arg);
     if (station === 'recruit') return void meetCandidate(arg);
     if (station === 'trial') return meetKeeper(arg);
+    if (station === 'dig') return meetDigger();
     if (save.intros.includes(station)) return openScreen();
     save.intros.push(station);
     writeSave(save);
@@ -5341,6 +5379,7 @@ async function boot(): Promise<void> {
       document.body.classList.toggle('trial-on', ghostTrial.active);
       if (!ghostTrial.active) combat.givesXp = true;
     } else if (ghostTrial.fade > 0) ghostTrial.fade = Math.max(0, ghostTrial.fade - dt * 2);
+    habitatTrial.sky(dt);
     if (habitatTrial.active) {
       if (mode === 'camp') habitatTrial.update(dt, raw, player, world);
       else habitatTrial.stop();
@@ -5452,6 +5491,7 @@ async function boot(): Promise<void> {
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
     renderer.setWide(mode === 'camp' && (habitatTrial.inside || (Boolean(world.zones?.length) && inValley(player.x, player.y))), frameDt);
     renderer.lift = eruption.lift;
+    renderer.dawn = habitatTrial.light;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;
     renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);

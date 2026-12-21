@@ -4,13 +4,13 @@ import { TRIAL_NPCS } from '../data/species';
 import { TRIAL_SHEETS, type HabitatGame, type TrialSheet } from '../data/trials';
 import { Actor } from '../entities/actor';
 import type { InputSample } from '../input/input';
-import { typeColor, type CombatFx } from '../render/combatfx';
-import { drawPortal } from '../render/portal';
+import type { CombatFx } from '../render/combatfx';
+import { drawGate } from './ghosttrial';
 import type { WorldMap } from '../world/generate';
 import { Field, clamp, dist, type Extra, type Game, type Pt, type Stage } from './trials/kit';
 import { Bal, Enigme, Rochers, Voleurs } from './trials/minds';
 import { Ballons, Cache, Plumes, Potager, Troupeau } from './trials/meadows';
-import { Aimant, Couleurs, Glace, Panne, Tresor } from './trials/works';
+import { Aimant, Couleurs, Glace, Tresor, Verrous } from './trials/works';
 import { Oeufs } from './trials/eggs';
 import { trialHud, type TrialHud } from './trialhud';
 
@@ -18,42 +18,48 @@ import { trialHud, type TrialHud } from './trialhud';
 // premières épreuves ont chacune leur moteur ; quinze de plus auraient fait quinze fois le même chronomètre. Ici : la règle
 // annoncée, le départ, l'heure, les cœurs, le score, la fin ; le jeu lui-même est une règle à part (run/trials/).
 //
-//  - Tous se jouent « de l'autre côté » (21 décembre 2026, retour du joueur : « faudrait que tous les espaces soient plus
-//    grands pour jouer », « n'hésite pas à faire des trucs qu'on doit rentrer dans ») : on passe chez le référent, dans un
-//    grand terrain de son biome (world/trialrooms.ts, fieldRoom). La tombe des Psy et la grotte de Grolem ont leur salle.
-//  - Une fin nette (« il n'y a pas de fin, c'est bizarre, c'est des objectifs ») : le compte y est, c'est gagné, on rentre.
-//    Plus vite, mieux ça paie. À court de temps ou de cœurs, c'est perdu.
-//  - On rentre quand on veut par le passage d'arrivée (on s'y tient un instant).
-//  - On y entre à pied (21 décembre 2026, deuxième retour : « j'aime pas le fait de se téléporter comme ça », « tu parles au
-//    Pokémon, il ouvre le portail, et t'as juste à rentrer dedans ») : le référent ouvre un passage dans son habitat (main.ts,
-//    `gates`), on marche dedans. Le même passage attend à l'arrivée, derrière soi : on y repasse pour rentrer (« je peux pas
-//    quitter le jeu »). Un fondu au noir, court, comme les portes des salles : le cercle de couleur n'a pas plu.
+//  - Sur place, dans l'habitat (21 décembre 2026, troisième retour du joueur : « je veux pas me téléporter dans un autre
+//    endroit, c'est pas l'intérêt du jeu, pour l'immersion », « ouvre le passage, je veux pas ça, c'est trop chelou ») : le
+//    jeu se joue là où se tient le référent, dans sa zone du vallon (`zone`), et le jour s'y lève le temps du jeu (`light`,
+//    Renderer.dawn) : la nuit du Repaire cachait tout. On arrête en sortant de l'habitat.
+//  - Ceux qui ont une vraie entrée gardent leur salle (« à part certains biomes où ça se convient bien parce qu'il y a un
+//    portail ») : la tombe sous le trou de Mentali, la grotte de Grolem (on entre dans sa bouche), le noir de Noctali (sous son
+//    arche). On en ressort par où l'on est arrivé : on s'y tient un instant.
+//  - Une fin nette (« il n'y a pas de fin, c'est bizarre, c'est des objectifs ») : le compte y est, c'est gagné. Plus vite,
+//    mieux ça paie. À court de temps ou de cœurs, c'est perdu.
 
 const READY = 1.7;
 const OVER = 1.3;
 const FADE = 0.45;
 const DROP = 0.6;
-/** Le temps qu'il faut rester dans le passage du retour. */
+/** Le temps qu'il faut rester à l'entrée d'une salle pour en remonter. */
 const HOME = 0.9;
+/** Le temps qu'on peut passer hors de son habitat avant que le jeu s'arrête. */
+const AWAY = 1.6;
 
-/** Une règle, et ce qu'il lui faut : de l'eau où nager. */
-const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; water?: boolean }> = {
-  normal: { make: Troupeau },
-  grass: { make: Potager },
-  water: { make: Ballons, water: true },
-  bug: { make: Cache },
-  flying: { make: Plumes },
-  steel: { make: Aimant },
-  electric: { make: Panne },
-  poison: { make: Couleurs },
-  ground: { make: Tresor },
-  ice: { make: Glace },
-  dark: { make: Voleurs },
-  fairy: { make: Bal },
-  dragon: { make: Oeufs },
-  psychic: { make: Enigme },
-  rock: { make: Rochers },
+/**
+ * Une règle, jusqu'où elle s'étend autour du référent (cases), et où elle se joue : sur place, ou dans sa salle (`room`) ;
+ * `water` : de l'eau où nager.
+ */
+const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; water?: boolean; room?: boolean }> = {
+  normal: { make: Troupeau, reach: 20 },
+  grass: { make: Potager, reach: 14 },
+  water: { make: Ballons, reach: 26, water: true },
+  bug: { make: Cache, reach: 16 },
+  flying: { make: Plumes, reach: 16 },
+  steel: { make: Aimant, reach: 15 },
+  electric: { make: Verrous, reach: 16 },
+  poison: { make: Couleurs, reach: 15 },
+  ground: { make: Tresor, reach: 26 },
+  ice: { make: Glace, reach: 24 },
+  dark: { make: Voleurs, reach: 40, room: true },
+  fairy: { make: Bal, reach: 10 },
+  dragon: { make: Oeufs, reach: 18 },
+  psychic: { make: Enigme, reach: 40, room: true },
+  rock: { make: Rochers, reach: 40, room: true },
 };
+/** Ceux qui se jouent dans leur salle, derrière une vraie entrée. */
+export const inRoom = (type: HabitatGame): boolean => !!GAMES[type].room;
 
 export interface HabitatResult {
   type: HabitatGame;
@@ -68,6 +74,12 @@ export interface HabitatResult {
 export interface HabitatTrialHooks {
   toast(text: string, stamp?: string): void;
   shake(n: number): void;
+  /** Le référent de l'habitat, tel que le Repaire l'a posé. */
+  keeper(type: HabitatGame): Actor | null;
+  /** L'habitat d'une case du vallon. */
+  zone(x: number, y: number): string | null;
+  /** Le Sanctuaire : où l'on mène le troupeau (le pré clos de la ferme). */
+  pen(type: HabitatGame): { x: number; y: number; w: number; h: number; gate: { x: number; y: number } } | null;
   /** Le trou du Sanctuaire. */
   hole(): Pt | null;
   /** La musique du jeu, et retour au calme. */
@@ -81,6 +93,8 @@ type Phase = 'off' | 'door' | 'ready' | 'play' | 'over' | 'leave';
 
 export class HabitatTrial {
   fade = 0;
+  /** Le jour qui se lève sur l'habitat le temps du jeu (Renderer.dawn), de 0 à 1. */
+  light = 0;
   readonly npcs: Actor[] = [];
   private phase: Phase = 'off';
   private t = 0;
@@ -90,8 +104,10 @@ export class HabitatTrial {
   private game: Game | null = null;
   private stage: Stage | null = null;
   private home: Pt = { x: 0, y: 0 };
-  /** Le passage du retour, là où l'on arrive ; il ne s'arme qu'une fois qu'on s'en est écarté. */
+  /** L'entrée d'une salle, là où l'on arrive : on y remonte ; elle ne s'arme qu'une fois qu'on s'en est écarté. */
   private exit: (Pt & { armed: boolean; t: number }) | null = null;
+  /** Le temps passé hors de son habitat. */
+  private away = 0;
   private won = false;
   private gone = false;
   private tick = 0;
@@ -115,7 +131,7 @@ export class HabitatTrial {
   }
   /** Dans une salle à part. */
   get inside(): boolean {
-    return this.active && this.world !== null;
+    return this.active && !!GAMES[this.type].room && this.world !== null;
   }
   get frozen(): boolean {
     return this.phase === 'door' || this.phase === 'leave' || this.phase === 'ready' || (this.phase === 'play' && !!this.game?.still);
@@ -129,17 +145,23 @@ export class HabitatTrial {
     return h;
   }
 
-  start(type: HabitatGame, player: Actor): void {
+  start(type: HabitatGame, player: Actor, world: WorldMap): void {
     this.stop();
     this.type = type;
     this.sheet = TRIAL_SHEETS[type];
     this.won = this.gone = false;
     this.t = 0;
-    this.phase = 'door';
-    // La tombe : on saute dans le trou (Actor.fall : il rapetisse vers le fond). Ailleurs, le cercle se referme sur soi.
-    const hole = type === 'psychic' ? this.hooks.hole() : null;
-    if (hole) [this.faller, player.fall] = [player, { t: 0, dur: DROP, x: hole.x, y: hole.y - 0.5, backX: player.x, backY: player.y }];
-    sfx(hole ? 'flee' : 'ability');
+    if (GAMES[type].room) {
+      this.phase = 'door';
+      // La tombe : on saute dans le trou (Actor.fall : il rapetisse vers le fond).
+      const hole = type === 'psychic' ? this.hooks.hole() : null;
+      if (hole) [this.faller, player.fall] = [player, { t: 0, dur: DROP, x: hole.x, y: hole.y - 0.5, backX: player.x, backY: player.y }];
+      sfx(hole ? 'flee' : 'ability');
+      return;
+    }
+    const keeper = this.hooks.keeper(type);
+    if (!keeper) return;
+    this.open(world, keeper, player);
   }
 
   /** Le terrain est prêt : la règle, et l'on pose les choses. */
@@ -147,13 +169,22 @@ export class HabitatTrial {
     const g = GAMES[this.type];
     this.world = world;
     this.home = { x: keeper.x, y: keeper.y };
-    this.exit = { x: player.x, y: player.y + 0.1, armed: false, t: 0 };
-    const ok = g.water ? (_x: number, _y: number, i: number) => world.water[i] === 1 && !world.blocked[i] : (_x: number, _y: number, i: number) => !world.blocked[i] && !world.water[i];
+    this.exit = g.room ? { x: player.x, y: player.y + 0.1, armed: false, t: 0 } : null;
+    this.away = 0;
+    // (Sur place : le jeu ne déborde pas de son habitat, ni sur ce qu'on ne peut pas atteindre. Le Lagon et la Banquise
+    // débordent sur la mer et la plage, qui ne sont à personne.)
+    const shore = g.water || this.type === 'ice';
+    const mine = (x: number, y: number, i: number) => {
+      if (g.room) return true;
+      const z = this.hooks.zone(x, y);
+      return world.reachable[i] === 1 && (z === this.type || (shore && z === null));
+    };
+    const ok = g.water ? (x: number, y: number, i: number) => world.water[i] === 1 && !world.blocked[i] && mine(x, y, i) : (x: number, y: number, i: number) => !world.blocked[i] && !world.water[i] && mine(x, y, i);
     this.stage = {
       sheet: this.sheet,
       world,
-      // (La course se nage au large, devant la plage, pas dans le lagon.)
-      field: new Field(world, g.water ? { x: this.home.x, y: this.home.y - 6 } : this.home, 40, ok),
+      field: new Field(world, this.home, g.reach, ok),
+      pen: this.hooks.pen(this.type),
       keeper,
       player,
       atlas: this.atlas,
@@ -175,7 +206,7 @@ export class HabitatTrial {
     this.t = 0;
     this.tick = 0;
     this.hud.root.hidden = false;
-    this.hooks.toast(this.sheet.rule, 'Le passage, derrière toi, ramène au vallon');
+    this.hooks.toast(this.sheet.rule, g.room ? 'Reviens à l’entrée pour remonter' : 'Sors de l’habitat pour arrêter');
     this.hooks.music(true);
     this.refresh();
     sfx('statUp');
@@ -203,6 +234,12 @@ export class HabitatTrial {
   /** Le Repaire n'est plus là (on part en run) : la musique n'est plus la nôtre non plus. */
   abort(): void {
     this.stop();
+  }
+
+  /** Chaque pas, jeu ou pas : le ciel suit (le jour sur place ; les salles ont leur nuit). */
+  sky(dt: number): void {
+    const to = this.active && this.phase !== 'door' && !GAMES[this.type].room ? 0.9 : 0;
+    this.light += clamp(to - this.light, -dt * 1.6, dt * 1.6);
   }
 
   update(dt: number, raw: InputSample, player: Actor, world: WorldMap): void {
@@ -248,12 +285,21 @@ export class HabitatTrial {
     if (this.phase === 'over') {
       game.drift(dt);
       if (this.t < OVER) return;
+      if (!GAMES[this.type].room) return this.finish();
       this.phase = 'leave';
       this.t = 0;
       return;
     }
-    // Repasser le portail : on rentre, sans rien. (Il faut s'y tenir un instant : en courant après un ballon, on y passait
-    // sans le vouloir.)
+    // Sur place : sortir de son habitat, c'est arrêter (un instant de grâce : on y revient en courant après un mouton).
+    // (Ce qui n'est à aucun habitat, la plage, la mer, la lisière, compte encore tant qu'on reste à portée.)
+    const z = this.hooks.zone(player.x, player.y);
+    const out = !this.exit && z !== this.type && (z !== null || dist(player, this.home) > GAMES[this.type].reach);
+    this.away = out ? this.away + dt : 0;
+    if (this.away > AWAY) {
+      this.gone = stage.score < this.sheet.goal;
+      return this.conclude();
+    }
+    // Remonter d'une salle : on s'arrête à l'entrée un instant. (En courant, on y passait sans le vouloir.)
     const ex = this.exit;
     let home = false;
     if (ex) {
@@ -268,7 +314,7 @@ export class HabitatTrial {
     }
     // (On ne s'arrête plus en parlant au référent, 21 décembre 2026 : [E] sert à jouer, et l'on quittait en lançant un ballon
     // à côté de lui. On rentre par le passage.)
-    this.hud.ask(home ? 'Reste dans le passage pour rentrer au vallon' : game.ask);
+    this.hud.ask(home ? 'Reste là pour remonter au vallon' : out ? 'Tu sors de l’habitat : reviens, ou tu arrêtes' : game.ask);
     game.tick(dt, raw);
     stage.left -= dt;
     // Les cinq dernières secondes s'entendent.
@@ -295,9 +341,12 @@ export class HabitatTrial {
       // Plus il restait de temps, mieux ça paie ; chaque cœur perdu en retire un peu.
     const lost = this.sheet.hearts ? (this.sheet.hearts - Math.max(0, s.hearts)) / this.sheet.hearts : 0;
     const r: HabitatResult = { type: this.type, won: this.won, left: this.gone, score: s.score, time: this.sheet.time - Math.max(0, s.left), quality: clamp((s.left / this.sheet.time) * 1.6 - lost * 0.3, 0, 1) };
+    const room = !!GAMES[this.type].room;
     this.stop();
-    this.hooks.exit();
-    this.fade = 1;
+    if (room) {
+      this.hooks.exit();
+      this.fade = 1;
+    }
     this.hooks.music(false);
     this.hooks.done(r);
   }
@@ -334,11 +383,11 @@ export class HabitatTrial {
   extras(): Extra[] {
     const g = this.game;
     if (!g) return [];
-    const ex = this.exit;
-    const color = typeColor(this.type);
+    // (Le noir de Noctali : on en ressort par son arche, le tourbillon violet. La tombe et la grotte : par leur couloir.)
+    const ex = this.type === 'dark' ? this.exit : null;
     const time = performance.now() / 1000;
     return [
-      ...(ex ? [{ y: -Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawPortal(b, camX, camY, k, ex.x, ex.y, this.phase === 'play' || this.phase === 'ready' ? 1 : 0.4, color, time) }] : []),
+      ...(ex ? [{ y: ex.y * 16 - 4, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawGate(b, camX, camY, k, { x: ex.x, y: ex.y + 0.4 }, 1, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) }] : []),
       { y: -Infinity, draw: (b, camX, camY, k) => g.floor({ b, camX, camY, k }) },
       ...g.things().map((t) => ({ y: t.y * 16, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => t.draw({ b, camX, camY, k }) })),
     ];

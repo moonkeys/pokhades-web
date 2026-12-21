@@ -247,7 +247,7 @@ export class Bal extends Game {
     this.notes = this.notes.filter((n) => !n.gone || this.t < n.at + 0.6);
     const h = Math.max(0, this.s.hearts);
     this.marks = '♥'.repeat(h) + '♡'.repeat(this.s.sheet.hearts - h) + (this.run >= 3 ? ` ♪×${this.run}` : '');
-    // Mélofée mène la danse.
+    // Mélodelfe mène la danse.
     const next = this.notes.find((n) => !n.gone);
     if (next && next.at - this.t < 0.25) {
       const { keeper } = this.s;

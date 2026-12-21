@@ -40,6 +40,58 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-21-surplace',
+    date: '21 décembre 2026',
+    title: 'On joue sur place, et une ferme deux fois plus grande',
+    sections: [
+      {
+        title: 'Plus de passage au sol',
+        items: [
+          'Les jeux se jouent là où se tient le référent, dans son habitat : plus de tourbillon, plus de téléportation. Le jour se lève sur l’habitat le temps du jeu.',
+          'Pour arrêter, sors de l’habitat : un avertissement, puis tu t’arrêtes là.',
+          'Seuls ceux qui ont une vraie entrée gardent leur lieu : la tombe sous le trou de Mentali, l’arche de Noctali, et la grotte de Grolem, où l’on entre par sa bouche. On en remonte en revenant à l’entrée.',
+          'Des formes finales pour les référents : Magnézone, Élekable, Libégon et Mélodelfe.',
+        ],
+      },
+      {
+        title: 'La ferme',
+        items: [
+          'Elle prend tout l’ouest du vallon, du lac au sanctuaire de Noctali : un potager de vrais arbres à baies, une bergerie close, le grand pré et la maison du fermier. Le puits et la hutte ronde sont partis.',
+          'Le troupeau se joue dans la ferme même : on ramène les Moumouton à la bergerie. Ils bêlent, se débattent sur ton dos, et se réveillent plus vite au fil du jeu.',
+          'Au 2ᵉ rentré, Moumouflon défend le troupeau : il vise, puis charge. Esquive, et assomme-le pendant qu’il est étourdi. Au 4ᵉ, Mastouffe, le chien de berger, court après qui porte un mouton et réveille les assommés.',
+        ],
+        images: [
+          { src: '/game/patchnotes/surplace-troupeau.webp', caption: 'Le troupeau, dans la ferme', kind: 'shot' },
+          { src: '/game/patchnotes/surplace-belier.webp', caption: 'Moumouflon vise', kind: 'shot' },
+          { src: '/game/patchnotes/surplace-potager.webp', caption: 'Le potager de baies', kind: 'shot' },
+          ...artIcons([
+            ['Moumouflon', 832],
+            ['Mastouffe', 508],
+          ]),
+        ],
+      },
+      {
+        title: 'La Centrale et la mine',
+        items: [
+          'La Centrale devient un casse-tête : deux interrupteurs cachés dans quinze bornes. Le premier trouvé, le second est juste à côté ; le mauvais, et tout se referme ailleurs. Trois lampes à allumer.',
+          'Galeking tient la Mine de fer, un « ! » au-dessus tant qu’il reste une paroi : parle-lui, ou entre dans la mine. La fouille est celle des souterrains de Sinnoh : tu casses la paroi, et les fossiles apparaissent.',
+        ],
+        images: [
+          { src: '/game/patchnotes/surplace-verrous.webp', caption: 'Les verrous de la Centrale', kind: 'shot' },
+          { src: '/game/patchnotes/surplace-galeking.jpg', caption: 'La fiche de Galeking', kind: 'shot' },
+          { src: '/game/patchnotes/surplace-fouille.webp', caption: 'Un fossile sous la roche', kind: 'shot', pixel: true },
+          ...artIcons([
+            ['Galeking', 306],
+            ['Libégon', 330],
+            ['Magnézone', 462],
+            ['Élekable', 466],
+            ['Mélodelfe', 36],
+          ]),
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-21-portes',
     date: '21 décembre 2026',
     title: 'On entre à pied, et la Mine de fer',

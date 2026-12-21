@@ -61,7 +61,9 @@ const ZONES: Record<PokeType, Zone> = {
   steel: { rect: [34, 49.5, 90, 70.5], relief: true, wave: 1, sign: [38.5, 62] },
   // (Et vers le nord-ouest, 21 décembre 2026 : « une plus grande ferme… elle s'étale vers le nord, mais surtout vers la
   // gauche ; tu la décales un peu gauche-nord ». La forêt de l'ouest devient un grand pré, le champ et le verger.)
-  normal: { rect: [-47, 46, -26, 57], more: [-63, 38, -46, 57], sign: [-38.6, 60.6] },
+  // (Encore, le soir même : « tu peux encore agrandir sur la gauche ». Le bord de la carte est à deux pas : la ferme descend
+  // donc tout le long de l'ouest, jusqu'au sanctuaire de Noctali.)
+  normal: { rect: [-47, 46, -26, 57], more: [-65, 34, -47, 77], sign: [-38.6, 60.6] },
   grass: { rect: [-23, 46, -1, 57], sign: [-10.4, 60.6] },
   fairy: { rect: [8, 46, 33, 62], sign: [18, 60.4] },
   fighting: { rect: [-47, 61, -26, 77], sign: [-26.6, 78.6] },
@@ -385,6 +387,12 @@ export interface ValleyHome {
   arch?: Spot;
   /** La bouche de la Mine de fer : on y entre pour fouiller la paroi (ui/mining.ts, 21 décembre 2026). */
   dig?: Spot;
+  /** La bouche de la grotte de Grolem : on y entre pour son jeu (21 décembre 2026). */
+  cave?: Spot;
+  /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts) : son coin, sa taille, sa porte. */
+  pen?: { x: number; y: number; w: number; h: number; gate: Spot };
+  /** Les arbres à baies du potager de la ferme (planches d'Essentials, dessinées par le Repaire) : leur case. */
+  orchard?: { x: number; y: number; berry: string }[];
   /** Où vont ses habitants, selon leur type (run/habits.ts) : le bord de la lave, l'herbe haute, la glace, ou toute la zone. */
   haunts: Haunt[];
 }
@@ -581,7 +589,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1602,29 +1610,56 @@ class Plot {
     // Au milieu du pré, entre la barrière et la grange, sur son rond de terre battue.
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) this.api.decal([CAMP_PROPS.dirt.col + dx, CAMP_PROPS.dirt.row + dy], -39 + dx, 53 + dy);
     this.urnAt(-37.5, 54.4);
-    // Le grand pré, à l'ouest (21 décembre 2026) : sa barrière blanche, ouverte en face de la cour ; le chemin de l'une à
-    // l'autre reste libre.
-    this.fence(-61, 40, -48, 55, FENCES.white, (x, y) => x === -48 && y >= 50 && y <= 52);
-    this.keep(-49, 50, -45, 53);
-    // Le champ, au nord du pré : la terre labourée en deux planches, ses choux et ses pousses.
-    for (const [x0, y0, x1, y1] of [[-59, 42, -54, 45], [-52, 42, -50, 45]] as const)
+    // L'ouest de la ferme (21 décembre 2026, retours du joueur : « elle s'étale vers le nord, mais surtout vers la gauche »,
+    // puis « encore agrandir sur la gauche », « le potager, tu peux le rendre mieux, tu mets pas des herbes dedans », et le
+    // « kiosque » — le puits couvert et la hutte ronde — retiré). Du nord au sud : le potager de baies, la bergerie, le pré.
+    this.berryPatch();
+    // La bergerie : le pré clos de barrière blanche où l'on rentre le troupeau (le jeu d'Écrémeuh s'y joue, sur place).
+    // Sa porte est à l'est, face au chemin de la cour ; Écrémeuh l'attend à côté.
+    const [px0, py0, px1, py1] = [-64, 47, -54, 59];
+    this.fence(px0, py0, px1, py1, FENCES.white, (x, y) => x === px1 && y >= 51 && y <= 53);
+    this.home.pen = { x: px0, y: py0, w: px1 - px0 + 1, h: py1 - py0 + 1, gate: { x: px1 + 0.5, y: 52.5 } };
+    this.keep(px1 - 1, 50, -47, 54);
+    for (const [x, y] of [[-61.5, 50.5], [-61.5, 56]] as const) this.hay(x, y);
+    this.put(CAMP_PROPS.barrels[0], -57.4, 49.4);
+    this.home.trial = { x: -51, y: 49.4 };
+    // Le grand pré, au sud : la ferme du fermier contre la lisière, ses meules, son bois ; le reste, de l'herbe où les
+    // moutons se sauvent.
+    this.put(CAMP_PROPS.cottages[0], -59.5, 66.9);
+    this.keep(-62, 67, -57, 70);
+    this.hay(-54.5, 64.5);
+    this.put(CAMP_PROPS.logs, -63, 71.4);
+    this.put(TOWN_DECOR.crates, -56.4, 67.2);
+    this.put(CAMP_PROPS.barrels[1], -55.4, 67.4);
+    this.bed(-50.5, 61.2);
+    this.bed(-61, 74);
+    this.scatter([TREES.round[2], TREES.round[3]], 5, { gap: 3.4, where: (x, y) => y > 62 && (x < -60 || x > -51) });
+    this.tallGrass((x, y) => y > 72 && smoothNoise(x / 3, y / 3, 7) > 0.5);
+    this.flowers(24);
+  }
+  /**
+   * Le potager de baies, au nord de la ferme : deux carrés de terre labourée, et dessus des arbres à baies d'Essentials en
+   * rangs (Characters/berrytree_*, ceux des runs, run/berries.ts), une sorte par rang. Le Repaire les dessine (camp.ts,
+   * `orchard`) ; leur case barre.
+   */
+  private berryPatch(): void {
+    const rows = ['ORANBERRY', 'CHERIBERRY', 'SITRUSBERRY', 'NANABBERRY', 'MAGOBERRY', 'LEPPABERRY'];
+    const trees: { x: number; y: number; berry: string }[] = [];
+    this.fence(-64, 34, -48, 45, FENCES.white, (x, y) => y === 45 && x >= -57 && x <= -55);
+    for (const [n, [x0, y0, x1, y1]] of ([[-63, 36, -57, 43], [-55, 36, -49, 43]] as const).entries())
       this.api.each(x0, y0, x1 + 1, y1 + 1, (x, y, k) => {
         const col = x === x0 ? 0 : x === x1 ? 2 : 1;
         const row = y === y0 ? 0 : y === y1 ? 2 : 1;
         this.api.decal([CAMP_PROPS.soil.col + col, CAMP_PROPS.soil.row + row], x, y);
         this.api.kept.add(k);
-        if ((x + y) % 2 === 0 && row !== 0) this.put(CAMP_PROPS.crops[Math.floor(this.api.rnd() * CAMP_PROPS.crops.length)], x + 0.5, y + 0.95, false);
+        // Un arbre une case sur deux, sur trois rangs de trois.
+        if ((x - x0) % 2 === 1 && (y - y0) % 2 === 1 && y < y1) {
+          trees.push({ x, y, berry: rows[n * 3 + Math.floor((y - y0) / 2)] });
+          this.api.block(k);
+        }
       });
-    // Le puits et la cabane du berger, les meules du pré, le tonneau d'eau.
-    this.put(CAMP_PROPS.well, -55.5, 49.4);
-    this.put(CAMP_PROPS.thatchHut, -58.5, 53.9);
-    for (const [x, y] of [[-51.5, 48.5], [-50.5, 53.4]] as const) this.hay(x, y);
-    this.put(CAMP_PROPS.barrels[0], -53.6, 49.6);
-    this.bed(-55, 52.4);
-    // Au-dessus du pré, la lisière : un verger de petits arbres ronds, sans barrière.
-    this.scatter([TREES.round[2], TREES.round[3], ...TREES.small], 9, { gap: 2.4, where: (x, y) => y < 40 && x < -46 });
-    this.tallGrass((x, y) => smoothNoise(x / 3, y / 3, 7) > 0.55 && !(x >= -61 && x <= -48 && y >= 40 && y <= 46));
-    this.flowers(18);
+    this.home.orchard = trees;
+    this.keep(-57, 44, -55, 47);
   }
   /** Une meule : la paille du tileset en ballot de trois cases. */
   private hay(x: number, y: number): void {
@@ -2108,6 +2143,8 @@ class Plot {
     let foot = 47;
     for (let y = 44; y < 52; y++) if (this.api.rim[this.api.k(57, y)]) foot = y + 1;
     this.put(CAVE.mouth.rock, 57.5, foot + 0.1, false);
+    // (On y entre à pied quand Grolem l'a ouverte, comme dans la Mine de fer : « tu préfères rentrer dans le bâtiment ».)
+    this.home.cave = { x: 57.5, y: foot + 0.1 };
     this.keep(55, foot, 61, foot + 3);
     this.home.trial = { x: 59.4, y: foot + 1.2 };
     this.put(PROPS.boulder[0], 67, 52.1);

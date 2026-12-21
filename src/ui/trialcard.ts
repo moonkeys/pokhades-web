@@ -21,6 +21,8 @@ export interface TrialCardInfo {
   goal: string;
   steps: readonly string[];
   time: number;
+  /** Sans temps (`time` 0) : ce qui limite à la place, son nom et sa valeur (« COUPS », « 49 »). */
+  limit?: readonly [string, string];
   hearts: number;
   /** Le record, déjà écrit ; vide : jamais gagné. */
   record: string;
@@ -89,8 +91,9 @@ export class TrialCard {
     // Le temps et ce qu'on gagne, chacun son bloc, en gros (« mettre plus en avant le temps et récompense »).
     const stats = el('div', 'tc-stats', right);
     const time = el('div', 'tc-time da-paper', stats);
-    el('span', 'tc-label', time, 'TEMPS');
-    el('b', 'tc-clock', time, `${Math.floor(c.time / 60)}:${String(c.time % 60).padStart(2, '0')}`);
+    // (Sans chrono, la fouille : on compte les coups.)
+    el('span', 'tc-label', time, c.time ? 'TEMPS' : c.limit ? c.limit[0] : 'TEMPS');
+    el('b', 'tc-clock', time, c.time ? `${Math.floor(c.time / 60)}:${String(c.time % 60).padStart(2, '0')}` : (c.limit?.[1] ?? '∞'));
     if (c.hearts) el('span', 'tc-hearts', time, `${'♥'.repeat(c.hearts)}  ${c.hearts} cœurs`);
     if (c.record) el('small', 'tc-record', time, c.record);
     const prize = el('div', 'tc-prize da-paper', stats);

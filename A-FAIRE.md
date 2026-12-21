@@ -38,8 +38,12 @@ ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.
 (main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Les quinze autres sont faits (21 décembre 2026,
 README, `run/habitattrial.ts`, `run/trials/`).
 
-À juger en jeu, les passages et la Mine de fer (21 décembre 2026, README « On entre à pied ») : le passage qu'on ouvre (assez
-visible ? assez près du référent ?), le retour en restant sur le passage d'arrivée, le fondu, les moutons K.O. (`KO` 7 s, `HIT`),
+À juger en jeu, sur place (21 décembre 2026 au soir, README « Sur place ») : chaque jeu dans son habitat (assez de place ?
+les jeux réglés sur leur grand terrain : `reach`, objectifs et temps à revoir), l'arrêt en sortant de l'habitat, le troupeau
+(la charge de Moumouflon, le chien, la jauge du mouton qui se débat), les verrous (trop longs ? `time` 120), Galeking.
+
+À juger en jeu, les passages et la Mine de fer (21 décembre 2026, README « On entre à pied ») : le retour en restant à l'entrée
+des salles, le fondu, les moutons K.O. (`KO` 7 s, `HIT`),
 les ballons lancés (portée `THROW`, cerceau `HOOP`), les voleurs du potager (`MUNCH`, 25 en 60 s), la fouille (deux parois par
 run, assez de fossiles ?). Le bug « plus mes attaques, plus mon sprite » au retour n'a pas été reproduit : à revoir s'il revient,
 avec ce qu'on venait de faire.

@@ -1,7 +1,7 @@
 import { moveSfx, sfx } from '../../audio/audio';
 import type { InputSample } from '../../input/input';
-import { CAMP_PROPS, PROPS, TILE } from '../../world/tiles';
-import { blit, clamp, dist, drawIcon, Game, gauge, pick, rand, ring, shade, tinted, type Pt, type View } from './kit';
+import { CAMP_PROPS, LAMP, PROPS, TILE } from '../../world/tiles';
+import { blit, clamp, dist, drawIcon, Game, pick, rand, ring, shade, tinted, type Pt, type View } from './kit';
 
 // Les jeux de la matière (18 décembre 2026) : la Mine de fer, la Centrale, le Marais, la Dune, la Banquise.
 
@@ -104,129 +104,140 @@ export class Aimant extends Game {
   }
 }
 
-// ── Électrik : la panne ──
+// ── Électrik : les verrous ──
 
-const PLUGS = 6;
-interface Plug extends Pt {
-  /** Elle grésille depuis… sur… ; 0 : elle va bien. */
-  hot: number;
-  dur: number;
-  cool: number;
-}
-interface Arc {
-  a: Pt;
-  b: Pt;
-  t: number;
-  hit: boolean;
-}
-const WARN = 1.15;
+const COLS = 5;
+const ROWS_E = 3;
 const BOLT = ['#fffbe0', '#ffe85a', '#ffc21a'];
-/** Courir à la bonne borne, par le bon chemin : le courant saute en ligne droite de l'une à l'autre. */
-export class Panne extends Game {
-  private plugs: Plug[] = [];
-  private arcs: Arc[] = [];
-  private wait = 0.2;
-  private zap = 3;
+interface Box extends Pt {
+  /** Fouillée pendant cet essai : rien dedans. */
+  seen: boolean;
+  /** Là, et qu'on peut l'approcher (sur place, une case du rang peut tomber sur un bâtiment : elle n'est pas posée). */
+  ok: boolean;
+}
+/**
+ * Les verrous de la Centrale (21 décembre 2026, troisième retour du joueur : un « jeu avec des casse-têtes » pour la Centrale,
+ * à la place de la panne, où l'on courait d'une borne à l'autre). Le casse-tête de l'arène Électrik de Carmin, dans le
+ * premier jeu : quinze bornes en rang, deux interrupteurs cachés dedans. On fouille ([E]) ; le premier trouvé, le second est
+ * forcément juste à côté (au-dessus, en dessous, à gauche ou à droite). Le bon : le courant passe, une lampe s'allume. Le
+ * mauvais : bzzt, les deux verrous se referment, et le premier interrupteur a changé de place. Trois lampes à allumer.
+ */
+export class Verrous extends Game {
+  private boxes: Box[] = [];
+  private lamps: Pt[] = [];
+  private first = 0;
+  private second = 0;
+  private found = false;
+  private zaps: { a: Pt; b: Pt; t: number }[] = [];
+  private swing = 0;
 
   begin(): void {
     const { field, keeper } = this.s;
-    for (let i = 0; i < PLUGS; i++) this.plugs.push({ ...field.spot({ from: [keeper, ...this.plugs], gap: 5.5, near: keeper, min: 2, max: 13 }), hot: 0, dur: 1, cool: 0 });
+    const at = field.spot({ near: keeper, min: 4, max: 9, roomy: 6.5 });
+    const [sx, sy] = [2.6, 2.4];
+    for (let r = 0; r < ROWS_E; r++)
+      for (let c = 0; c < COLS; c++) {
+        const [x, y] = [at.x + (c - (COLS - 1) / 2) * sx, at.y + (r - (ROWS_E - 1) / 2) * sy];
+        this.boxes.push({ x, y, seen: false, ok: field.has(x, y) && field.has(x, y + 1) });
+      }
+    for (let i = 0; i < 3; i++) this.lamps.push({ x: at.x + (i - 1) * sx * 1.5, y: at.y - sy * 1.5 - 1.2 });
+    this.hide();
+  }
+  /** Les deux interrupteurs, ailleurs : le premier n'importe où, le second contre lui. */
+  private next(i: number): number[] {
+    const [c, r] = [i % COLS, Math.floor(i / COLS)];
+    return [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]].filter(([x, y]) => x >= 0 && x < COLS && y >= 0 && y < ROWS_E).map(([x, y]) => y * COLS + x).filter((n) => this.boxes[n].ok);
+  }
+  private hide(): void {
+    const old = this.first;
+    const can = this.boxes.map((_, i) => i).filter((i) => this.boxes[i].ok && this.next(i).length && (i !== old || this.boxes.length < 3));
+    this.first = pick(can.length ? can : [0]);
+    this.second = pick(this.next(this.first).length ? this.next(this.first) : [this.first]);
+    this.found = false;
+    for (const b of this.boxes) b.seen = false;
   }
   step(dt: number, raw: InputSample): void {
-    const hard = clamp(this.t / 45, 0, 1);
-    for (const p of this.plugs) {
-      p.cool = Math.max(0, p.cool - dt);
-      if (p.hot <= 0) continue;
-      p.hot += dt;
-      if (Math.random() < dt * 14) this.burst({ x: p.x, y: p.y - 0.6 }, BOLT, 2, 0.8);
-      if (p.hot < p.dur) continue;
-      p.hot = 0;
-      p.cool = 2;
-      this.mercy = 0;
-      this.hurt('#ffe85a');
-      this.burst(p, BOLT, 26, 1.8);
-      this.s.fx.poof(p.x, p.y);
-      moveSfx('electric', 'thunder');
-    }
-    const near = this.plugs.filter((p) => p.hot > 0).find((p) => dist(p, this.me) < 1.6);
-    this.ask = near ? '[E] Relancer' : '';
-    if (near && raw.interact) {
-      near.hot = 0;
-      near.cool = 2.5;
-      this.gain(near, 1, '#ffe85a');
-      this.burst(near, ['#a8ffb0', ...BOLT], 16);
-      sfx('heal');
-    }
-    if ((this.wait -= dt) <= 0) {
-      const idle = this.plugs.filter((p) => p.hot <= 0 && p.cool <= 0 && dist(p, this.me) > 3);
-      if (idle.length && this.plugs.filter((p) => p.hot > 0).length < 2 + Math.round(hard)) {
-        const p = pick(idle);
-        p.hot = 0.01;
-        p.dur = 5 - 1.7 * hard;
-        moveSfx('electric', 'thunder-shock');
+    this.swing = Math.max(0, this.swing - dt);
+    for (const z of this.zaps) z.t += dt;
+    this.zaps = this.zaps.filter((z) => z.t < 0.45);
+    const i = this.boxes.map((b, n) => [b.ok ? dist(b, this.me) : Infinity, n] as const).filter(([d]) => d < 1.3).sort((p, q) => p[0] - q[0])[0]?.[1];
+    const box = i === undefined ? null : this.boxes[i];
+    this.ask = !box ? (this.found ? 'Le second est contre le premier' : 'Fouille les bornes : deux interrupteurs y sont cachés') : this.found && i === this.first ? 'Celui-là est ouvert' : box.seen ? 'Déjà fouillée' : '[E] Fouiller la borne';
+    if (!box || i === undefined || !(raw.interact || raw.move >= 0) || this.swing > 0) return;
+    this.swing = 0.35;
+    if (this.found && i === this.first) return;
+    if (!this.found) {
+      if (i !== this.first) {
+        box.seen = true;
+        this.say(box, 'Rien…', '#c8c8d8');
+        sfx('click');
+        return;
       }
-      this.wait = 1.9 - 0.7 * hard;
+      this.found = true;
+      this.say(box, 'Clic !', '#ffe85a');
+      this.burst({ x: box.x, y: box.y - 0.6 }, BOLT, 14);
+      this.s.toast('Un interrupteur ! Le second est juste à côté de lui');
+      sfx('confirm');
+      return;
     }
-    if ((this.zap -= dt) <= 0) {
-      this.zap = 2.6 - 1.1 * hard;
-      // D'une borne à une autre, de préférence en travers de notre route.
-      const a = pick(this.plugs);
-      const off = (p: Pt) => segment(this.me, a, p);
-      const b = this.plugs.filter((p) => p !== a).sort((p, q) => off(p) - off(q))[Math.random() < 0.6 ? 0 : 1];
-      this.arcs.push({ a, b, t: 0, hit: false });
+    const a = this.boxes[this.first];
+    if (i === this.second) {
+      // Le courant passe : une lampe s'allume.
+      this.zaps.push({ a, b: box, t: 0 });
+      this.gain(this.lamps[Math.min(this.lamps.length - 1, this.s.score)], 1, '#ffe85a');
+      this.burst({ x: box.x, y: box.y - 0.6 }, BOLT, 20, 1.3);
+      this.s.shake(0.15);
+      moveSfx('electric', 'thunderbolt');
+      if (this.s.score < this.s.sheet.goal) this.s.toast('Le courant passe ! Les interrupteurs se cachent ailleurs');
+      this.hide();
+      return;
     }
-    for (const c of this.arcs) {
-      c.t += dt;
-      if (c.t >= WARN && !c.hit) {
-        c.hit = true;
-        this.s.shake(0.07);
-        moveSfx('electric', 'thunder-shock');
-      }
-      if (c.t >= WARN && c.t < WARN + 0.28 && segment(this.me, c.a, c.b) < 0.6) this.hurt('#ffe85a');
-    }
-    this.arcs = this.arcs.filter((c) => c.t < WARN + 0.35);
-  }
-  floor(v: View): void {
-    const { b, camX, camY, k } = v;
-    for (const c of this.arcs) {
-      if (c.t >= WARN) continue;
-      const u = c.t / WARN;
-      b.lineCap = 'round';
-      for (const [w, s] of [[1.1, `rgba(255,232,90,${0.12 + 0.2 * u})`], [0.12, `rgba(255,70,40,${0.5 + 0.5 * u})`]] as const) {
-        b.strokeStyle = s;
-        b.lineWidth = w * TILE * k;
-        b.beginPath();
-        b.moveTo((c.a.x * TILE - camX) * k, (c.a.y * TILE - camY) * k);
-        b.lineTo(((c.a.x + (c.b.x - c.a.x) * (w < 1 ? u : 1)) * TILE - camX) * k, ((c.a.y + (c.b.y - c.a.y) * (w < 1 ? u : 1)) * TILE - camY) * k);
-        b.stroke();
-      }
-      b.lineCap = 'butt';
-    }
+    // Le mauvais : tout se referme, et le premier change de place.
+    this.zaps.push({ a, b: box, t: 0 });
+    this.late(3, box);
+    this.s.shake(0.1);
+    moveSfx('electric', 'thunder-shock');
+    this.s.toast('Bzzt ! Les verrous se referment… et l’interrupteur a bougé');
+    this.hide();
   }
   things(): { y: number; draw(v: View): void }[] {
-    return this.plugs.map((p) => ({
-      y: p.y,
-      draw: (v: View) => {
-        shade(v, p.x, p.y, 0.9, 0.25);
-        blit(v, this.s.atlas, CAMP_PROPS.pc, p.x, p.y, p.hot > 0 ? Math.round(Math.sin(this.t * 40)) : 0);
-        if (p.hot > 0) gauge(v, p.x, p.y - 2.2, 1 - p.hot / p.dur, p.hot / p.dur > 0.65 ? '#ff5a3a' : '#ffe85a', 22);
-      },
-    }));
+    return [
+      ...this.boxes.filter((p) => p.ok).map((p) => ({
+        y: p.y,
+        draw: (v: View) => {
+          shade(v, p.x, p.y, 0.9, 0.25);
+          blit(v, this.s.atlas, CAMP_PROPS.pc, p.x, p.y, this.found && p === this.boxes[this.first] ? Math.round(Math.sin(this.t * 30)) : 0);
+          // (Fouillée, vide : un rond gris au pied, pour ne pas y revenir.)
+          if (p.seen) ring(v, p.x, p.y + 0.1, 0.6, 'rgba(150,150,170,0.85)', 1);
+        },
+      })),
+      ...this.lamps.map((l) => ({ y: l.y, draw: (v: View) => blit(v, this.s.atlas, LAMP, l.x, l.y) })),
+    ];
   }
   glow(v: View): void {
     const { b, camX, camY, k } = v;
-    for (const p of this.plugs) if (p.hot > 0) ring(v, p.x, p.y, 1.3 + 0.25 * ((this.t * 2) % 1), `rgba(255,232,90,${1 - ((this.t * 2) % 1)})`, 2);
-    for (const c of this.arcs) {
-      if (c.t < WARN) continue;
-      // L'éclair : une ligne brisée, refaite à chaque image.
+    // Les lampes allumées : une par circuit fermé.
+    this.lamps.forEach((l, n) => {
+      if (n >= this.s.score) return;
+      const g = b.createRadialGradient((l.x * TILE - camX) * k, ((l.y - 2.4) * TILE - camY) * k, 0, (l.x * TILE - camX) * k, ((l.y - 2.4) * TILE - camY) * k, 2.2 * TILE * k);
+      g.addColorStop(0, 'rgba(255,240,150,0.75)');
+      g.addColorStop(1, 'rgba(255,240,150,0)');
+      b.fillStyle = g;
+      b.fillRect(((l.x - 2.2) * TILE - camX) * k, ((l.y - 4.6) * TILE - camY) * k, 4.4 * TILE * k, 4.4 * TILE * k);
+    });
+    if (this.found) {
+      const p = this.boxes[this.first];
+      ring(v, p.x, p.y, 1.1 + 0.2 * ((this.t * 2) % 1), `rgba(255,232,90,${1 - ((this.t * 2) % 1)})`, 2);
+    }
+    for (const z of this.zaps) {
       for (const [w, s] of [[5, 'rgba(255,210,40,0.55)'], [2, '#fffbe0']] as const) {
         b.strokeStyle = s;
         b.lineWidth = w * k;
         b.beginPath();
-        const n = 12;
+        const n = 8;
         for (let i = 0; i <= n; i++) {
-          const j = i === 0 || i === n ? 0 : 0.5;
-          const [x, y] = [c.a.x + ((c.b.x - c.a.x) * i) / n + rand(-j, j), c.a.y - 0.4 + ((c.b.y - c.a.y) * i) / n + rand(-j, j)];
+          const j = i === 0 || i === n ? 0 : 0.4;
+          const [x, y] = [z.a.x + ((z.b.x - z.a.x) * i) / n + rand(-j, j), z.a.y - 0.8 + ((z.b.y - z.a.y) * i) / n + rand(-j, j)];
           if (i) b.lineTo((x * TILE - camX) * k, (y * TILE - camY) * k);
           else b.moveTo((x * TILE - camX) * k, (y * TILE - camY) * k);
         }
@@ -234,12 +245,6 @@ export class Panne extends Game {
       }
     }
   }
-}
-/** La distance d'un point au segment ab. */
-function segment(p: Pt, a: Pt, b: Pt): number {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const u = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-  return Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u);
 }
 
 // ── Poison : la potion ──

@@ -241,6 +241,8 @@ export interface Stage {
   readonly sheet: TrialSheet;
   readonly world: WorldMap;
   readonly field: Field;
+  /** Un enclos tout fait dans l'habitat (le pré clos de la ferme), et sa porte ; sinon, la règle bâtit le sien. */
+  readonly pen: { x: number; y: number; w: number; h: number; gate: { x: number; y: number } } | null;
   /** Le référent, là où il se tient dans l'habitat (ou dans la salle). */
   readonly keeper: Actor;
   readonly player: Actor;
@@ -297,9 +299,11 @@ export abstract class Game {
   /**
    * Le référent flâne autour de son poste pendant qu'on joue (21 décembre 2026, retour du joueur : « faut faire genre ils se
    * baladent un peu de manière aléatoire dans le jeu ») : quelques pas, une pause, ailleurs. Un jeu où il sert reste `roam`
-   * à false (Drattak souffle de son nid).
+   * à false (Drattak souffle de son nid). Plus d'office depuis que les jeux se jouent sur place (21 décembre 2026, « les
+   * Pokémon qui donnent des missions, qu'ils soient placés de manière stratégique, qui bougent pas forcément beaucoup ») :
+   * le référent reste à son poste.
    */
-  roam = true;
+  roam = false;
   private strolling: { home: Pt | null; to: Pt | null; wait: number } = { home: null, to: null, wait: 1.5 };
   private stroll(dt: number): void {
     const k = this.s.keeper;

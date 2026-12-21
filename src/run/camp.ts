@@ -77,7 +77,7 @@ import { MH as PLAN_H, MW as PLAN_W, paintPlan, type Region } from '../ui/worldp
 // sur 116 × 96 cases), des aménagements payés en Baies en plus du bois, de la
 // pierre et des vivres, et un camp qui s'agrandit sur la forêt.
 
-export type Station = 'start' | 'team' | 'builder' | 'missions' | 'quests' | 'lore' | 'moves' | 'upgrades' | 'items' | 'online' | 'garden' | 'craft' | 'visitor' | 'recruit' | 'feats' | 'map' | 'temple' | 'trial';
+export type Station = 'start' | 'team' | 'builder' | 'missions' | 'quests' | 'lore' | 'moves' | 'upgrades' | 'items' | 'online' | 'garden' | 'craft' | 'visitor' | 'recruit' | 'feats' | 'map' | 'temple' | 'trial' | 'dig';
 
 export const STATIONS: Record<Station, { id: number; type: string; title: string; kicker: string; intro: string }> = {
   start: {
@@ -220,6 +220,15 @@ export const STATIONS: Record<Station, { id: number; type: string; title: string
     type: 'normal',
     title: 'Épreuve',
     kicker: 'le gardien de l’habitat',
+    intro: '',
+  },
+  // Le mineur de la Mine de fer (21 décembre 2026, retour du joueur sur la fouille : « je vois pas où c'est, le truc de
+  // fossile ») : Galeking, devant la bouche de la mine, propose la fouille (ui/mining.ts).
+  dig: {
+    id: 306,
+    type: 'steel',
+    title: 'La fouille',
+    kicker: 'la Mine de fer',
     intro: '',
   },
 };
@@ -572,11 +581,13 @@ export class Camp {
   arch: Spot | null = null;
   /** La bouche de la Mine de fer, où l'on fouille (ui/mining.ts). */
   dig: Spot | null = null;
-  /**
-   * Où chaque référent ouvre son passage, à deux pas de lui (21 décembre 2026, retour du joueur : « tu parles au Pokémon, il
-   * ouvre le portail, et après t'as juste à rentrer dedans ») : une case libre et en vue, que rien d'autre ne prend.
-   */
-  gates = new Map<PokeType, Spot>();
+  /** La bouche de la grotte de Grolem : Grolem l'ouvre, on y entre (main.ts, `gate`). */
+  cave: Spot | null = null;
+  /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts). */
+  pen: { x: number; y: number; w: number; h: number; gate: Spot } | null = null;
+  /** Les arbres à baies du potager de la ferme (valley.ts, berryPatch), et leurs planches d'Essentials. */
+  private orchard: { x: number; y: number; berry: string; phase: number }[] = [];
+  private berrySheets = new Map<string, HTMLImageElement>();
   /** Les mannequins du Tatami qu'aucun habitant ne frappe (pied, en cases). */
   private idleDummies: Spot[] = [];
   /** Les habitats bâtis du vallon (leur centre, en cases, et leur nom), pour le plan du Repaire (planMarks). */
@@ -678,7 +689,9 @@ export class Camp {
     this.hole = null;
     this.arch = null;
     this.dig = null;
-    this.gates.clear();
+    this.cave = null;
+    this.pen = null;
+    this.orchard = [];
     this.idleDummies = [];
     this.atFerry = -1;
     this.crossing = null;
@@ -1490,14 +1503,17 @@ export class Camp {
     this.hole = valleyHomes.find((h) => h.hole)?.hole ?? null;
     this.arch = valleyHomes.find((h) => h.arch)?.arch ?? null;
     this.dig = valleyHomes.find((h) => h.dig)?.dig ?? null;
-    this.gates.clear();
-    for (const h of valleyHomes) {
-      if (!h.trial) continue;
-      posts.push(['trial', h.trial, 0, 1 + HABITATS.indexOf(h.habitat)]);
-      // (À droite et un peu en dessous du référent : on le voit s'ouvrir en lui parlant. La tombe a son trou, Noctali son arche.)
-      const t = h.habitat.type as PokeType;
-      if (t !== 'psychic' && t !== 'dark' && t !== 'ghost' && t !== 'fighting' && t !== 'fire') this.gates.set(t, place.freeSpot(Math.floor(h.trial.x) + 2, Math.floor(h.trial.y) + 1, 4));
-    }
+    this.cave = valleyHomes.find((h) => h.cave)?.cave ?? null;
+    this.pen = valleyHomes.find((h) => h.pen)?.pen ?? null;
+    this.orchard = (valleyHomes.find((h) => h.orchard)?.orchard ?? []).map((t, i) => ({ ...t, phase: (i * 0.37) % 1 }));
+    for (const { berry } of this.orchard)
+      if (!this.berrySheets.has(berry))
+        void loadImage(`/game/assets/essentials/berries/berrytree_${berry}.png`)
+          .then((img) => this.berrySheets.set(berry, img))
+          .catch(() => {});
+    for (const h of valleyHomes) if (h.trial) posts.push(['trial', h.trial, 0, 1 + HABITATS.indexOf(h.habitat)]);
+    // (À droite de la bouche, un peu devant : on le voit en arrivant de l'escalier.)
+    if (this.dig) posts.push(['dig', place.freeSpot(Math.floor(this.dig.x) + 2, Math.floor(this.dig.y) + 1, 3), 0]);
     for (const [station, spot, rest, arg] of posts) {
       const news = document.createElement('div');
       news.className = 'room-label camp-news';
@@ -2291,6 +2307,23 @@ export class Camp {
     for (const bed of this.beds) out.push({ y: bed.y * TILE, draw: (b, camX, camY, k) => this.drawBed(b, camX, camY, k, bed, time) });
     // Les tables juste devant l'auvent (son pied), sinon il les recouvre.
     for (const st of this.stalls) out.push({ y: st.y * TILE + 1, draw: (b, camX, camY, k) => this.drawStall(b, camX, camY, k, st, time) });
+    // Les arbres à baies du potager : mûrs, balancés lentement (la rangée du bas de leur planche, à demi-échelle, comme en run).
+    for (const t of this.orchard) {
+      const sheet = this.berrySheets.get(t.berry);
+      if (!sheet) continue;
+      out.push({
+        y: (t.y + 1) * TILE,
+        draw: (b, camX, camY, k) => {
+          const [w, h] = [16 * k, 32 * k];
+          const [cx, foot] = [(t.x + 0.5) * TILE, (t.y + 1) * TILE];
+          b.fillStyle = 'rgba(16,24,12,0.28)';
+          b.beginPath();
+          b.ellipse(Math.round((cx - camX) * k), Math.round((foot - 1 - camY) * k), 6 * k, 2.5 * k, 0, 0, Math.PI * 2);
+          b.fill();
+          b.drawImage(sheet, (Math.floor(time * 1.6 + t.phase * 4) % 4) * 32, 3 * 64, 32, 64, Math.round((cx - camX) * k - w / 2), Math.round((foot - camY) * k - h + k), Math.round(w), Math.round(h));
+        },
+      });
+    }
     for (const d of this.idleDummies) out.push({ y: d.y * TILE, draw: (b, camX, camY, k) => drawDummy(b, Math.round((d.x * TILE - camX) * k), Math.round((d.y * TILE - camY) * k), k, 0) });
     for (const f of this.talkers) {
       const m = f.dummy;

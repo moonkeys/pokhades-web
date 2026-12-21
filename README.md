@@ -2185,6 +2185,36 @@ Retour du joueur sur la première version : « les jeux sont pas très jouables 
 - Essayé à la manette simulée sous `?debug` : le troupeau rentré en une minute par un robot, les ballons en 40 s, les voleurs en
   36 s sans les gardes (un robot qui les ignore perd ses trois cœurs). La fiche, le cercle, l'étoile et l'arche aussi.
 
+## Sur place, la grande ferme, les verrous et Galeking (21 décembre 2026, le soir)
+
+Troisième retour du joueur dans la journée : « ouvre le passage, je veux pas ça, c'est trop chelou », « je veux pas me téléporter
+dans un autre endroit, c'est pas l'intérêt du jeu, pour l'immersion », « tu enlèves tous les portails qui apparaissent sur le sol »,
+« à part certains biomes où ça se convient bien parce qu'il y a un portail ». Le passage du matin (section suivante) est défait :
+
+- **Sur place** (`HabitatTrial.start`, `GAMES[…].room`, `inRoom`) : douze jeux se jouent autour du référent du Repaire
+  (`Camp.keeper`), dans sa zone (`valleyZone` ; le Lagon et la Banquise débordent sur la plage et la mer), au grand jour
+  (`HabitatTrial.light`, `Renderer.dawn`, rétabli). On arrête en sortant de l'habitat (`AWAY`, 1,6 s d'avertissement). Les
+  référents ne bougent plus, même en jeu (`Game.roam` à false d'office).
+- **Les vraies entrées** gardent leur salle : la tombe (le trou de Mentali), le noir (l'arche de Noctali, tourbillon violet
+  `drawGate`, à l'aller comme au retour), la grotte de Grolem (sa bouche, `ValleyHome.cave`, `Camp.cave`). On en remonte en se
+  tenant à l'entrée (`HOME`). `render/portal.ts` et `Camp.gates` sont retirés.
+- **La ferme** (`valley.ts`, `normal`, `berryPatch`) prend tout l'ouest jusqu'au bord de la carte et au sanctuaire de Noctali
+  (`more: [-65, 34, -47, 77]`) : le potager d'arbres à baies d'Essentials (`ValleyHome.orchard`, dessinés par `Camp.extras`
+  avec les planches des runs), la bergerie de barrière blanche (`ValleyHome.pen`, porte à l'est), le grand pré, la chaumière du
+  fermier. Le puits et la hutte ronde (le « kiosque ») sont retirés.
+- **Le troupeau** (`Troupeau`, trials/meadows.ts) se joue dans la bergerie du décor (`Stage.pen`). Les moutons bêlent, se
+  débattent sur le dos (`GRIP`, une jauge), dorment moins à chaque palier. Au 2ᵉ rentré, Moumouflon (832) vise et charge
+  (`AIM`, `CHARGE`, `DAZE`) ; au 4ᵉ, Mastouffe (508) court après qui porte et réveille les assommés (`HOUND`). Trois cœurs.
+- **Les verrous de la Centrale** (`Verrous`, trials/works.ts) remplacent la panne : le casse-tête de l'arène de Carmin, deux
+  interrupteurs dans quinze bornes, le second contre le premier ; trois lampes en 2 min.
+- **Galeking** (306, poste `dig`, camp.ts) tient la Mine de fer avec sa fiche (`meetDigger`, main.ts ; `TrialCard.limit` pour
+  les parois au lieu du temps) ; entrer dans la mine l'ouvre aussi. L'écran de fouille est agrandi.
+- **Des formes finales** pour les référents (`TRIAL_NPCS`) : Magnézone, Élekable, Libégon, Mélodelfe ; `TRIAL_EXTRAS` fait
+  importer Moumouflon et Mastouffe.
+- Essayé sous `?debug` : le troupeau dans la ferme (un mouton porté à la bergerie, la charge de Moumouflon qui coûte un cœur,
+  l'arrêt en sortant de l'habitat), les onze autres jeux lancés sur place, la grotte de Grolem aller-retour, l'arche de Noctali,
+  les trois verrous, la fiche de Galeking et la fouille. `tsc` et `vite build` passent.
+
 ## On entre à pied, et la Mine de fer (21 décembre 2026)
 
 Retour du joueur sur « Les jeux de l'autre côté » : « j'aime pas le fait de se téléporter », « tu parles au Pokémon, après il ouvre

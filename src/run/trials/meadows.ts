@@ -13,16 +13,27 @@ const WATER = ['#e8fbff', '#9fe0ff', '#4fb0f0'];
 // ── Normal : le troupeau ──
 
 const SHEEP = 831;
+/** Le bélier : Moumouflon, l'évolution de Moumouton. Puis le chien de berger : Mastouffe. */
+const RAM = 832;
+const DOG = 508;
 const FLOCK = 6;
-/** L'enclos : sept cases sur cinq, au nord du référent, ouvert de trois cases au sud. */
+/** L'enclos qu'on bâtit quand l'habitat n'en a pas : sept cases sur cinq, au nord du référent, ouvert de trois cases au sud. */
 const PEN = { w: 7, h: 5, gate: 3, up: 7 } as const;
 /** Ils fuient qui approche à moins de `SCARE` cases, à ce pas ; le joueur en fait 9,4. Un dash les affole plus loin. */
 const SCARE = 3.2;
 const FLEE = 6.4;
 const STROLL = 1.5;
-/** Assommé, il dort tant de secondes, puis se relève et file. Porté, il pèse : on marche à ce pas. */
+/** Assommé, il dort tant de secondes (moins à chaque palier), puis se relève et file. */
 const KO = 7;
 const HIT = 1.35;
+/** Porté, il se débat : il saute du dos au bout de tant de secondes (moins à chaque palier). */
+const GRIP = 9;
+/** Le bélier : il vise (s), fonce à ce pas, puis reste étourdi (s). */
+const AIM = 0.75;
+const CHARGE = 11.5;
+const DAZE = 1.4;
+/** Le chien : son pas (le joueur fait 9,4 ; chargé, un peu moins). */
+const HOUND = 6.2;
 
 interface Sheep {
   a: Actor;
@@ -34,36 +45,70 @@ interface Sheep {
   home: boolean;
   /** Assommé : les secondes de sommeil qui restent (0 : debout). */
   ko: number;
+  /** Le prochain « Bêê ! » (il ne bêle pas à chaque pas). */
+  bleat: number;
+}
+/** Ceux qui défendent le troupeau : le bélier qui charge, le chien qui mord et réveille les assommés. */
+interface Guard {
+  a: Actor;
+  kind: 'ram' | 'dog';
+  state: 'roam' | 'aim' | 'charge' | 'daze' | 'ko';
+  t: number;
+  /** La charge : sa direction. */
+  vx: number;
+  vy: number;
+  to: Pt;
+  /** Coups reçus : deux, et il tombe K.O. */
+  hits: number;
 }
 /**
- * On ne les attrape pas, on les pousse (21 décembre 2026, refait : « impossible à jouer », « faudrait que la ferme soit plus
- * grande ») : six Moumouton se baladent au hasard dans un grand pré, de l'autre côté ; un enclos de barrières, ouvert au sud
- * seulement. Un mouton fuit droit devant soi : il faut passer derrière lui. Tous rentrés, c'est gagné.
+ * Le troupeau (18 décembre 2026 ; refait le 21 : « impossible à jouer ») : Moumouton se baladent dans le pré ; on les rentre à
+ * l'enclos. Un mouton fuit droit devant soi : on peut le pousser. Ou bien on l'assomme (« tu tapes le mouton, il est KO,
+ * sprite du KO, et après tu peux le porter avec ton Pokémon ») : une attaque ou un dash l'endort (sa pose Sleep de PMD) ;
+ * [E] le charge sur son dos ; on le pose en entrant dans l'enclos.
  *
- * Ou bien on l'assomme (le soir même : « tu tapes le mouton, il est KO, sprite du KO, et après tu peux le porter avec ton
- * Pokémon, et tu le ramènes dans l'enclos ; ça pourrait être plus fun ») : une attaque ou un dash dans un mouton l'endort (sa
- * pose Sleep de PMD) ; [E] le charge sur son dos ; on le pose en entrant dans l'enclos. Pousser reste possible.
+ * Sur place, au pré clos de la ferme (21 décembre 2026, troisième retour : « le jeu soit sur la zone de gauche que tu as
+ * améliorée ») : l'enclos est celui du décor (Stage.pen), sa porte à l'est. Et ça se corse au fil des moutons (« au fur et à
+ * mesure, les moutons qui nous attaquent, ou les évolutions de moutons, un Pokémon berger qui nous attaque… en fonction des
+ * niveaux ; là, t'as juste à courir, il y a très peu de réactions du mouton ») :
+ *  - les moutons bêlent quand on approche, se débattent sur le dos (on n'a que quelques secondes), dorment moins longtemps ;
+ *  - au deuxième rentré, Moumouflon arrive : il vise, puis charge en ligne droite ; touché, un cœur, et l'on lâche son
+ *    mouton. Après sa charge, il reste étourdi : c'est le moment de l'assommer ;
+ *  - au quatrième, Mastouffe, le chien de berger : il court après qui porte un mouton, mord, et réveille les assommés.
  */
 export class Troupeau extends Game {
   private flock: Sheep[] = [];
-  /** Le coin nord-ouest de l'enclos (cases entières). */
-  private pen = { x: 0, y: 0 };
+  private guards: Guard[] = [];
+  /** Le coin nord-ouest de l'enclos (cases entières), sa taille. */
+  private pen: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: PEN.w, h: PEN.h };
+  /** Sa porte, où l'on vise. */
+  private gate: Pt = { x: 0, y: 0 };
+  /** Les barrières qu'on a posées (l'enclos bâti) ; rien quand l'habitat a le sien. */
   private fence: number[] = [];
+  /** Le palier : 0, puis 1 (le bélier), puis 2 (le chien). */
+  private level = 0;
 
   begin(): void {
+    const { field, keeper, world, pen } = this.s;
+    if (pen) {
+      this.pen = { x: pen.x, y: pen.y, w: pen.w, h: pen.h };
+      this.gate = { ...pen.gate };
+    } else this.build();
+    void world;
+    for (let i = 0; i < FLOCK; i++) {
+      let at = field.spot({ from: [this.gate, keeper, this.me, ...this.flock.map((f) => f.a)], gap: 4, near: this.gate, min: 8, max: 20 });
+      // (Pas dans l'enclos, ni au potager de baies, derrière sa barrière, au nord de la bergerie.)
+      const bad = (p: Pt) => this.inside(p) || (!!pen && p.y < this.pen.y);
+      for (let k = 0; k < 12 && bad(at); k++) at = field.spot({ from: [this.gate, keeper, this.me], gap: 4, near: this.gate, min: 8, max: 22 });
+      this.flock.push({ a: this.cast(SHEEP, at, pick([0, 2, 4, 6]), ['Sleep']), to: at, wait: rand(0, 2), panic: 0, home: false, ko: 0, bleat: rand(0, 2) });
+    }
+  }
+  /** L'enclos de barrières blanches, bâti au nord du référent (l'ancien terrain, ou un habitat sans pré clos). */
+  private build(): void {
     const { field, keeper, world } = this.s;
-    this.pen = { x: Math.floor(keeper.x) - Math.floor(PEN.w / 2), y: Math.floor(keeper.y) - PEN.up - PEN.h };
-    // La barrière barre (le joueur aussi la contourne) ; la porte est au milieu du côté sud. Dedans et devant, on dégage
-    // l'herbe haute et les touffes : un mouton rentré se voit, et la porte aussi. (Le pré est refait à chaque jeu.)
+    this.pen = { x: Math.floor(keeper.x) - Math.floor(PEN.w / 2), y: Math.floor(keeper.y) - PEN.up - PEN.h, w: PEN.w, h: PEN.h };
     const { x: x0, y: y0 } = this.pen;
-    const clear = (x: number, y: number) => x >= x0 - 1 && x <= x0 + PEN.w && y >= y0 - 1 && y <= y0 + PEN.h + 2;
-    world.flat = world.flat.filter((f) => !clear(f.x, f.y));
-    // (Les touffes posées en décor aussi ; pas ce qui barre sa case, un rocher : la case resterait barrée, sans rien dessus.)
-    world.objects = world.objects.filter((o) => {
-      const [x, y] = [Math.floor(o.x / TILE), Math.floor((o.y - 2) / TILE)];
-      return !clear(x, y) || !!world.blocked[y * world.w + x];
-    });
-    for (let y = y0 - 1; y <= y0 + PEN.h + 2; y++) for (let x = x0 - 1; x <= x0 + PEN.w; x++) world.tall[y * world.w + x] = world.hide[y * world.w + x] = 0;
+    this.gate = { x: x0 + PEN.w / 2, y: y0 + PEN.h - 0.4 };
     for (let x = x0; x < x0 + PEN.w; x++)
       for (let y = y0; y < y0 + PEN.h; y++) {
         const edge = x === x0 || x === x0 + PEN.w - 1 || y === y0 || y === y0 + PEN.h - 1;
@@ -75,26 +120,23 @@ export class Troupeau extends Game {
           field.cut(i);
         } else field.add(i);
       }
-    for (let i = 0; i < FLOCK; i++) {
-      const at = field.spot({ from: [this.mid, keeper, this.me, ...this.flock.map((f) => f.a)], gap: 4, near: this.mid, min: 9, max: 20 });
-      this.flock.push({ a: this.cast(SHEEP, at, pick([0, 2, 4, 6]), ['Sleep']), to: at, wait: rand(0, 2), panic: 0, home: false, ko: 0 });
-    }
   }
   end(): void {
     for (const i of this.fence) this.s.world.blocked[i] = 0;
   }
   private get mid(): Pt {
-    return { x: this.pen.x + PEN.w / 2, y: this.pen.y + PEN.h / 2 };
+    return { x: this.pen.x + this.pen.w / 2, y: this.pen.y + this.pen.h / 2 };
   }
   private inside(p: Pt): boolean {
-    return p.x > this.pen.x + 1 && p.x < this.pen.x + PEN.w - 1 && p.y > this.pen.y + 1.2 && p.y < this.pen.y + PEN.h - 0.6;
+    return p.x > this.pen.x + 1 && p.x < this.pen.x + this.pen.w - 1 && p.y > this.pen.y + 1.2 && p.y < this.pen.y + this.pen.h - 0.6;
   }
-  /** Celui qu'on porte. */
+  /** Celui qu'on porte, et ce qu'il tiendra encore sur le dos. */
   private held: Sheep | null = null;
+  private grip = 0;
   /** Le coup part une fois par pression (une attaque, [E]). */
   private swing = 0;
   private knock(f: Sheep): void {
-    f.ko = KO;
+    f.ko = KO - this.level * 1.5;
     f.panic = 0;
     f.a.moving = false;
     f.a.setPose(['Sleep', 'Hurt']);
@@ -109,6 +151,26 @@ export class Troupeau extends Game {
     f.a.perch = 0;
     f.a.setPose(['Idle']);
     f.panic = 0.9;
+    this.say(f.a, 'Bêê !');
+  }
+  /** On lâche celui qu'on porte : il tombe, encore K.O. un instant (ou réveillé, s'il s'est débattu). */
+  private drop(awake: boolean): void {
+    const h = this.held;
+    if (!h) return;
+    this.held = null;
+    h.a.perch = 0;
+    h.a.y += 0.4;
+    if (awake) this.wake(h);
+    else h.ko = 1.5;
+  }
+  /** Un palier de plus : quelqu'un vient défendre le troupeau. */
+  private arrive(kind: Guard['kind']): void {
+    const at = this.s.field.spot({ from: [this.me, this.gate], gap: 7, near: this.me, min: 9, max: 16 });
+    const a = this.cast(kind === 'ram' ? RAM : DOG, at, 0, ['Sleep', 'Walk']);
+    this.guards.push({ a, kind, state: 'roam', t: rand(1, 2), vx: 0, vy: 0, to: at, hits: 0 });
+    this.burst(at, ['#ffffff', '#f4ecd8', '#d8ccb0'], 14);
+    this.s.toast(kind === 'ram' ? 'Moumouflon défend le troupeau : gare à sa charge !' : 'Mastouffe, le chien de berger, arrive !', kind === 'ram' ? 'LE BÉLIER' : 'LE BERGER');
+    sfx('alert');
   }
   step(dt: number, raw: InputSample): void {
     const { field } = this.s;
@@ -116,42 +178,68 @@ export class Troupeau extends Game {
     const scare = dashing ? SCARE * 1.8 : SCARE;
     this.swing = Math.max(0, this.swing - dt);
     const press = (raw.move >= 0 || raw.interact) && this.swing <= 0;
-    // Porté : sur le dos du joueur ; en entrant dans l'enclos, on le pose. [E] ailleurs : on le lâche, toujours endormi.
+    // Les paliers, au fil des moutons rentrés.
+    const level = this.s.score >= 4 ? 2 : this.s.score >= 2 ? 1 : 0;
+    if (level > this.level) {
+      this.level = level;
+      this.arrive(level === 1 ? 'ram' : 'dog');
+    }
+    // Porté : sur le dos du joueur, il se débat ; en entrant dans l'enclos (ou contre sa porte), on le pose.
     const h = this.held;
     if (h) {
       [h.a.x, h.a.y, h.a.prevX, h.a.prevY] = [this.me.x, this.me.y + 0.05, this.me.prevX, this.me.prevY + 0.05];
       h.a.perch = 15;
       h.a.dir = this.me.dir;
       h.ko = KO;
-      if (this.inside(this.me) || dist(this.me, this.mid) < 1.6) {
+      this.grip -= dt;
+      // (Il gigote, à la fin.)
+      if (this.grip < 2.5) h.a.x += Math.sin(this.t * 40) * 0.08;
+      if (this.inside(this.me) || dist(this.me, this.gate) < 1.4) {
         this.held = null;
         h.a.perch = 0;
-        h.a.x = clamp(this.me.x, this.pen.x + 1.5, this.pen.x + PEN.w - 1.5);
-        h.a.y = clamp(this.me.y, this.pen.y + 1.6, this.pen.y + PEN.h - 1);
+        h.a.x = clamp(this.me.x, this.pen.x + 1.5, this.pen.x + this.pen.w - 1.5);
+        h.a.y = clamp(this.me.y, this.pen.y + 1.6, this.pen.y + this.pen.h - 1);
         h.ko = 1.2;
+      } else if (this.grip <= 0) {
+        this.drop(true);
+        sfx('flee');
       } else if (press) {
         this.swing = 0.3;
-        this.held = null;
-        h.a.perch = 0;
+        this.drop(false);
         sfx('click');
       }
     }
+    const guard = this.guards.filter((g) => g.state !== 'ko' && dist(g.a, this.me) < HIT + 0.2).sort((p, q) => dist(p.a, this.me) - dist(q.a, this.me))[0];
     const near = this.held ? null : this.flock.filter((f) => !f.home && dist(f.a, this.me) < HIT).sort((p, q) => dist(p.a, this.me) - dist(q.a, this.me))[0];
-    this.ask = this.held ? 'Porte-le dans l’enclos · [E] le poser' : near ? (near.ko > 0 ? '[E] Le porter' : '[E] ou attaque : l’assommer') : '';
-    if (near && press) {
+    this.ask = this.held ? 'Porte-le dans l’enclos, vite : il se débat · [E] le poser' : near ? (near.ko > 0 ? '[E] Le porter' : '[E] ou attaque : l’assommer') : guard ? 'Attaque : assomme-le' : '';
+    if (guard && press && !near) {
+      this.swing = 0.3;
+      this.me.playAction(['Attack'], 0);
+      this.strike(guard);
+    } else if (near && press) {
       this.swing = 0.3;
       if (near.ko > 0) {
         this.held = near;
+        this.grip = GRIP - this.level * 2;
         sfx('confirm');
       } else {
         this.me.playAction(['Attack'], 0);
         this.knock(near);
       }
     }
+    this.herd(dt, dashing, scare);
+    for (const g of this.guards) this.defend(g, dt, dashing);
+    void field;
+  }
+  /** Les moutons : ils broutent, fuient, dorment, bêlent. */
+  private herd(dt: number, dashing: boolean, scare: number): void {
+    const { field } = this.s;
+    const flee = FLEE * (1 + this.level * 0.12);
     for (const f of this.flock) {
       const a = f.a;
       const d = dist(a, this.me);
       if (f === this.held) continue;
+      f.bleat -= dt;
       if (f.ko > 0) {
         // (Un dash ne réveille pas : il dort, on le ramasse.)
         if ((f.ko -= dt) <= 0) this.wake(f);
@@ -167,7 +255,13 @@ export class Troupeau extends Game {
         continue;
       }
       f.panic = Math.max(0, f.panic - dt);
-      if (d < scare && !f.home) f.panic = dashing ? 0.9 : 0.4;
+      if (d < scare && !f.home) {
+        if (f.panic <= 0 && f.bleat <= 0) {
+          this.say(a, 'Bêê !');
+          f.bleat = rand(2.5, 4);
+        }
+        f.panic = dashing ? 0.9 : 0.4;
+      }
       if (f.panic > 0) {
         // Droit devant soi, un peu de travers, un peu vers les autres ; contre un bord, la direction libre la plus proche.
         const u = Math.max(0.01, d);
@@ -186,7 +280,7 @@ export class Troupeau extends Game {
           const o = Math.abs(((g - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
           if (o < off && field.has(a.x + Math.cos(g) * 0.9, a.y + Math.sin(g) * 0.9)) [best, off] = [g, o];
         }
-        const pace = FLEE * (d < 1.6 ? 1.2 : 1);
+        const pace = flee * (d < 1.6 ? 1.2 : 1);
         this.walk(a, Math.cos(best) * pace * dt, Math.sin(best) * pace * dt);
         f.to = { x: a.x, y: a.y };
         f.wait = rand(0.3, 1.2);
@@ -203,6 +297,117 @@ export class Troupeau extends Game {
       if (!f.home && this.inside(a)) this.enter(f);
     }
   }
+  /** Un coup sur un gardien : étourdi, il tombe du premier ; sinon, au deuxième. */
+  private strike(g: Guard): void {
+    g.hits++;
+    g.a.flash = { color: '#ffffff', t: 0.2, dur: 0.2, alpha: 0.9 };
+    sfx('hit');
+    if (g.state !== 'daze' && g.hits < 2) {
+      g.a.playAction(['Hurt'], 0);
+      this.say(g.a, 'Grr !', '#ff9a7a');
+      return;
+    }
+    g.state = 'ko';
+    g.t = 4.5;
+    g.hits = 0;
+    g.a.moving = false;
+    g.a.setPose(['Sleep', 'Hurt']);
+    this.burst({ x: g.a.x, y: g.a.y - 0.6 }, ['#ffe27a', '#ffffff', '#ffd040'], 12, 0.8);
+    this.say(g.a, 'K.O. !', '#ffe27a');
+    this.s.shake(0.15);
+  }
+  /** Touché par un gardien : un cœur, et l'on lâche son mouton. */
+  private bitten(g: Guard): void {
+    if (!this.hurt()) return;
+    this.say(this.me, g.kind === 'ram' ? 'Bam !' : 'Ouaf !', '#ff8a6a');
+    if (this.held) this.drop(false);
+    const d = Math.max(0.01, dist(g.a, this.me));
+    this.s.field.slide(this.me, ((this.me.x - g.a.x) / d) * 1.2, ((this.me.y - g.a.y) / d) * 1.2);
+  }
+  private defend(g: Guard, dt: number, dashing: boolean): void {
+    const a = g.a;
+    const d = dist(a, this.me);
+    g.t -= dt;
+    if (g.state === 'ko') {
+      a.moving = false;
+      if (g.t <= 0) {
+        g.state = 'roam';
+        g.t = 1.5;
+        a.setPose(['Idle']);
+      }
+      return;
+    }
+    // Un dash en plein dedans, pendant qu'il est étourdi : à terre.
+    if (dashing && d < 1 && g.state === 'daze') return this.strike(g);
+    if (g.kind === 'ram') {
+      if (g.state === 'aim') {
+        a.moving = false;
+        a.dir = dirFromVector(this.me.x - a.x, this.me.y - a.y);
+        if (g.t <= 0) {
+          g.state = 'charge';
+          g.t = 0.9;
+          const u = Math.max(0.01, d);
+          [g.vx, g.vy] = [(this.me.x - a.x) / u, (this.me.y - a.y) / u];
+          sfx('dash');
+        }
+        return;
+      }
+      if (g.state === 'charge') {
+        const bump = this.walk(a, g.vx * CHARGE * dt, g.vy * CHARGE * dt);
+        if (d < 0.85) this.bitten(g);
+        // Un mouton sur son chemin est bousculé, rien de plus.
+        if (bump || g.t <= 0) {
+          g.state = 'daze';
+          g.t = DAZE;
+          a.moving = false;
+          a.playAction(['Hurt'], 0);
+          this.say(a, '@_@', '#ffe27a');
+          if (bump) this.s.shake(0.1);
+        }
+        return;
+      }
+      if (g.state === 'daze') {
+        a.moving = false;
+        if (g.t <= 0) [g.state, g.t] = ['roam', rand(1.2, 2.4)];
+        return;
+      }
+      // Il broute près du troupeau ; on approche à moins de sept cases, il baisse la tête et vise.
+      if (d < 7 && g.t <= 0) {
+        g.state = 'aim';
+        g.t = AIM;
+        a.flash = { color: '#ff5a3a', t: AIM, dur: AIM, alpha: 0.5 };
+        this.say(a, '!', '#ff5a3a');
+        return;
+      }
+      this.wander(g, dt, 2);
+      return;
+    }
+    // Le chien : il court après qui porte un mouton ; sinon, il va réveiller les assommés.
+    if (g.state === 'daze') g.state = 'roam';
+    const sleeper = this.flock.filter((f) => f !== this.held && !f.home && f.ko > 0).sort((p, q) => dist(p.a, a) - dist(q.a, a))[0];
+    const target: Pt | null = this.held ? this.me : sleeper ? sleeper.a : null;
+    if (!target) return this.wander(g, dt, 2.4);
+    const td = Math.max(0.01, dist(a, target));
+    this.walk(a, ((target.x - a.x) / td) * HOUND * dt, ((target.y - a.y) / td) * HOUND * dt);
+    if (this.held && d < 0.8) this.bitten(g);
+    else if (sleeper && !this.held && td < 0.8) {
+      this.wake(sleeper);
+      this.say(a, 'Ouaf !', '#ffe27a');
+      a.playAction(['Hop'], 0);
+    }
+  }
+  /** Un gardien qui flâne près du troupeau. */
+  private wander(g: Guard, dt: number, pace: number): void {
+    const a = g.a;
+    const dd = dist(a, g.to);
+    if (dd < 0.3 || this.walk(a, ((g.to.x - a.x) / dd) * pace * dt, ((g.to.y - a.y) / dd) * pace * dt)) {
+      a.moving = false;
+      const herd = this.flock.filter((f) => !f.home);
+      const c = herd.length ? pick(herd).a : this.me;
+      const to = { x: c.x + rand(-3, 3), y: c.y + rand(-2, 2) };
+      if (this.s.field.has(to.x, to.y) && !this.inside(to)) g.to = to;
+    }
+  }
   private enter(f: Sheep): void {
     const a = f.a;
     f.home = true;
@@ -214,27 +419,31 @@ export class Troupeau extends Game {
     this.gain(a);
   }
   floor(v: View): void {
-    // De la paille au sol de l'enclos : on le voit d'un coup d'œil.
+    // De la paille au sol de l'enclos bâti : on le voit d'un coup d'œil. (Le pré clos de la ferme a ses meules.)
+    if (!this.fence.length) return;
     const { b, camX, camY, k } = v;
     b.fillStyle = 'rgba(236,196,92,0.42)';
-    b.fillRect(Math.round(((this.pen.x + 1) * TILE - camX) * k), Math.round(((this.pen.y + 1) * TILE - camY) * k), Math.round((PEN.w - 2) * TILE * k), Math.round((PEN.h - 2) * TILE * k));
+    b.fillRect(Math.round(((this.pen.x + 1) * TILE - camX) * k), Math.round(((this.pen.y + 1) * TILE - camY) * k), Math.round((this.pen.w - 2) * TILE * k), Math.round((this.pen.h - 2) * TILE * k));
   }
   things(): { y: number; draw(v: View): void }[] {
     const [c, r] = FENCES.white.origin;
     const W = this.s.world.w;
     return this.fence.map((i) => {
       const [x, y] = [i % W, Math.floor(i / W)];
-      const col = x === this.pen.x ? 0 : x === this.pen.x + PEN.w - 1 ? 2 : 1;
-      const row = y === this.pen.y ? 0 : y === this.pen.y + PEN.h - 1 ? 2 : 1;
+      const col = x === this.pen.x ? 0 : x === this.pen.x + this.pen.w - 1 ? 2 : 1;
+      const row = y === this.pen.y ? 0 : y === this.pen.y + this.pen.h - 1 ? 2 : 1;
       return { y: y + 1, draw: (v: View) => this.tile(v, [c + col, r + row], x + 0.5, y + 0.5) };
     });
   }
   glow(v: View): void {
-    // La porte : deux poteaux qui brillent, et une flèche quand on ne la voit pas.
-    const gx = this.pen.x + PEN.w / 2;
-    const gy = this.pen.y + PEN.h - 0.4;
+    // La porte : un rond qui brille, et une flèche quand on ne la voit pas.
+    const { x: gx, y: gy } = this.gate;
     ring(v, gx, gy, 1.5 + 0.1 * Math.sin(this.t * 4), 'rgba(255,236,160,0.7)', 2);
     if (dist({ x: gx, y: gy }, this.me) > 9) point(v, this.me, { x: gx, y: gy }, '#ffe27a');
+    // Ce qu'il tiendra encore sur le dos.
+    if (this.held) gauge(v, this.me.x, this.me.y - 2.3, clamp(this.grip / (GRIP - this.level * 2), 0, 1), this.grip < 2.5 ? '#ff6a4a' : '#ffe27a');
+    // Le bélier qui vise : un rond rouge à ses pieds, qui se resserre.
+    for (const g of this.guards) if (g.state === 'aim') ring(v, g.a.x, g.a.y, 0.6 + (g.t / AIM) * 1.2, 'rgba(255,90,58,0.85)', 2);
   }
   private tile(v: View, [c, r]: Tile, x: number, y: number): void {
     v.b.drawImage(this.s.atlas, c * TILE, r * TILE, TILE, TILE, Math.round((x * TILE - 8 - v.camX) * v.k), Math.round((y * TILE - 8 - v.camY) * v.k), Math.ceil(TILE * v.k), Math.ceil(TILE * v.k));

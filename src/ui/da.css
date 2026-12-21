@@ -6665,7 +6665,7 @@ img.ess-ico.shiny-inline {
   letter-spacing: 0.03em;
 }
 .mining-canvas {
-  width: min(86vw, calc(118vh - 20 * var(--u)), calc(64 * var(--u)));
+  width: min(94vw, calc((100vh - 14 * var(--u)) * 4 / 3), calc(92 * var(--u)));
   aspect-ratio: 4 / 3;
   image-rendering: pixelated;
   cursor: pointer;
