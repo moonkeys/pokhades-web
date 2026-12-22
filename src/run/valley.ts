@@ -1,7 +1,7 @@
 import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
-import { GHOST_ARCH, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, LAMP, LANE, LILIES, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, SNOW_PEAKS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANIC, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
+import { GHOST_ARCH, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, GYM, LAMP, LANE, LILIES, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, SNOW_PEAKS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANIC, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
 import { moat } from '../world/arena';
 import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
@@ -72,7 +72,9 @@ const ZONES: Record<PokeType, Zone> = {
   grass: { rect: [-23, 46, -1, 57], sign: [-10.4, 60.6] },
   fairy: { rect: [8, 46, 33, 62], sign: [18, 60.4] },
   fighting: { rect: [-47, 61, -26, 77], sign: [-26.6, 78.6] },
-  electric: { rect: [8, 66, 33, 84], sign: [9.4, 66.8] },
+  // (Deux rangées de plus au sud, une à l'est, 22 décembre 2026 : « tu peux encore l'agrandir un peu, il est tout petit ». Et
+  // l'usine et ses tours sont passées sur la clôture du nord : toute la cour est libre.)
+  electric: { rect: [8, 66, 34, 86.8], sign: [9.4, 66.8] },
   fire: { rect: [38, 70.5, 70, 105.5], relief: true, wave: 1, sign: [34.5, 97.6] },
   // (Plus haute de quatre rangées, 18 décembre 2026 : « agrandir l'espèce de désert […] en largeur et pas forcément en longueur ».)
   // (Puis tout le sud de l'île, 18 décembre 2026 : « le coin avec le sable peut prendre toute la largeur […] c'est un désert qui mène
@@ -419,6 +421,10 @@ export interface ValleyHome {
   huts?: readonly Spot[];
   /** La porte de la Centrale : Élekable l'ouvre, on y entre (main.ts, `gate`). */
   plant?: Spot;
+  /** La voie du wagonnet, de la mine au dépôt ; son tapis roulant ; les câbles des pylônes (run/railway.ts). */
+  rails?: Spot[];
+  belt?: { x0: number; x1: number; y: number };
+  wires?: Spot[][];
   /** La bouche de la grotte de Grolem : on y entre pour son jeu (21 décembre 2026). */
   cave?: Spot;
   /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts) : son coin, sa taille, sa porte. */
@@ -600,6 +606,7 @@ class Valley {
     const reach = this.clearWay(homes, before);
     this.urns(homes, reach);
     this.wildMargins(reach);
+    this.freeBeds(homes);
     this.openGaps();
     const open = walkable(world);
     for (const home of homes) home.haunts = this.haunts(home, open);
@@ -621,7 +628,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), plant: h.plant && back(h.plant), huts: h.huts?.map(back), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), plant: h.plant && back(h.plant), huts: h.huts?.map(back), rails: h.rails?.map(back), belt: h.belt && { x0: h.belt.x0 + HUB.x, x1: h.belt.x1 + HUB.x, y: h.belt.y + HUB.y }, wires: h.wires?.map((w) => w.map(back)), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1135,6 +1142,25 @@ class Valley {
       if (!woods.has(o.sprite) || !snow[inMap((o.y - 1) / TILE, H) * W + inMap(o.x / TILE, W)]) continue;
       o.sprite = TREES.snowy[Math.floor(hash2(Math.floor(o.x), Math.floor(o.y), 6151) * TREES.snowy.length)];
     }
+  }
+
+  /**
+   * Aucun arbre ne pousse devant un nid (22 décembre 2026, retour du joueur : « tu as un nid qui est superposé sur un autre
+   * asset, ça va pas du tout ») : ceux de la forêt et des lisières, plantés sans le connaître, s'en vont s'ils le couvrent.
+   */
+  private freeBeds(homes: readonly ValleyHome[]): void {
+    const { world, W } = this;
+    const trees = new Set<SpriteDef>(Object.values(TREES).flat() as SpriteDef[]);
+    const beds = homes.flatMap((h) => h.beds.map((b) => ({ x: (b.x + HUB.x) * TILE, y: (b.y + HUB.y) * TILE, half: b.half + 12 })));
+    world.objects = world.objects.filter((o) => {
+      if (!trees.has(o.sprite)) return true;
+      const [, , w, h] = o.sprite.rect;
+      const [x0, y0] = [o.x - w / 2 + 3, o.y - o.sprite.foot + 3];
+      if (!beds.some((b) => Math.min(x0 + w - 6, b.x + b.half) - Math.max(x0, b.x - b.half) > 4 && Math.min(y0 + h - 6, b.y + 13) - Math.max(y0, b.y - 24) > 3)) return true;
+      const half = o.sprite.trunk / 2;
+      for (let x = Math.floor(o.x / TILE - half + 0.1); x <= Math.floor(o.x / TILE + half - 0.1); x++) this.unblock(Math.floor(o.y / TILE - 0.05) * W + x);
+      return false;
+    });
   }
 
   /**
@@ -1803,7 +1829,7 @@ class Plot {
     this.api.each(-62, 98, -24, 103, (_x, _y, k) => this.api.kept.add(k));
     this.put(tree, -57.5, 92.4);
     this.bed(-55.6, 94.6);
-    this.bed(-44.6, 94.6);
+    this.bed(-43, 94.6);
     this.scatter(TREES.dead, 7, { gap: 2.6, where: this.edge });
     this.scatter(VALLEY_ART.crystals.slice(1), 7, { gap: 2, where: this.edge });
     this.scatter(PROPS.mushrooms, 10, { blocks: false, gap: 1 });
@@ -2027,45 +2053,67 @@ class Plot {
   }
   /**
    * Centrale : une enceinte d'acier sur dalles grises, l'usine à quatre cheminées, ses cuves, ses machines, ses pylônes.
-   * (L'usine contre la clôture du nord, ses deux pylônes de part et d'autre, 21 décembre 2026, quatrième retour du joueur :
-   * « il faudrait qu'elle soit plus dans le nord, qu'elle colle presque la barrière en haut, et qu'il y ait le pilier électrique
-   * à côté de la centrale ». Et l'on y entre par sa porte : « j'aimerais qu'on rentre dans la centrale ». ValleyHome.plant.)
+   * L'usine est posée SUR la clôture du nord, qu'elle cache, ses tours de refroidissement à côté (22 décembre 2026, retour du
+   * joueur : « je veux que c'est comme si la base de la centrale touchait la barrière ; là, c'est comme si c'était le haut de la
+   * centrale qui touchait la barrière »). La clôture est descendue de trois rangées pour ça : au-dessus, il faut la hauteur du
+   * bâtiment avant la grande allée. Dans la cour libérée, un terrain d'arène électrique, l'urne sur son emblème, les machines
+   * et les nids autour. On entre à pied par la porte de l'usine : « j'aimerais qu'on rentre dans la centrale ».
    */
   private electric(): void {
     const { home } = this;
-    this.lane((x, y) => x >= 9 && x < 32 && y >= 67 && y < 83, LANE.squares, this.api.mask((x, y) => onPaved(x, y)));
-    this.fence(9, 67, 31, 82, VALLEY_ART.steelFence, (x, y) => (x === 9 && y >= 78 && y <= 80) || (y === 67 && x >= 27 && x <= 28));
-    this.keep(8, 78, 14, 81);
-    this.keep(26, 66, 30, 71);
-    const [PX, PY] = [18.5, 74.6];
+    const [X0, Y0, X1, Y1] = [9, 70, 32, 85];
+    this.lane((x, y) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1, LANE.squares, this.api.mask((x, y) => onPaved(x, y)));
+    // Trois portes : la route à l'ouest, la voie ferrée à l'est, le dépôt de l'Acier au sud.
+    this.fence(X0, Y0, X1, Y1, VALLEY_ART.steelFence, (x, y) => ((x === X0 || x === X1) && y >= 78 && y <= 80) || (y === Y1 && x >= 17 && x <= 19));
+    this.keep(8, 78, 13, 81);
+    this.keep(29, 78, 34, 81);
+    this.keep(17, 83, 20, 87);
+    const [PX, PY] = [18, 70.98];
     this.put(VALLEY_ART.plant, PX, PY);
     // Sa porte, au milieu du bas : on y entre quand Élekable l'ouvre (main.ts, `gate`).
     home.plant = { x: PX, y: PY + 0.1 };
-    this.keep(16, 74, 21, 80);
+    this.keep(15, 71, 21, 75);
     // Ses quatre cheminées fument (la bouche de chacune, sur le dessin : toutes les deux cases).
     for (let i = 0; i < 4; i++) this.api.world.chimneys!.push({ x: (PX + HUB.x) * TILE - 56 + i * 32, y: (PY + HUB.y) * TILE - 106, color: '#dfe4ee' });
-    // Les pylônes, collés à l'usine ; ses machines dehors, à droite.
-    this.put(DECOR_ART.pylon, PX - 5.6, PY + 0.4);
-    this.put(DECOR_ART.pylon, PX + 5.6, PY + 0.4);
-    this.put(POWER_PLANT.generator, 27.6, 73.6);
-    this.put(POWER_PLANT.reactor, 30, 73.6);
-    this.put(POWER_PLANT.tanks, 26, 77.2);
-    // Les deux tours de refroidissement et leur panache, dans le coin du bas.
+    // Les deux tours de refroidissement et leur panache, sur la même ligne.
     for (const x of [26, 30]) {
-      this.put(DECOR_ART.tower, x, 81.9);
-      this.api.world.chimneys!.push({ x: (Math.round(x - 2) + 2 + HUB.x) * TILE, y: (76.8 + HUB.y) * TILE, color: '#f2f5fa', size: 2 });
+      this.put(DECOR_ART.tower, x, PY);
+      this.api.world.chimneys!.push({ x: (x + HUB.x) * TILE, y: (PY - 5.1 + HUB.y) * TILE, color: '#f2f5fa', size: 2 });
     }
-    this.put(POWER_PLANT.turbine, 12, 81.4);
-    this.put(CAMP_PROPS.pc, 10.6, 71.6);
-    for (const [x, y] of [[10.5, 69.4], [30.5, 69.4], [10.5, 76.4], [22.5, 82.6], [14.5, 82.6]] as const) this.put(LAMP, x, y);
-    this.put(TOWN_DECOR.gatePost, 8.6, 77.8);
-    this.put(TOWN_DECOR.gatePost, 8.6, 81.9);
-    this.bed(15.2, 79.6);
-    this.bed(22, 79.6);
-    home.floor = { x: 18.5, y: 80.6, rx: 4, ry: 0.6 };
-    // Devant la porte de l'usine, au milieu de la cour.
-    this.urnAt(18.5, 78.2);
-    home.trial = { x: 20.6, y: 76.4 };
+    // Les pylônes, de part et d'autre de l'usine et aux coins du bas ; leurs câbles, d'une tête à l'autre.
+    const masts = [[12.5, 72.96], [23.5, 72.96], [30.5, 84.96], [11.5, 84.96]] as const;
+    for (const [x, y] of masts) this.put(DECOR_ART.pylon, x, y);
+    const tip = ([x, y]: readonly [number, number], dx: number, dy: number): Spot => ({ x: x + dx, y: y - dy });
+    home.wires = ([[-1.5, 4.6], [1.5, 4.6], [0, 5.8]] as const).map(([dx, dy]) => [...masts, masts[0]].map((m) => tip(m, dx, dy)));
+    // Le terrain d'arène électrique (Gyms interior.png), l'emblème au milieu : l'urne y est.
+    const [cx, cy, w, h] = [18, 79, 4, 3] as const;
+    for (let y = cy - h; y < cy + h; y++)
+      for (let x = cx - w; x <= cx + w; x++) {
+        const [left, right, top, low] = [x === cx - w, x === cx + w, y === cy - h, y === cy + h - 1];
+        const f = GYM.frame;
+        const mid = y === cy - 1 ? 0 : y === cy ? 1 : -1;
+        this.api.decal(top ? (left ? f.tl : right ? f.tr : f.t) : low ? (left ? f.bl : right ? f.br : f.b) : mid >= 0 ? (left ? GYM.midL[mid] : right ? GYM.midR[mid] : GYM.mid[mid]) : left ? f.l : right ? f.r : GYM.floor, x, y);
+      }
+    GYM.emblem.forEach((row, r) => row.forEach((tile, c) => this.api.decal(tile, cx - 1 + c, cy - 2 + r)));
+    this.keep(cx - w, cy - h, cx + w + 1, cy + h);
+    this.urnAt(18.5, 79.6);
+    home.trial = { x: 21.6, y: 76.6 };
+    home.floor = { x: 18.5, y: 81.4, rx: 4, ry: 0.6 };
+    // La salle des machines à ciel ouvert, à droite ; l'atelier, à gauche.
+    this.put(POWER_PLANT.reactor, 30, 75.96);
+    this.put(POWER_PLANT.generator, 27, 75.96);
+    this.put(POWER_PLANT.tanks, 24.5, 76.96);
+    this.put(POWER_PLANT.turbine, 25.5, 84.96);
+    for (const [n, x] of [10.5, 11.5, 12.5].entries()) this.put(POWER_PLANT.consoles[n], x, 76.96);
+    this.put(POWER_PLANT.cases[1], 14.5, 84.9);
+    this.put(POWER_PLANT.cases[0], 15.5, 84.96);
+    // Sur la bande d'herbe, entre la clôture et l'allée.
+    for (const [x, y] of [[10, 68.6], [32.6, 68.2]] as const) this.put(TREES.pineSmall[0], x, y);
+    for (const [x, y] of [[14.5, 74.4], [21.5, 74.4], [23.5, 81.4], [13.4, 82.4], [31.4, 77.6]] as const) this.put(LAMP, x, y);
+    for (const [x, y] of [[8.6, 77.8], [8.6, 81.9], [32.6, 77.8], [32.6, 81.9]] as const) this.put(TOWN_DECOR.gatePost, x, y);
+    // (Les nids en dernier : ils prennent une place où rien n'est posé. Avant, une tour tombait sur l'un d'eux.)
+    this.bed(27.6, 80.4);
+    this.bed(21.8, 83.8);
   }
   /**
    * Coulée de lave : la lave, son pont, et sur l'île, le volcan ; l'urne l'attend là-haut. (La plaine de cendre devant le pont
@@ -2130,7 +2178,7 @@ class Plot {
     this.keep(35, 31, 41, 36);
     this.put(sphere, 33.5, 44.9);
     this.put(basin, 42, 45.4);
-    this.bed(42, 35.5);
+    // (Un seul nid ici, et les coussins : le second passait derrière une colonne.)
     this.scatter([CAMP_PROPS.garden.blue], 12, { gap: 0.9, blocks: false, where: this.edge });
     this.scatter(PROPS.paleStones, 4, { gap: 1.4, where: this.edge });
   }
@@ -2262,33 +2310,56 @@ class Plot {
     for (let x = 10; x < rx + 2; x++) for (const dy of [0, 1]) lay(x, ry + dy, h[dy]);
     this.put(CAMP_PROPS.torch, mx - 1.2, my + 1.2);
     this.put(CAMP_PROPS.torch, mx + 3.2, my + 1.2);
+    // (Le wagonnet roule, 22 décembre 2026 : run/railway.ts le mène de la mine au dépôt, et l'on y monte.)
+    this.home.rails = [{ x: mx + 1, y: my + 2 }, { x: mx + 1, y: turn + 1 }, { x: rx + 1, y: turn + 1 }, { x: rx + 1, y: ry + 1 }, { x: 10.8, y: ry + 1 }];
     this.put(TOWN_DECOR.crates, 46.5, my + 2);
     this.put(TOWN_DECOR.crates, 47.5, my + 2.2);
     this.put(CAMP_PROPS.barrels[0], 45.4, my + 2.4);
     this.put(CAMP_PROPS.barrels[1], 60.4, my + 2);
-    this.bed(60, 63.4);
     this.put(CAMP_PROPS.barrels[0], 39.5, 63.6);
     this.put(CAMP_PROPS.barrels[1], 43.5, 63.6);
-    // Le dépôt : une cour de tôles, l'urne au milieu, Magnézone à côté ; les nids autour.
-    const yard = (x: number, y: number) => x >= 14 && x < 31 && y >= 91 && y < 101;
+    this.put(VALLEY_ART.vats, 41, 69.9);
+    // Le quai de la mine, au bord de la voie : des tôles, des lampes, le minerai qui attend le wagonnet.
+    this.api.each(43, 63, 55, 66, (x, y, i) => {
+      if (this.free(x, y)) decal(PLANT_ROOM.plate[(y - 63) % 3][(x - 43) % 3], x, y);
+      kept.add(i);
+    });
+    for (const x of [38, 46, 54]) this.put(LAMP, x + 0.5, 65.9);
+    this.put(POWER_PLANT.cases[1], 48.5, 65.4);
+    this.put(TOWN_DECOR.crates, 51.5, 65.4);
+    this.put(TOWN_DECOR.crates, 52.5, 65.6);
+    // Le dépôt : une cour de tôles rivetées (celles de l'usine d'Essentials : les dalles de la Centrale s'y répétaient), l'urne
+    // au milieu, Magnézone à côté ; derrière, l'alignement des machines ; devant, le tapis roulant qui emporte les caisses.
+    const yard = (x: number, y: number) => x >= 13 && x < 31 && y >= 91 && y < 100;
     this.lane(yard, LANE.squares, this.api.mask((x, y) => yard(x, y) || onPaved(x, y)));
-    this.urnAt(22.5, 95.4);
-    this.home.trial = { x: 25.4, y: 95.6 };
-    this.keep(20, 93, 27, 98);
-    this.bed(16.5, 98.4);
-    this.bed(28.6, 98.4);
-    this.bed(12, 102.6);
-    // Ce qu'on y range : les cuves et les bonbonnes, la turbine, les caisses du minerai le long des rails, les tonneaux.
-    this.put(VALLEY_ART.vats, 17, 92.6);
-    this.put(POWER_PLANT.tanks, 29.5, 93);
-    this.put(POWER_PLANT.generator, 30, 99.6);
-    this.put(POWER_PLANT.turbine, 11.5, 97.4);
-    for (const [x, y] of [[14.5, 86.6], [15.5, 86.8], [27.5, 86.6], [28.5, 86.8], [33, 91.2], [9.5, 92.4]] as const) this.put(TOWN_DECOR.crates, x, y);
-    for (const [x, y, n] of [[16.6, 86.4, 0], [26.4, 86.4, 1], [33.4, 93.4, 0], [10.6, 101.6, 1]] as const) this.put(CAMP_PROPS.barrels[n], x, y);
-    // Les pylônes qui descendent de la Centrale, et des lampes sur la cour.
-    this.put(DECOR_ART.pylon, 20.5, 90.4);
-    this.put(DECOR_ART.pylon, 35.6, 102.2);
-    for (const [x, y] of [[14, 91.4], [31, 91.4], [14, 100.8], [31, 100.8]] as const) this.put(LAMP, x, y);
+    this.api.each(13, 91, 31, 100, (x, y) => decal(PLANT_ROOM.plate[(y - 91) % 3][(x - 13) % 3], x, y));
+    this.urnAt(22, 95.4);
+    this.home.trial = { x: 25, y: 95.6 };
+    this.keep(19, 91, 27, 98);
+    this.put(POWER_PLANT.generator, 14, 92.96);
+    this.put(VALLEY_ART.vats, 16.5, 92.6);
+    this.put(POWER_PLANT.tanks, 28.5, 92.96);
+    this.put(POWER_PLANT.consoles[0], 18.5, 92.6);
+    this.put(POWER_PLANT.consoles[1], 27.5, 92.6);
+    this.put(POWER_PLANT.reactor, 30, 92.96);
+    this.home.belt = { x0: 12, x1: 32, y: 102 };
+    this.keep(11, 101, 33, 103);
+    // Une machine à chaque bout du tapis.
+    this.put(POWER_PLANT.turbine, 10.5, 102.96);
+    this.put(POWER_PLANT.turbine, 33.5, 102.96);
+    // Ce qu'on range : les caisses du minerai le long des rails, les caisses jaunes, les tonneaux.
+    for (const [x, y] of [[14.5, 90.4], [15.5, 90.6], [28.5, 90.6], [29.5, 90.4], [33, 92.2], [9.5, 92.4], [10.5, 92.6]] as const) this.put(TOWN_DECOR.crates, x, y);
+    this.put(POWER_PLANT.cases[1], 33.5, 95.6);
+    this.put(POWER_PLANT.cases[0], 34.5, 95.6);
+    this.put(POWER_PLANT.cases[1], 9.5, 96.6);
+    for (const [x, y, n] of [[16.6, 90.6, 0], [27.4, 90.6, 1], [34.4, 92.4, 0], [10.6, 96.8, 1]] as const) this.put(CAMP_PROPS.barrels[n], x, y);
+    for (const [x, y] of [[12.5, 94.4], [31.5, 94.4], [12.5, 99.9], [31.5, 99.9]] as const) this.put(LAMP, x, y);
+    // (Les nids en dernier, là où rien n'est posé : « là, tu as un nid qui est superposé sur un autre asset, ça va pas du tout ».
+    // On les posait avant les machines, et le générateur était tombé sur celui de droite.)
+    this.bed(60, 63.4);
+    this.bed(16, 97.4);
+    this.bed(28.4, 97.4);
+    // (Deux nids au dépôt, pas trois : le dernier mordait sur la turbine du tapis roulant.)
     this.scatter([stalagmiteSprite('grey'), CAVE.rocks[1], ...PROPS.rockSmall], 12, { gap: 2, where: this.edge });
     this.scatter([...PROPS.boulder, CAVE.rocks[0]], 6, { gap: 2.4, where: this.edge });
     this.scatter(VALLEY_ART.pebbles, 14, { blocks: false, gap: 1 });

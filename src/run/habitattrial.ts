@@ -48,10 +48,14 @@ const EXIT_R = 0.85;
  * t'emporte et tu commences le jeu comme ça ») : il vient au-dessus de nous (`GRAB`, s), puis monte (`RISE`) ; là-haut, il
  * nous descend sur la plateforme (`SET`). `HOLD` : de combien de px il vole au-dessus de nous.
  */
-const GRAB = 0.6;
-const RISE = 0.9;
-const SET = 1.1;
+// (Plus lents, 22 décembre 2026 : « on voit pas le Drattak qui t'envoie ». Sa planche se chargeait pendant qu'il nous posait.)
+const GRAB = 0.9;
+const RISE = 1.5;
+const SET = 2;
+/** Ce qu'il prend en l'air avant de se mettre en garde. */
+const PERCH = 0.7;
 const HOLD = 24;
+const DUEL_POSES = ['Idle', 'Hop', 'Walk', 'Charge', 'Attack', 'Hurt', 'Shoot'];
 /** Le temps qu'on peut passer hors de son habitat avant que le jeu s'arrête. */
 const AWAY = 1.6;
 
@@ -188,6 +192,8 @@ export class HabitatTrial {
         this.carrier = { a: dragon, from: { x: dragon.x, y: dragon.y }, at: { x: player.x, y: player.y } };
         this.phase = 'lift';
         dragon.playAction(['Hop', 'Idle'], 0);
+        void loadSheet(TRIAL_NPCS.dragon, DUEL_POSES).catch(() => {});
+        this.hooks.toast('Accroche-toi !');
         sfx('ability');
         return;
       }
@@ -299,7 +305,7 @@ export class HabitatTrial {
     a.y = a.prevY = from.y + (player.y + 0.05 - from.y) * s;
     const h = 170 * Math.max(0, (t - GRAB) / RISE) ** 2;
     a.aloft = true;
-    a.moving = false;
+    a.moving = true;
     a.dir = 0;
     a.perch = HOLD * s + h;
     this.hold(player, h);
@@ -317,7 +323,8 @@ export class HabitatTrial {
 
   /** Chaque pas, jeu ou pas : le ciel suit (le jour sur place ; les salles ont leur nuit). */
   sky(dt: number): void {
-    const to = this.active && this.phase !== 'door' && !GAMES[this.type].room ? 0.9 : 0;
+    // (Et pendant que Drattak nous emporte : de nuit, on ne le voyait pas venir.)
+    const to = this.active && this.phase !== 'door' && (!GAMES[this.type].room || this.phase === 'lift') ? 0.9 : 0;
     this.light += clamp(to - this.light, -dt * 1.6, dt * 1.6);
   }
 
@@ -353,16 +360,20 @@ export class HabitatTrial {
       game.drift(dt);
       // Il nous pose au milieu des ruines.
       if (this.type === 'dragon') {
-        const h = 130 * clamp(1 - this.t / SET, 0, 1) ** 2;
+        const h = 110 * clamp(1 - this.t / SET, 0, 1) ** 1.6;
         this.hold(player, h);
         const d = stage.keeper;
-        [d.x, d.y, d.aloft, d.perch] = [player.x, player.y + 0.05, true, HOLD + h];
+        // Il nous lâche, et reprend de la hauteur.
+        const up = clamp((this.t - SET) / PERCH, 0, 1);
+        [d.x, d.y, d.aloft, d.perch] = [player.x, player.y + 0.05 - up * 1.2, true, HOLD + h + up * 14];
+        d.moving = true;
       }
       // (Trois tops, puis l'on part.)
-      const n = Math.floor((this.t / READY) * 3);
+      const ready = this.type === 'dragon' ? SET + PERCH : READY;
+      const n = Math.floor((this.t / ready) * 3);
       if (n > this.tick) sfx('click');
       this.tick = n;
-      if (this.t < READY) return;
+      if (this.t < ready) return;
       this.phase = 'play';
       this.t = 0;
       this.hooks.toast('C’est parti !');
@@ -449,7 +460,7 @@ export class HabitatTrial {
     const world = this.hooks.enter(this.type);
     const a = new Actor(TRIAL_NPCS[this.type], world.hub.x, world.hub.y);
     a.dir = 0;
-    void loadSheet(a.speciesId, ['Idle', 'Hop', 'Walk', 'Charge', 'Attack', 'Hurt']).then((s) => {
+    void loadSheet(a.speciesId, DUEL_POSES).then((s) => {
       a.sheet = s;
       a.setPose(['Idle']);
     });

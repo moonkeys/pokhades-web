@@ -11,7 +11,7 @@ import type { Actor } from '../../entities/actor';
 //
 // Six passerelles dans le noir (world/trialrooms.ts, plantRoom), que rien ne relie que des dalles de téléportation. Deux dalles
 // de la même couleur vont ensemble : ça se voit, il n'y a rien à lire. Un générateur éteint sur chaque passerelle, sauf celle
-// d'Élekable ; on le touche, il repart. Des Magnéti rôdent. Le branchement change à chaque partie.
+// d'Élekable ; on le touche, il repart. Des Voltorbe rôdent. Le branchement change à chaque partie.
 
 /** Les couleurs des paires : franches, et loin les unes des autres. */
 const HUES = ['#ffe14a', '#4ad0ff', '#ff5a5a', '#6aff6a', '#c07aff', '#f4f4ff'] as const;
@@ -90,10 +90,11 @@ export class Relais extends Game {
       for (let y = d.y; y < d.y + PLANT.h; y++) for (let x = d.x; x < d.x + PLANT.w; x++) if (!world.blocked[y * world.w + x]) field.add(y * world.w + x);
     }
     this.wire(others);
-    // Un Magnéti sur trois des cinq : les deux plus proches de l'arrivée dans le branchement n'en ont pas toujours.
+    // Un Voltorbe sur trois des cinq : les deux plus proches de l'arrivée dans le branchement n'en ont pas toujours.
+    // (Des Magnéti jusqu'au 22 décembre 2026 : ils n'ont pas de planche chez PMD, ils piquaient sans qu'on les voie.)
     for (const i of others.slice(0, 3)) {
       const d = plantDeck(i);
-      const a = this.cast(81, { x: d.x + PLANT.w / 2 + 2.6, y: d.y + PLANT.h / 2 }, 0);
+      const a = this.cast(100, { x: d.x + PLANT.w / 2 + 2.6, y: d.y + PLANT.h / 2 }, 0);
       const way = rand(0, Math.PI * 2);
       this.mags.push({ a, vx: Math.cos(way), vy: Math.sin(way), turn: rand(1.5, 3) });
     }

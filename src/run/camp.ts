@@ -1,3 +1,4 @@
+import type { Belt } from './railway';
 import { loadImage, loadInfo, loadSheet, PLAYER_ACTIONS, sizeMult } from '../assets/pmd';
 import { hash2, Rng } from '../core/rng';
 import { linesOf } from '../data/bestiary';
@@ -499,6 +500,14 @@ export class Camp {
   active = false;
   /** Une épreuve est en cours (run/eruption.ts) : plus d'invites, rien ne répond à E. */
   quiet = false;
+  /** Une course traverse le Repaire : ses habitants ne sont plus là (main.ts, campers), leurs bulles et leurs « ! » non plus. */
+  empty = false;
+  /** L'invite du wagonnet (run/railway.ts) : elle passe devant les autres. */
+  cart = '';
+  /** La voie du wagonnet, le tapis du dépôt et les câbles de la Centrale (run/railway.ts), en cases de la carte. */
+  rails: Spot[] | null = null;
+  belt: Belt | null = null;
+  wires: Spot[][] = [];
   /** Les Pokémon du camp, à dessiner avec les autres. */
   readonly npcs: Actor[] = [];
   private posts: Post[] = [];
@@ -695,6 +704,9 @@ export class Camp {
     this.arch = null;
     this.dig = null;
     this.plant = null;
+    this.rails = null;
+    this.belt = null;
+    this.wires = [];
     this.huts = [];
     this.cave = null;
     this.pen = null;
@@ -1516,6 +1528,9 @@ export class Camp {
     this.dig = valleyHomes.find((h) => h.dig)?.dig ?? null;
     this.cave = valleyHomes.find((h) => h.cave)?.cave ?? null;
     this.plant = valleyHomes.find((h) => h.plant)?.plant ?? null;
+    this.rails = valleyHomes.find((h) => h.rails)?.rails ?? null;
+    this.belt = valleyHomes.find((h) => h.belt)?.belt ?? null;
+    this.wires = valleyHomes.flatMap((h) => h.wires ?? []);
     this.huts = valleyHomes.find((h) => h.huts)?.huts ?? [];
     this.pen = valleyHomes.find((h) => h.pen)?.pen ?? null;
     this.orchard = (valleyHomes.find((h) => h.orchard)?.orchard ?? []).map((t, i) => ({ ...t, phase: (i * 0.37) % 1 }));
@@ -2282,7 +2297,7 @@ export class Camp {
 
   private renderPrompt(): void {
     const n = this.near;
-    const hint = this.quiet ? '' : this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${postTitle(n)}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
+    const hint = this.quiet ? '' : this.cart ? this.cart : this.nested ? '[E] Se lever' : this.atNest ? (this.atNest.top ? '[E] Se coucher sur le coussin' : '[E] Se nicher dans le nid') : this.atGate ? '[E] Partir en run' : this.atTemple ? '[E] Entrer dans la tour' : this.atBoard ? '[E] Plan du monde' : this.atUrn >= 0 ? this.urns[this.atUrn].hint : this.atFerry >= 0 ? `[E] Lokhlass — ${this.atFerry ? 'Retour au Repaire' : 'Traverser vers le vallon'}` : !n ? '' : 'station' in n ? `[E] ${n.actor.info?.name ?? '…'} — ${postTitle(n)}` : `[E] Parler à ${n.actor.info?.name ?? '…'}`;
     if (this.prompt.dataset.key === hint && this.prompt.hidden === !hint) return;
     this.prompt.dataset.key = hint;
     this.prompt.hidden = !hint;
@@ -2556,6 +2571,7 @@ export class Camp {
 
   placeLabels(proj: Projector): void {
     if (!this.active) return;
+    this.layer.style.visibility = this.empty ? 'hidden' : '';
     const over = (a: Actor, el: HTMLElement) => {
       const head = a.sheet ? (a.sheet.footRow + 1 - a.sheet.topRow) / 16 : 1.4;
       const at = proj.toCss(a.x, a.y - head - 0.4 - a.perch / TILE);

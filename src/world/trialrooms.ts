@@ -204,6 +204,21 @@ export const SKY_DECK = {
   jetty: { x: 24, y: 29.2 },
   columns: [{ x: -7, y: -2.6 }, { x: 0, y: -4.4 }, { x: 7, y: -2.6 }, { x: -7, y: 3.6 }, { x: 0, y: 1.4 }, { x: 7, y: 3.6 }],
 } as const;
+/**
+ * Les îlots de ruine qui flottent autour de la plateforme (22 décembre 2026, retour du joueur : « les colonnes qui flottent, on
+ * va rendre ça encore plus intéressant, avec encore d'autres décors qui flottent ») : leur milieu depuis celui de la dalle, leurs
+ * demi-axes, et ce qu'ils portent. On ne va pas dessus.
+ */
+const SKY_ISLES: readonly { x: number; y: number; rx: number; ry: number; has: 'skull' | 'hoard' | 'fangs' | 'statue' | 'eggs' | 'column' }[] = [
+  { x: -18, y: -5.5, rx: 3.6, ry: 2.2, has: 'skull' },
+  { x: 18, y: -6, rx: 3.4, ry: 2, has: 'hoard' },
+  { x: -17.6, y: 6.6, rx: 3, ry: 1.8, has: 'fangs' },
+  { x: 17.8, y: 6, rx: 3.6, ry: 2, has: 'statue' },
+  { x: -8.6, y: 14.8, rx: 2.8, ry: 1.6, has: 'eggs' },
+  { x: 9.4, y: 15.4, rx: 2.6, ry: 1.6, has: 'column' },
+];
+/** Une case d'îlot (les nuages passent dessous : run/trials/sky.ts). */
+export const onIsle = (x: number, y: number): boolean => SKY_ISLES.some((i) => ((x + 0.5 - SKY_DECK.mid.x - i.x) / i.rx) ** 2 + ((y + 0.5 - SKY_DECK.mid.y - i.y) / i.ry) ** 2 < 1);
 const SKY_AMBIANCE: Ambiance = { tint: '#ffffff', tintAlpha: 0, light: '#fff6d8', lightAlpha: 0.08, desat: 0, vignette: 0.15, particles: 'motes', night: 0 };
 /**
  * Là où Drattak emporte (22 décembre 2026, quatrième retour du joueur : « il t'emporte dans le ciel et t'as un truc genre en
@@ -217,18 +232,23 @@ export function skyRoom(): WorldMap {
   const bite = (x: number, y: number) => ((x * 7 + y * 13) % 5 === 0 ? 0.13 : 0);
   const pier = (x: number, y: number) => Math.abs(x + 0.5 - mid.x) < 2 && y > mid.y && y < mid.y + ry + 5;
   const r = indoor(W, H, (x, y) => Math.abs((x + 0.5 - mid.x) / rx) ** 3 + Math.abs((y + 0.5 - mid.y) / ry) ** 3 < 1 - bite(x, y) || pier(x, y));
+  const slab = (x: number, y: number) => y >= 0 && (r.floor[r.idx(x, y)] === 1 || onIsle(x, y));
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
-      if (r.floor[r.idx(x, y)]) r.lay(x, y, VALLEY_ART.paving.dragon[(y % 2) * 2 + (x % 2)]);
-      else for (const d of [0, 1]) if (y > d && r.floor[r.idx(x, y - 1 - d)] && (!d || !r.floor[r.idx(x, y - 1)])) r.lay(x, y, SKY.rim[d][x % 2]);
+      if (slab(x, y)) r.lay(x, y, VALLEY_ART.paving.dragon[(y % 2) * 2 + (x % 2)]);
+      else for (const d of [0, 1]) if (slab(x, y - 1 - d) && (!d || !slab(x, y - 1))) r.lay(x, y, SKY.rim[d][x % 2]);
     }
   // Ce qui flotte alentour, hors d'atteinte.
-  const { column, broken, statues, eggs } = DRAGON_ART;
-  const adrift = [[-18, -8, 0], [-15.5, 1, 1], [-19, 7, 1], [-14, 12, 0], [18, -7, 1], [15.5, 2, 0], [19.5, 8, 1], [13.5, 13, 1], [-6, -12, 1], [7, -11.5, 0], [-8, 17, 1], [8.5, 18, 0]] as const;
+  const { column, broken, statues, eggs, skull, hoard, fangs } = DRAGON_ART;
+  const adrift = [[-14.4, -9.4, 1], [-15.6, 1.4, 0], [-20.6, 1, 1], [-14, 10.6, 1], [14.6, -10, 0], [15.8, 1, 1], [20.4, 0.6, 0], [13.8, 11, 0], [-6, -12, 1], [6.6, -11.6, 0], [-14.6, 19, 0], [15, 19.4, 1]] as const;
   for (const [x, y, kind] of adrift) r.put({ ...(kind ? broken : column), float: 2.4 + ((x + 20) % 3) }, mid.x + x, mid.y + y, false);
+  for (const i of SKY_ISLES) {
+    const [x, y] = [mid.x + i.x, mid.y + i.y + 0.8];
+    if (i.has === 'fangs') for (const s of [0, 1]) r.put(fangs[s], x + (s ? 1.4 : -1.4), y, false);
+    else r.put({ skull, hoard, eggs, column, statue: statues[i.x < 0 ? 1 : 0] }[i.has], x, y, false);
+  }
   for (const s of [-1, 1]) r.put(statues[s < 0 ? 1 : 0], mid.x + s * 3.5, mid.y + ry + 0.4, false);
-  r.put(eggs, mid.x - 9, mid.y + 0.4, false);
-  for (const [i, [x, y]] of ([[-9.6, 2], [8.8, -0.6], [3.6, -5.6], [-3.8, 5.8]] as const).entries()) r.put(VALLEY_ART.gems[(i * 2) % 6], mid.x + x, mid.y + y, false);
+  // (Plus d'œufs ni de gemmes sur la dalle : on les prenait pour des bonus, « on sait pas ce qu'elles font ».)
   const world = finish(W, H, r, { hub: { x: mid.x, y: mid.y - 1.4 }, spawn: { x: mid.x, y: mid.y + 4 }, ambiance: SKY_AMBIANCE, name: 'La plateforme du ciel', seed: 4209, bare: true, paving: [{ mask: r.floor, tile: VALLEY_ART.paving.dragon[0] }, { mask: r.rock, tile: SKY.tile }, ...r.paving(SKY.tile).slice(2)] });
   return world;
 }

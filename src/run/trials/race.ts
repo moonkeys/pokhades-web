@@ -1,10 +1,10 @@
-import { loadSheet } from '../../assets/pmd';
+import { loadImage, loadSheet } from '../../assets/pmd';
 import { moveSfx, sfx } from '../../audio/audio';
 import type { Actor } from '../../entities/actor';
 import { dirFromVector } from '../../entities/actor';
 import type { InputSample } from '../../input/input';
-import type { PokeType } from '../../meta/habitats';
-import { TILE, VALLEY_ART } from '../../world/tiles';
+import { ESSENTIALS_SHEETS, TILE, VALLEY_ART } from '../../world/tiles';
+import { pixelMon } from '../../ui/rewardicons';
 import { CIRCUITS, drawTrack, trackOf, type Circuit, type Track } from '../circuits';
 import { blit, clamp, dist, drawIcon, Game, pick, rand, ring, type Pt, type View } from './kit';
 
@@ -16,25 +16,27 @@ import { blit, clamp, dist, drawIcon, Game, pick, rand, ring, type Pt, type View
 // Tout le monde court pour de bon (Actor.updatePlayer) : les escaliers, les arbres et les autres comptent pour les rivaux comme
 // pour nous. L'avance de chacun, c'est son point du tracé le plus proche, cherché à deux pas du dernier : couper à travers
 // champs ne rapporte rien, il faut reprendre la piste là où on l'a quittée.
+//
+// Deuxième passe, le même jour, après son essai (« on voit pas les autres Pokémon », « le truc de boost, c'est pas top le
+// design », « plus d'objets », « il faut que tous les autres Pokémon disparaissent ») : les habitants quittent la piste
+// (main.ts, campers), et ceux qui la traversaient n'existent plus ; chaque rival a sa couleur, au sol, sur sa tête, sur le
+// plan, au classement, et au bord de l'écran quand il en sort ; le peloton reste groupé jusqu'au dernier tiers ; les plaques
+// sont les panneaux à flèches des arènes d'Essentials ; neuf objets au lieu de cinq, l'aspiration et le départ lancé.
 
-/** Les rivaux : l'espèce, son nom, son allure (part de la nôtre), son humeur (0 sage, 1 bagarreur). */
+/** Les rivaux : l'espèce, son nom, son allure (part de la nôtre), son humeur (0 sage, 1 bagarreur), sa couleur. */
 const RIVALS = [
-  { id: 78, name: 'Galopa', pace: 1.14, temper: 0.15 },
-  { id: 59, name: 'Arcanin', pace: 1.11, temper: 0.45 },
-  { id: 310, name: 'Élecsprint', pace: 1.09, temper: 0.55 },
-  { id: 128, name: 'Tauros', pace: 1.05, temper: 1 },
-  { id: 111, name: 'Rhinocorne', pace: 1.02, temper: 0.7 },
+  { id: 78, name: 'Galopa', pace: 1.14, temper: 0.15, color: '#ff8a3a' },
+  { id: 59, name: 'Arcanin', pace: 1.11, temper: 0.45, color: '#ff4a4a' },
+  { id: 310, name: 'Élecsprint', pace: 1.09, temper: 0.55, color: '#4ac8ff' },
+  { id: 128, name: 'Tauros', pace: 1.05, temper: 1, color: '#c98a52' },
+  { id: 111, name: 'Rhinocorne', pace: 1.02, temper: 0.7, color: '#b48aff' },
 ] as const;
 /** Leurs planches, chargées dès la fiche : sans ça, la grille de départ était vide le temps des trois tops. */
 export const warmRace = (): void => {
   for (const r of RIVALS) void loadSheet(r.id, ['Idle', 'Walk', 'Hurt', 'Attack', 'Sleep']).catch(() => {});
 };
-/** Ceux qui traversent la piste, selon l'habitat ; sans habitat, le camp. */
-const LOCALS: Partial<Record<PokeType | 'camp', readonly number[]>> = {
-  ground: [27, 328], ghost: [92], dark: [261], normal: [831, 263], bug: [10], grass: [43], electric: [100], steel: [304], rock: [74],
-  fairy: [35], psychic: [63], dragon: [371], fire: [218], poison: [109], water: [54], flying: [16], camp: [52, 263, 16],
-};
-
+/** La couleur du nôtre. */
+const GOLD = '#ffd23a';
 /** Un coup, un piège, un choc : à l'arrêt un instant, puis à petite allure ; ensuite, un répit. */
 const STUN = 0.5;
 const SLOW = 1.4;
@@ -45,23 +47,39 @@ const PAD = { gear: 1.7, t: 1 } as const;
 const TURBO = { gear: 1.75, t: 1.9 } as const;
 const STAR = { gear: 1.35, t: 3.5 } as const;
 const SHIELD = 9;
+/** Le ballon : en l'air, rien ne nous touche ; la tempête : ce qu'elle ralentit, et combien de temps. */
+const FLOAT = 4;
+const STORM = 2.4;
+/** L'aspiration : collé derrière un autre (cases), ce temps-là (s), et l'élan qu'on y gagne. */
+const DRAFT = { reach: 3.8, t: 0.9, gear: 1.4, last: 0.9 } as const;
+/** Le départ lancé : appuyer juste au top (s). */
+const JUMP = 0.45;
+/** Vitesse de la boule de fer (cases/s), et jusqu'où elle roule. */
+const BALL = 21;
+const BALL_REACH = 60;
 const WAVE = 26;
 /** Loin de la piste (cases), et le temps qu'on peut y rester (s). */
 const LOST = 7.5;
 const GONE = 12;
 
-type Item = 'turbo' | 'bouclier' | 'piege' | 'onde' | 'etoile';
+type Item = 'turbo' | 'bouclier' | 'piege' | 'onde' | 'etoile' | 'boule' | 'ballon' | 'tempete' | 'echange';
 const ITEMS: Record<Item, { icon: string; label: string }> = {
   turbo: { icon: 'XSPEED', label: 'Turbo' },
   bouclier: { icon: 'XDEFENSE', label: 'Bouclier' },
-  piege: { icon: 'STICKYBARB', label: 'Piège, derrière toi' },
+  piege: { icon: 'STICKYBARB', label: 'Pièges, trois derrière toi' },
   onde: { icon: 'MAGNET', label: 'Onde, sur celui de devant' },
-  etoile: { icon: 'STARPIECE', label: 'Étoile' },
+  etoile: { icon: 'STARPIECE', label: 'Étoile, rien ne t’arrête' },
+  boule: { icon: 'IRONBALL', label: 'Boule de fer, droit devant' },
+  ballon: { icon: 'AIRBALLOON', label: 'Ballon, au-dessus de tout' },
+  tempete: { icon: 'SMOOTHROCK', label: 'Tempête, sur tous ceux de devant' },
+  echange: { icon: 'REDCARD', label: 'Échange de place avec celui de devant' },
 };
 
 interface Runner {
   a: Actor;
+  id: number;
   name: string;
+  color: string;
   me: boolean;
   pace: number;
   temper: number;
@@ -76,6 +94,11 @@ interface Runner {
   gear: number;
   shield: number;
   star: number;
+  float: number;
+  /** Pris dans la tempête. */
+  dust: number;
+  /** Depuis quand il est dans l'aspiration d'un autre. */
+  draft: number;
   item: Item | null;
   /** Depuis quand il tient son bonus (un rival attend un peu avant de s'en servir). */
   heldT: number;
@@ -87,16 +110,6 @@ interface Runner {
   done: number;
   from: Pt;
 }
-interface Local {
-  a: Actor;
-  mid: Pt;
-  way: Pt;
-  half: number;
-  u: number;
-  v: number;
-  out: number;
-}
-
 /** Ce qu'il reste d'une course finie : le circuit, la place, le temps. */
 export interface RaceResult {
   circuit: string;
@@ -110,11 +123,11 @@ export class Course extends Game {
   private circuit: Circuit = CIRCUITS[0];
   private track: Track = { pts: [], room: [] };
   private runners: Runner[] = [];
-  private pads: { i: number; x: number; y: number; dir: number; hot: number }[] = [];
+  private pads: { i: number; x: number; y: number; way: Pt; hot: number }[] = [];
   private boxes: (Pt & { off: number })[] = [];
   private traps: (Pt & { by: Runner; age: number })[] = [];
   private waves: { i: number; by: Runner; to: Runner }[] = [];
-  private locals: Local[] = [];
+  private balls: { i: number; from: number; by: Runner; lane: number }[] = [];
   private clock = 0;
   private lost = 0;
   private lap = 0;
@@ -122,6 +135,7 @@ export class Course extends Game {
   private lead = 0;
   private swam = false;
   private map: HTMLCanvasElement | null = null;
+  private board: { root: HTMLElement; rows: Map<Runner, { el: HTMLElement; gap: HTMLElement; item: HTMLImageElement }> } | null = null;
 
   private get n(): number {
     return this.track.pts.length;
@@ -166,50 +180,51 @@ export class Course extends Game {
     player.canSwim = false;
     // La grille : trois rangs de deux, derrière la ligne ; nous au dernier rang (il y a du monde à doubler).
     const slots = [[2, -1.1], [2, 1.1], [4, -1.1], [4, 1.1], [6, -1.1], [6, 1.1]] as const;
-    const runner = (a: Actor, me: boolean, slot: number, o: { name: string; pace: number; temper: number }): Runner => {
+    const runner = (a: Actor, me: boolean, slot: number, o: { id: number; name: string; pace: number; temper: number; color: string }): Runner => {
       const [back, lane] = slots[slot];
       const p = this.pt(0);
       const at = { x: p.x + lane, y: p.y + back };
       const from = me ? { x: a.x, y: a.y } : at;
       if (!me) [a.x, a.y, a.prevX, a.prevY] = [at.x, at.y, at.x, at.y];
       a.dir = 4;
-      return { a, me, name: o.name, pace: o.pace, temper: o.temper, at: -back, lane, laneT: 1, stun: 0, slow: 0, safe: 0, boost: 0, gear: 1, shield: 0, star: 0, item: null, heldT: 0, swing: 0, windup: null, stuck: 0, done: 0, from };
+      return { a, me, id: o.id, name: o.name, color: o.color, pace: o.pace, temper: o.temper, at: -back, lane, laneT: 1, stun: 0, slow: 0, safe: 0, boost: 0, gear: 1, shield: 0, star: 0, float: 0, dust: 0, draft: 0, item: null, heldT: 0, swing: 0, windup: null, stuck: 0, done: 0, from };
     };
     RIVALS.forEach((r, i) => {
       const a = this.cast(r.id, this.pt(0), 4, ['Walk', 'Sleep']);
       this.runners.push(runner(a, false, i, r));
     });
-    this.runners.push(runner(player, true, 5, { name: 'Toi', pace: 1, temper: 0 }));
+    this.runners.push(runner(player, true, 5, { id: player.speciesId, name: 'Toi', pace: 1, temper: 0, color: GOLD }));
     keeper.dir = 0;
     this.furnish();
     this.rank();
     this.refresh();
   }
-  /** Les plaques de vent, les Poké Balls à bonus, et ceux du coin qui traversent. */
+  /** Les panneaux à flèches et les Poké Balls à bonus. */
   private furnish(): void {
-    let [pad, box, local] = [14, 24, 34];
+    let [pad, box] = [14, 22];
     for (let i = 10; i < this.n - 8; i++) {
       const [a, b] = [this.along(i), this.along(i + 6)];
       const straight = a.x * b.x + a.y * b.y > 0.86;
       const room = this.roomAt(i);
-      if (i >= pad && room >= 1 && straight) {
+      // (Droit sur une des quatre directions, à peu de chose près : un panneau de cases ne se pose pas de travers.)
+      if (i >= pad && room >= 1 && straight && Math.max(Math.abs(a.x), Math.abs(a.y)) > 0.9) {
         const q = this.side(i, room > 1 ? pick([-1, 0, 1]) : 0);
-        this.pads.push({ i, ...q, dir: Math.atan2(a.y, a.x), hot: 0 });
-        pad = i + 30;
+        const way = Math.abs(a.x) > Math.abs(a.y) ? { x: Math.sign(a.x), y: 0 } : { x: 0, y: Math.sign(a.y) };
+        this.pads.push({ i, ...this.fit(q, way), way, hot: 0 });
+        pad = i + 24;
       } else if (i >= box && room >= 2) {
         for (const lane of [-1.6, 0, 1.6]) this.boxes.push({ ...this.side(i, lane), off: 0 });
-        box = i + 40;
-      } else if (i >= local && room >= 2 && this.locals.length < 12) {
-        const p = this.pt(i);
-        const zone = this.s.zone(p.x, p.y) as PokeType | null;
-        const ids = LOCALS[zone ?? 'camp'] ?? LOCALS.camp!;
-        const act = this.cast(pick(ids), p, 0, ['Walk', 'Sleep']);
-        this.locals.push({ a: act, mid: p, way: { x: -a.y, y: a.x }, half: Math.min(2.6, room), u: rand(-1, 1), v: Math.random() < 0.5 ? 1 : -1, out: 0 });
-        local = i + 36;
+        box = i + 30;
       }
     }
     // (Deux Poké Balls au même endroit, quand le chemin est étroit : une seule.)
     this.boxes = this.boxes.filter((p, i) => this.boxes.findIndex((q) => dist(p, q) < 0.9) === i);
+  }
+
+  /** Calé sur les cases, et toutes libres : sinon le point lui-même. */
+  private fit(p: Pt, way: Pt): Pt {
+    const q = { x: Math.floor(p.x) + (way.x ? 0 : 0.5), y: Math.floor(p.y) + (way.y ? 0 : 0.5) };
+    return this.open(q) ? q : p;
   }
 
   /** Pendant les trois tops, on gagne sa place sur la grille ; à la fin, les autres finissent leur course. */
@@ -238,7 +253,6 @@ export class Course extends Game {
     for (const p of this.pads) p.hot = Math.max(0, p.hot - dt * 2);
     for (const b of this.boxes) b.off = Math.max(0, b.off - dt);
     for (const t of this.traps) t.age += dt;
-    this.stroll2(dt);
     for (const r of this.runners) {
       this.feel(r, dt);
       if (r.me) this.mine(r, dt, raw);
@@ -253,31 +267,70 @@ export class Course extends Game {
 
   /** Les états qui passent, et l'allure qu'ils donnent. */
   private feel(r: Runner, dt: number): void {
-    for (const k of ['stun', 'slow', 'safe', 'boost', 'shield', 'star', 'swing'] as const) r[k] = Math.max(0, r[k] - dt);
+    for (const k of ['stun', 'slow', 'safe', 'boost', 'shield', 'star', 'swing', 'float', 'dust'] as const) r[k] = Math.max(0, r[k] - dt);
     if (r.stun > 0) r.a.gear = 0;
     else {
       let g = r.pace;
       if (r.boost > 0) g *= r.gear;
       else if (r.star > 0) g *= STAR.gear;
       else if (r.slow > 0) g *= SLOWED;
+      else if (r.dust > 0) g *= 0.72;
       // (Un Ronflex doit pouvoir gagner, et un Pikachu ne pas s'ennuyer : les rivaux suivent en partie la vitesse du nôtre.)
       if (!r.me) g *= this.band(r) * (1 + ((this.me.pokemon?.speedMult ?? 1) - 1) * 0.7);
       r.a.gear = g;
     }
+    // Le ballon l'emporte à une demi-case du sol, et le repose à la fin.
+    if (r.me || r.float > 0 || r.a.perch > 0) {
+      const h = r.float > 0 ? Math.min(1, r.float * 3, (FLOAT - r.float) * 4) : 0;
+      r.a.perch = h * (12 + Math.sin(this.t * 5) * 2);
+      r.a.aloft = h > 0;
+    }
+    this.pull(r, dt);
+    if (r.dust > 0 && Math.random() < dt * 22) this.burst(r.a, ['#e8d098', '#c8a868', '#fff0c8'], 1, 0.8);
     if (r.star > 0 && Math.random() < dt * 24) this.burst(r.a, ['#ffe27a', '#ff9ad8', '#8ae0ff', '#ffffff'], 1, 0.7);
     if (r.boost > 0 && Math.random() < dt * 30) this.burst(r.a, ['#ffffff', '#ffd24a', '#ff8a3a'], 1, 0.5);
   }
   /** Les rivaux restent à portée : un peu plus vite loin derrière nous, un peu moins loin devant. */
   private band(r: Runner): number {
     const me = this.runners.find((q) => q.me)!;
-    return clamp(1 - (r.at - me.at) * 0.006, 0.86, 1.2);
+    // (Groupés : « on voit pas les autres Pokémon », ils filaient hors de l'écran dès le premier virage. Le dernier tiers est
+    // à qui court le mieux.)
+    const late = me.at > this.n * (this.circuit.laps - 0.35);
+    return late ? clamp(1 - (r.at - me.at) * 0.006, 0.88, 1.16) : clamp(1 - (r.at - me.at - 3) * 0.014, 0.76, 1.24);
+  }
+
+  /** L'aspiration : à courir dans le dos d'un autre, on prend son élan pour le doubler. */
+  private pull(r: Runner, dt: number): void {
+    const d = this.along(r.at);
+    const on = this.runners.some((q) => {
+      if (q === r || q.done || q.at <= r.at) return false;
+      const [dx, dy, far] = [q.a.x - r.a.x, q.a.y - r.a.y, dist(q.a, r.a)];
+      return far > 0.7 && far < DRAFT.reach && (dx * d.x + dy * d.y) / far > 0.88;
+    });
+    if (!on || r.boost > 0 || r.stun > 0 || r.slow > 0 || this.clock < 2) {
+      r.draft = Math.max(0, r.draft - dt * 2);
+      return;
+    }
+    if ((r.draft += dt * (r.me ? 1 : 0.5)) < DRAFT.t) return;
+    r.draft = 0;
+    [r.boost, r.gear] = [DRAFT.last, DRAFT.gear];
+    if (!r.me) return;
+    this.say(r.a, 'Aspiration !', '#8ae0ff');
+    moveSfx('flying', 'gust');
   }
 
   private mine(r: Runner, dt: number, raw: InputSample): void {
+    // Le départ lancé : une touche juste au top.
+    if (this.clock < JUMP && (raw.move >= 0 || raw.interact || raw.dash) && r.boost <= 0) {
+      [r.boost, r.gear] = [TURBO.t * 0.7, TURBO.gear];
+      this.say(r.a, 'Départ lancé !', '#ffe27a');
+      moveSfx('fire', 'flame-charge');
+      return;
+    }
     if (r.item) r.heldT += dt;
     if (r.stun > 0) this.ask = '';
     else if (this.lost > 0.4) this.ask = 'Hors piste : suis la flèche, reprends où tu l’as quittée';
-    else this.ask = r.item ? `[E] ${ITEMS[r.item].label} · attaque : frapper` : 'Attaque ou dash : bouscule un rival';
+    else this.ask = r.item ? `[E] ${ITEMS[r.item].label} · attaque : frapper` : 'Attaque ou dash : bouscule un rival · colle-toi derrière lui : aspiration';
     if (r.stun > 0) return;
     if (raw.interact && r.item) this.use(r);
     else if ((raw.move >= 0 || raw.interact) && r.swing <= 0) {
@@ -285,14 +338,12 @@ export class Course extends Game {
       this.me.playAction(['Attack', 'Strike'], 0);
       const foe = this.reach(r);
       if (foe) this.hurtRunner(foe, r);
-      else this.bump(r);
       moveSfx('normal', 'tackle');
     }
     // (Un dash à travers quelqu'un compte pour un coup.)
     if (r.a.dashT > 0) {
       const foe = this.runners.find((q) => q !== r && q.safe <= 0 && !q.done && dist(q.a, r.a) < 1);
       if (foe) this.hurtRunner(foe, r);
-      this.bump(r, 1);
     }
     const off = dist(r.a, this.pt(r.at));
     this.lost = off > LOST ? this.lost + dt : 0;
@@ -305,19 +356,8 @@ export class Course extends Game {
     const l = this.runners.filter((q) => q !== r && !q.done && dist(q.a, r.a) < HIT);
     return l.sort((p, q) => dist(p.a, r.a) - (p.at > r.at ? 0.5 : 0) - dist(q.a, r.a) + (q.at > r.at ? 0.5 : 0))[0] ?? null;
   }
-  /** Assommer un de ceux qui traversent : il dort, et laisse un bonus à qui n'en a pas. */
-  private bump(r: Runner, d = HIT): void {
-    const l = this.locals.find((l) => l.out <= 0 && dist(l.a, r.a) < d);
-    if (!l) return;
-    l.out = 9;
-    l.a.setPose(['Sleep', 'Laying']);
-    l.a.moving = false;
-    this.burst(l.a, ['#ffffff', '#ffe27a'], 14);
-    this.say(l.a, 'K.O.', '#ffe27a');
-    if (!r.item) this.grant(r);
-  }
   private hurtRunner(r: Runner, by: Runner | null): void {
-    if (r.safe > 0 || r.star > 0 || r.done) return;
+    if (r.safe > 0 || r.star > 0 || r.float > 0 || r.done) return;
     r.safe = SAFE;
     if (r.shield > 0) {
       r.shield = 0;
@@ -345,11 +385,15 @@ export class Course extends Game {
   private grant(r: Runner): void {
     // Derrière, on touche plus souvent ce qui rattrape ; en tête, de quoi se défendre.
     const p = this.placeOf(r);
-    r.item = pick<Item>(p === 1 ? ['bouclier', 'piege', 'piege', 'turbo'] : p >= 5 ? ['turbo', 'turbo', 'onde', 'etoile'] : ['turbo', 'bouclier', 'piege', 'onde', 'onde']);
+    r.item = pick<Item>(p === 1 ? ['bouclier', 'piege', 'piege', 'ballon', 'turbo'] : p >= 5 ? ['turbo', 'etoile', 'tempete', 'echange', 'boule', 'onde'] : ['turbo', 'bouclier', 'piege', 'onde', 'boule', 'ballon', 'tempete']);
     r.heldT = 0;
     if (!r.me) return;
     sfx('loot');
     this.say(r.a, ITEMS[r.item].label.split(',')[0], '#ffe27a');
+  }
+  /** Celui qui le précède. */
+  private ahead(r: Runner): Runner | undefined {
+    return this.runners.filter((q) => q !== r && !q.done && q.at > r.at).sort((p, q) => p.at - q.at)[0];
   }
   private use(r: Runner): void {
     const it = r.item!;
@@ -366,10 +410,43 @@ export class Course extends Game {
     } else if (it === 'piege') {
       const d = this.along(r.at);
       const p = { x: r.a.x - d.x * 1.3, y: r.a.y - d.y * 1.3 };
-      this.traps.push({ ...(this.open(p) ? p : { x: r.a.x, y: r.a.y }), by: r, age: 0 });
-      if (this.traps.length > 14) this.traps.shift();
+      // Trois en travers de la piste, là où il y a la place.
+      for (const k of [0, -1.5, 1.5]) {
+        const q = { x: p.x - d.y * k, y: p.y + d.x * k };
+        if (this.open(q)) this.traps.push({ ...q, by: r, age: 0 });
+        else if (!k) this.traps.push({ x: r.a.x, y: r.a.y, by: r, age: 0 });
+      }
+      while (this.traps.length > 24) this.traps.shift();
+    } else if (it === 'ballon') {
+      r.float = FLOAT;
+      [r.boost, r.gear] = [FLOAT * 0.6, 1.25];
+      r.slow = 0;
+      if (r.me) moveSfx('flying', 'gust');
+    } else if (it === 'boule') {
+      this.balls.push({ i: r.at + 1, from: r.at, by: r, lane: 0 });
+      if (r.me) moveSfx('rock', 'rock-throw');
+    } else if (it === 'tempete') {
+      for (const q of this.runners) {
+        if (q.at <= r.at || q.done || q.star > 0) continue;
+        q.dust = STORM;
+        this.burst(q.a, ['#e8d098', '#c8a868', '#fff0c8'], 18, 1.3);
+        if (q.me) this.s.toast(`${r.name} lève une tempête !`);
+      }
+      moveSfx('ground', 'sand-attack');
+    } else if (it === 'echange') {
+      const to = this.ahead(r);
+      if (!to || to.at - r.at > 45) [r.boost, r.gear] = [TURBO.t, TURBO.gear];
+      else {
+        for (const [p, q] of [[r, to], [to, r]] as const) this.burst(q.a, ['#ff6a5a', '#ffffff'], 16, 1.2), (p.safe = Math.max(p.safe, 1));
+        const [x, y, at] = [r.a.x, r.a.y, r.at];
+        [r.a.x, r.a.y, r.at] = [to.a.x, to.a.y, to.at];
+        [to.a.x, to.a.y, to.at] = [x, y, at];
+        for (const q of [r, to]) [q.a.prevX, q.a.prevY] = [q.a.x, q.a.y];
+        if (to.me) this.s.toast(`${r.name} t’a pris ta place !`);
+        moveSfx('psychic', 'teleport');
+      }
     } else {
-      const to = this.runners.filter((q) => q !== r && !q.done && q.at > r.at).sort((p, q) => p.at - q.at)[0];
+      const to = this.ahead(r);
       if (!to) {
         // Personne devant : elle balaie autour de nous.
         for (const q of this.runners) if (q !== r && dist(q.a, r.a) < 4) this.hurtRunner(q, r);
@@ -457,7 +534,7 @@ export class Course extends Game {
   private touch(r: Runner): void {
     if (r.done) return;
     for (const p of this.pads) {
-      if (dist(p, r.a) > 1.15 || r.boost > PAD.t * 0.7) continue;
+      if (Math.abs(p.x - r.a.x) > (p.way.x ? 2 : 1.5) || Math.abs(p.y - 0.2 - r.a.y) > (p.way.y ? 2 : 1.5) || r.boost > PAD.t * 0.7 || r.float > 0) continue;
       [r.boost, r.gear] = [PAD.t, PAD.gear];
       r.slow = 0;
       p.hot = 1;
@@ -471,40 +548,11 @@ export class Course extends Game {
         this.grant(r);
         break;
       }
+    if (r.float > 0) return;
     const trap = this.traps.find((t) => (t.by !== r || t.age > 1.5) && dist(t, r.a) < 0.75);
     if (trap) {
       this.traps.splice(this.traps.indexOf(trap), 1);
       this.hurtRunner(r, trap.by);
-    }
-    if (r.safe > 0) return;
-    const l = this.locals.find((l) => l.out <= 0 && dist(l.a, r.a) < 0.75);
-    if (!l) return;
-    if (r.star > 0 || r.boost > 0) this.bump(r, 1);
-    else {
-      // Rentrer dans un passant : on trébuche, moins longtemps qu'un coup.
-      r.safe = 1.4;
-      r.slow = Math.max(r.slow, 0.9);
-      l.a.playAction(['Hop'], 0);
-      if (r.me) this.say(r.a, 'Oups !', '#ffd0a0');
-    }
-  }
-  /** Ceux du coin vont et viennent en travers de la piste. */
-  private stroll2(dt: number): void {
-    for (const l of this.locals) {
-      if (l.out > 0) {
-        if ((l.out -= dt) <= 0) l.a.setPose(['Idle']);
-        continue;
-      }
-      const u = l.u + (l.v * 1.7 * dt) / l.half;
-      const p = { x: l.mid.x + l.way.x * u * l.half, y: l.mid.y + l.way.y * u * l.half };
-      if (Math.abs(u) > 1 || !this.open(p)) {
-        l.v = -l.v;
-        continue;
-      }
-      l.u = u;
-      [l.a.x, l.a.y] = [p.x, p.y];
-      l.a.dir = dirFromVector(l.way.x * l.v, l.way.y * l.v);
-      l.a.moving = true;
     }
   }
   /** Les ondes filent le long de la piste, jusqu'à leur cible. */
@@ -515,6 +563,17 @@ export class Course extends Game {
       if (w.i < w.to.at && !w.to.done) continue;
       this.waves.splice(this.waves.indexOf(w), 1);
       this.hurtRunner(w.to, w.by);
+    }
+    // La boule de fer roule sur la piste, et prend le premier qu'elle rencontre.
+    for (const o of [...this.balls]) {
+      o.i += BALL * dt;
+      const p = this.pt(o.i);
+      if (Math.random() < dt * 40) this.burst(p, ['#c8a868', '#8a8a9a', '#ffffff'], 1, 0.6);
+      const foe = this.runners.find((q) => q !== o.by && !q.done && dist(q.a, p) < 1.05);
+      if (!foe && o.i - o.from < BALL_REACH) continue;
+      this.balls.splice(this.balls.indexOf(o), 1);
+      this.burst(p, ['#8a8a9a', '#ffffff', '#ffd24a'], 16);
+      if (foe) this.hurtRunner(foe, o.by);
     }
   }
 
@@ -543,8 +602,11 @@ export class Course extends Game {
     player.gear = 1;
     player.perch = 0;
     player.canSwim = this.swam;
+    player.aloft = false;
     this.map?.remove();
     this.map = null;
+    this.board?.root.remove();
+    this.board = null;
   }
 
   // ── Le dessin ──
@@ -587,21 +649,11 @@ export class Course extends Game {
       const d = this.along(i);
       chevron(this.pt(i), Math.atan2(d.y, d.x), 6, 'rgba(255,255,255,0.92)');
     }
-    for (const p of this.pads) {
-      const [x, y] = px(p);
-      b.fillStyle = p.hot ? '#fff0a0' : '#f0a020';
-      b.beginPath();
-      b.ellipse(x, y, 1.25 * TILE * k, 0.8 * TILE * k, 0, 0, Math.PI * 2);
-      b.fill();
-      ring(v, p.x, p.y, 1.25 + p.hot * 0.4, '#5a2e10', 1.5, 1);
-      ring(v, p.x, p.y, 1.02, '#ffe89a', 1, 1);
-      for (const j of [0, 1, 2]) {
-        const u = ((this.t * 2 + j / 3) % 1) * 1.5 - 0.5;
-        chevron({ x: p.x + Math.cos(p.dir) * u, y: p.y + Math.sin(p.dir) * u }, p.dir, 6, '#fffbe0');
-      }
-    }
+    for (const p of this.pads) if (dist(p, this.me) < 32) drawPad(v, p, this.t);
     for (const r of this.runners) {
-      if (r.me) ring(v, r.a.x, r.a.y, 0.62, 'rgba(255,226,122,0.95)', 1);
+      // Chacun son disque de couleur : on sait qui est qui d'un coup d'œil.
+      disc(v, r.a, r.color, r.me ? 0.72 : 0.64);
+      if (r.draft > 0.15 && r.me) ring(v, r.a.x, r.a.y, 0.95, '#8ae0ff', 1, clamp(r.draft / DRAFT.t, 0, 1));
       if (r.windup?.on.me) ring(v, r.a.x, r.a.y, HIT, 'rgba(255,80,60,0.85)', 1, 1 - r.windup.t / 0.42);
     }
   }
@@ -615,6 +667,8 @@ export class Course extends Game {
       { y: line.y + 0.4, draw: (v) => blit(v, this.s.atlas, gate, line.x, line.y + 0.4, 0, 1.5) },
       ...this.boxes.filter((p) => p.off <= 0 && shown(p)).map((p) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'POKEBALL', p.x, p.y, 0.18 + 0.1 * Math.sin(this.t * 4 + p.x), 0.9) })),
       ...this.traps.filter(shown).map((p) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'STICKYBARB', p.x, p.y, 0, 0.85) })),
+      ...this.balls.map((o) => ({ p: this.pt(o.i), o })).filter(({ p }) => shown(p)).map(({ p }) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'IRONBALL', p.x, p.y, 0.1 + 0.18 * Math.abs(Math.sin(this.t * 16)), 1.2) })),
+      ...this.runners.filter((r) => r.float > 0).map((r) => ({ y: r.a.y - 0.01, draw: (v: View) => drawIcon(v, 'AIRBALLOON', r.a.x, r.a.y, 1.9 + r.a.perch / TILE, 1.3) })),
       // Ce qu'on tient, au-dessus de la tête.
       ...this.runners.filter((r) => r.item).map((r) => ({ y: r.a.y + 0.02, draw: (v: View) => drawIcon(v, ITEMS[r.item!].icon, r.a.x, r.a.y + 0.01, 1.75 + (r.me ? 0.08 * Math.sin(this.t * 5) : 0), r.me ? 0.9 : 0.6) })),
     ];
@@ -632,7 +686,101 @@ export class Course extends Game {
     }
     const me = this.runners.find((r) => r.me);
     if (me && this.lost > 0.2) this.arrow(v, this.pt(me.at + 2));
+    if (me?.dust) this.haze(v, me.dust);
+    for (const r of this.runners) if (!r.me && !r.done) this.tag(v, r);
     this.plan();
+    this.ranks();
+  }
+  /** Le repère d'un rival : une flèche à sa couleur sur sa tête ; hors de l'écran, son portrait au bord, du côté où il est. */
+  private tag(v: View, r: Runner): void {
+    const { b, camX, camY, k } = v;
+    const sh = r.a.sheet;
+    const high = sh ? sh.footRow + 1 - sh.topRow : 24;
+    const [x, y] = [(r.a.x * TILE - camX) * k, (r.a.y * TILE - high - r.a.perch - camY) * k];
+    const [w, h] = [b.canvas.width, b.canvas.height];
+    const m = 15 * k;
+    if (x > 0 && x < w && y > -4 * k && y < h) {
+      const top = y - (r.item ? 15 : 4) * k + Math.sin(this.t * 6 + r.id) * k;
+      for (const [s, c] of [[6, '#17131f'], [4, r.color]] as const) {
+        b.fillStyle = c;
+        b.beginPath();
+        b.moveTo(x - s * k, top - s * 1.1 * k - (s === 4 ? k : 0));
+        b.lineTo(x + s * k, top - s * 1.1 * k - (s === 4 ? k : 0));
+        b.lineTo(x, top + (s === 6 ? 1.6 : 0) * k);
+        b.fill();
+      }
+      return;
+    }
+    // (Seulement ceux qui sont proches : loin, le classement et le plan suffisent.)
+    if (!sh || dist(r.a, this.me) > 34) return;
+    // (Hors du bandeau, du classement et du plan.)
+    const [cx, cy] = [clamp(x, w * 0.27, w - m), clamp(y, h * 0.24, h * 0.8)];
+    b.fillStyle = '#17131f';
+    b.beginPath();
+    b.arc(cx, cy, 12.5 * k, 0, Math.PI * 2);
+    b.fill();
+    b.fillStyle = r.color;
+    b.beginPath();
+    b.arc(cx, cy, 11 * k, 0, Math.PI * 2);
+    b.fill();
+    b.save();
+    b.beginPath();
+    b.arc(cx, cy, 9.5 * k, 0, Math.PI * 2);
+    b.fillStyle = '#f4ecd8';
+    b.fill();
+    b.clip();
+    const half = Math.ceil(Math.max(sh.bodyWidth, sh.footRow + 1 - sh.topRow) / 2) + 1;
+    b.drawImage(sh.image, Math.round(sh.centerCol) - half, Math.round((sh.topRow + sh.footRow + 1) / 2) - half, half * 2, half * 2, cx - 10 * k, cy - 10 * k, 20 * k, 20 * k);
+    b.restore();
+  }
+  /** Dans la tempête : du sable qui file en travers de l'écran. */
+  private haze(v: View, left: number): void {
+    const { b, k } = v;
+    const [w, h] = [b.canvas.width, b.canvas.height];
+    const a = Math.min(1, left * 2);
+    b.fillStyle = `rgba(214,178,108,${0.3 * a})`;
+    b.fillRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) {
+      const u = (this.t * (1.1 + (i % 5) * 0.25) + i * 0.317) % 1.2;
+      b.fillStyle = i % 3 ? `rgba(255,240,200,${0.55 * a})` : `rgba(168,128,72,${0.6 * a})`;
+      b.fillRect(Math.round(w * (1.1 - u)), Math.round(h * ((i * 0.618) % 1) + u * 40), (14 + (i % 4) * 8) * k, k);
+    }
+  }
+  /** Le classement en direct, à gauche : la place, le portrait, le nom, l'écart, ce qu'il tient. */
+  private ranks(): void {
+    if (!this.board) {
+      const root = document.createElement('div');
+      root.className = 'race-board';
+      const rows = new Map<Runner, { el: HTMLElement; gap: HTMLElement; item: HTMLImageElement }>();
+      for (const r of this.runners) {
+        const el = document.createElement('div');
+        el.className = `row${r.me ? ' me' : ''}`;
+        el.style.setProperty('--c', r.color);
+        const name = document.createElement('b');
+        name.textContent = r.name;
+        const gap = document.createElement('i');
+        const item = document.createElement('img');
+        item.hidden = true;
+        el.append(pixelMon(r.id), name, gap, item);
+        root.append(el);
+        rows.set(r, { el, gap, item });
+      }
+      document.body.append(root);
+      this.board = { root, rows };
+    }
+    const order = this.order();
+    const me = order.find((r) => r.me)!;
+    for (const [i, r] of order.entries()) {
+      const { el, gap, item } = this.board.rows.get(r)!;
+      el.style.order = String(i);
+      el.dataset.n = String(i + 1);
+      const far = Math.round(r.at - me.at);
+      const text = r.me ? '' : r.done ? 'arrivé' : `${far > 0 ? '+' : ''}${far}`;
+      if (gap.textContent !== text) gap.textContent = text;
+      item.hidden = !r.item;
+      const src = r.item ? `/game/assets/essentials/items/${ITEMS[r.item].icon}.png` : '';
+      if (src && item.getAttribute('src') !== src) item.src = src;
+    }
   }
   private arrow(v: View, to: Pt): void {
     const { b, camX, camY, k } = v;
@@ -665,11 +813,79 @@ export class Course extends Game {
     for (const r of [...this.runners].reverse().sort((p) => (p.me ? 1 : -1))) {
       g.beginPath();
       g.arc(r.a.x * 2, r.a.y * 2, r.me ? 8 : 5, 0, Math.PI * 2);
-      g.fillStyle = r.me ? '#ffd23a' : '#e8402a';
+      g.fillStyle = r.color;
       g.fill();
       g.lineWidth = 2;
       g.strokeStyle = '#17131f';
       g.stroke();
     }
   }
+}
+
+/** Un disque de couleur sous les pieds, cerclé de sombre. */
+function disc(v: View, p: Pt, color: string, r: number): void {
+  const { b, camX, camY, k } = v;
+  const [x, y] = [(p.x * TILE - camX) * k, (p.y * TILE - camY) * k];
+  for (const [s, c, a] of [[r + 0.1, '#17131f', 0.7], [r, color, 0.85], [r - 0.2, '#ffffff', 0.25]] as const) {
+    b.globalAlpha = a;
+    b.fillStyle = c;
+    b.beginPath();
+    b.ellipse(x, y, s * TILE * k, s * TILE * k * 0.55, 0, 0, Math.PI * 2);
+    b.fill();
+  }
+  b.globalAlpha = 1;
+}
+/**
+ * Un panneau d'élan : les cases à flèches vertes des arènes d'Essentials (Gyms interior.png, colonne 7, rangées 66 à 69 :
+ * gauche, droite, haut, bas), trois de large, quatre de long, repeintes en or sur plaque sombre ; une vague de lumière y
+ * court dans le sens de la piste.
+ */
+let gym: HTMLCanvasElement | null = null;
+let asked = false;
+function drawPad(v: View, p: { x: number; y: number; way: Pt; hot: number }, t: number): void {
+  if (!asked) {
+    asked = true;
+    void loadImage(ESSENTIALS_SHEETS.gym).then((img) => {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [32, 128];
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 224, 66 * 32, 32, 128, 0, 0, 32, 128);
+      const d = g.getImageData(0, 0, 32, 128);
+      for (let i = 0; i < d.data.length; i += 4) {
+        const [r, v2, bl] = [d.data[i], d.data[i + 1], d.data[i + 2]];
+        const arrow = v2 > r + 24 && v2 >= bl;
+        const u = (r + v2 + bl) / 765;
+        [d.data[i], d.data[i + 1], d.data[i + 2]] = arrow ? [255, 120 + 120 * u, 30 + 60 * u] : [26 + 44 * u, 22 + 38 * u, 44 + 60 * u];
+      }
+      g.putImageData(d, 0, 0);
+      gym = c;
+    }, () => {});
+  }
+  if (!gym) return;
+  const { b, camX, camY, k } = v;
+  const { way } = p;
+  const row = way.x < 0 ? 0 : way.x > 0 ? 1 : way.y < 0 ? 2 : 3;
+  const s = TILE * k;
+  const at = (x: number, y: number) => [Math.round((x * TILE - camX) * k), Math.round((y * TILE - camY) * k)] as const;
+  const [hx, hy] = way.x ? [2, 1.5] : [1.5, 2];
+  const [x0, y0] = at(p.x - hx, p.y - hy);
+  b.fillStyle = '#17131f';
+  b.fillRect(x0 - 2 * k, y0 - 2 * k, hx * 2 * s + 4 * k, hy * 2 * s + 4 * k);
+  b.fillStyle = p.hot ? '#ffffff' : '#ffd23a';
+  b.fillRect(x0 - k, y0 - k, hx * 2 * s + 2 * k, hy * 2 * s + 2 * k);
+  for (let j = 0; j < hy * 2; j++)
+    for (let i = 0; i < hx * 2; i++) {
+      const [x, y] = [x0 + i * s, y0 + j * s];
+      b.drawImage(gym, 0, row * 32, 32, 32, x, y, s, s);
+      // La vague : de l'entrée à la sortie du panneau.
+      const n = way.x > 0 ? i : way.x < 0 ? hx * 2 - 1 - i : way.y > 0 ? j : hy * 2 - 1 - j;
+      const u = (((t * 5 - n) % 4) + 4) % 4;
+      const glow = Math.max(p.hot, u < 1.4 ? 1 - u / 1.4 : 0);
+      if (glow <= 0.05) continue;
+      b.globalCompositeOperation = 'lighter';
+      b.globalAlpha = 0.85 * glow;
+      b.drawImage(gym, 0, row * 32, 32, 32, x, y, s, s);
+      b.globalAlpha = 1;
+      b.globalCompositeOperation = 'source-over';
+    }
 }

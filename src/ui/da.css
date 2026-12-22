@@ -6598,6 +6598,65 @@ img.ess-ico.shiny-inline {
   z-index: 5;
   filter: drop-shadow(0 calc(0.2 * var(--u)) 0 rgba(0, 0, 0, 0.5));
 }
+/* Le classement de la course, en direct (run/trials/race.ts, ranks) : une ligne par coureur, à sa couleur. */
+.race-board {
+  position: fixed;
+  left: calc(1.6 * var(--u));
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.4 * var(--u));
+  pointer-events: none;
+  z-index: 5;
+}
+.race-board .row {
+  display: flex;
+  align-items: center;
+  gap: calc(0.7 * var(--u));
+  width: calc(21 * var(--u));
+  height: calc(3.6 * var(--u));
+  padding-right: calc(0.8 * var(--u));
+  background: rgba(23, 19, 31, 0.86);
+  border-left: calc(0.7 * var(--u)) solid var(--c);
+  color: #f4ecd8;
+  font-size: calc(1.6 * var(--u));
+}
+.race-board .row::before {
+  content: attr(data-n);
+  width: calc(2 * var(--u));
+  text-align: center;
+  font-weight: 800;
+  font-size: calc(2 * var(--u));
+  color: var(--c);
+}
+.race-board .row.me {
+  width: calc(23 * var(--u));
+  background: #ffd23a;
+  color: #17131f;
+}
+.race-board .row.me::before {
+  color: #17131f;
+}
+.race-board .rw-px,
+.race-board .rw-px canvas {
+  display: block;
+  width: calc(3.2 * var(--u));
+  height: calc(3.2 * var(--u));
+  image-rendering: pixelated;
+}
+.race-board b {
+  flex: 1;
+}
+.race-board i {
+  font-style: normal;
+  opacity: 0.75;
+}
+.race-board img {
+  width: calc(2.8 * var(--u));
+  height: calc(2.8 * var(--u));
+  image-rendering: pixelated;
+}
 .tc-stats {
   display: grid;
   grid-template-columns: calc(16 * var(--u)) 1fr;

@@ -149,7 +149,7 @@ renamed.push([`${ESSENTIALS}/UI/Pokedex/icon_own.png`, 'assets/essentials/ui/ico
 renamed.push([`${ESSENTIALS}/UI/Battle/icon_ball_faint.png`, 'assets/essentials/ui/icon_ball_faint.png']);
 // L'étoile rouge des chromatiques, celle des fiches de Pokémon d'Essentials (meta/shiny.ts).
 renamed.push([`${ESSENTIALS}/UI/shiny.png`, 'assets/essentials/ui/shiny.png']);
-for (const f of ['STICKYBARB', 'AMULETCOIN', 'FRESHWATER', 'SPELLTAG', 'BLACKBELT', 'LUCKYEGG', 'HONEY', 'ABILITYURGE', 'MENTALHERB', 'TOWNMAP', 'AIRMAIL', 'STARPIECE', 'RELICCROWN', 'ORANBERRY', 'MUSCLEBAND', 'SMOOTHROCK'])
+for (const f of ['STICKYBARB', 'AMULETCOIN', 'FRESHWATER', 'SPELLTAG', 'BLACKBELT', 'LUCKYEGG', 'HONEY', 'ABILITYURGE', 'MENTALHERB', 'TOWNMAP', 'AIRMAIL', 'STARPIECE', 'RELICCROWN', 'ORANBERRY', 'MUSCLEBAND', 'SMOOTHROCK', 'IRONBALL', 'AIRBALLOON', 'REDCARD', 'DRAGONSCALE'])
   renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);
 for (const f of ['ARTICUNO', 'ZAPDOS', 'MOLTRES', 'MEW', 'HOOH', 'CELEBI', 'GROUDON', 'RAYQUAZA', 'JIRACHI', 'DARKRAI'])
   renamed.push([`${ESSENTIALS}/Pokemon/Icons/${f}.png`, `assets/essentials/icons/${f}.png`]);

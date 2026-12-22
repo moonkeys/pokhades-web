@@ -40,6 +40,49 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-22-piste',
+    date: '22 décembre 2026',
+    title: 'La piste est à vous, et Drattak se fâche',
+    sections: [
+      {
+        title: 'La course',
+        items: [
+          'Pendant une course, les habitants quittent la piste : il ne reste que tes cinq rivaux. Chacun a sa couleur, au sol, au-dessus de la tête, sur le plan et au classement, affiché en direct. Hors de l’écran, son portrait te dit où il est.',
+          'Les boosts sont de grands panneaux à flèches. Pars pile au signal, ou cours dans le sillage d’un rival, et tu gagnes encore de la vitesse.',
+          'Quatre objets de plus : la boule de fer qui roule sur la piste, le ballon qui te porte, la tempête de sable qui ralentit tous ceux de devant, et le carton rouge qui échange ta place.',
+        ],
+        images: [
+          { src: '/game/patchnotes/piste-rivaux.webp', caption: 'Chaque rival a sa couleur', kind: 'shot' },
+          { src: '/game/assets/essentials/items/IRONBALL.png', caption: 'Boule de fer', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/AIRBALLOON.png', caption: 'Ballon', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/SMOOTHROCK.png', caption: 'Tempête', kind: 'icon', pixel: true },
+          { src: '/game/assets/essentials/items/REDCARD.png', caption: 'Échange', kind: 'icon', pixel: true },
+        ],
+      },
+      {
+        title: 'Le duel de Drattak',
+        items: [
+          'On voit enfin Drattak te poser là-haut. Ses losanges rouges disent combien de coups il lui reste, et une flèche montre la colonne où te cacher.',
+          'Le duel a trois temps : il fonce ; blessé, il appelle des comètes ; furieux, il laisse du feu derrière lui. Une colonne brisée laisse une écaille : un cœur, ou cinq secondes.',
+          'Des ruines flottent tout autour : crâne, trésor, statue, œufs.',
+        ],
+        images: [{ src: '/game/patchnotes/piste-duel.webp', caption: 'Sors des cercles !', kind: 'shot' }],
+      },
+      {
+        title: 'La Centrale et l’Acier',
+        items: [
+          'La Centrale est posée sur la barrière du nord, et sa cour s’agrandit : un terrain d’arène électrique, des machines, des câbles d’un pylône à l’autre.',
+          'Un wagonnet roule entre la Mine de fer et le dépôt : monte dedans. Au dépôt, le tapis roulant t’emporte avec les caisses.',
+          'Les nids ne passent plus sous les machines ni sous les arbres. Et dans la Centrale, des Voltorbe bien visibles remplacent les Magnéti, qu’on ne voyait pas.',
+        ],
+        images: [
+          { src: '/game/patchnotes/piste-centrale.webp', caption: 'La Centrale, contre la barrière', kind: 'shot' },
+          { src: '/game/patchnotes/piste-depot.webp', caption: 'Le dépôt et son tapis roulant', kind: 'shot' },
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-22-course',
     date: '22 décembre 2026',
     title: 'La course de Libégon',

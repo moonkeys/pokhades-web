@@ -2157,6 +2157,32 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
 
+## La piste vidée, la Centrale sur la barrière, le wagonnet et le duel en trois temps (22 décembre 2026, cinquième retour)
+
+Retour du joueur après la course : « on voit pas les autres Pokémon », « le truc de boost, c'est pas top le design », « plus
+d'objets », « il faut que tous les autres Pokémon disparaissent », la Centrale « comme si la base touchait la barrière », le biome
+Acier « pas très fun », « un nid superposé sur un autre asset », « on voit pas le Drattak », « des cartes qui se baladent, on sait
+pas ce qu'elles font ».
+
+- **La course** (`src/run/trials/race.ts`) : pendant la course, seul Libégon reste (`campers`, main.ts ; `camp.empty` cache les
+  étiquettes ; plus de volée). Chaque rival a sa couleur (`RIVALS.color`) : disque au sol, flèche sur la tête, portrait au bord de
+  l'écran quand il en sort, point sur le plan, ligne du classement en direct (`.race-board`). Le peloton reste groupé jusqu'au dernier
+  tiers (`band`). Boosts : les panneaux à flèches des arènes d'Essentials, recolorés (`drawPad`). Neuf objets, l'aspiration
+  (`DRAFT`), le départ lancé (`JUMP`).
+- **La Centrale** (`electric`, valley.ts) : l'usine et ses tours sont posées sur la clôture du nord et la cachent. Cour de 23 × 15
+  cases, terrain d'arène électrique, câbles entre les pylônes (`ValleyHome.wires`), trois portes. Dans le casse-tête, les Magnéti
+  (sans planche chez PMD, donc invisibles) laissent la place à des Voltorbe.
+- **L'Acier** (`steel`, `src/run/railway.ts`) : un wagonnet fait la navette entre la mine et le dépôt, [E] pour y monter, un dash
+  pour sauter ; un tapis roulant emporte les caisses et pousse qui marche dessus ; dépôt et quai de tôles rivetées.
+- **Les nids** se posent en dernier, là où rien n'est posé, et `freeBeds` retire les arbres qui en couvrent un.
+- **Le duel du ciel** (`src/run/trials/sky.ts`) : la planche de Drattak se charge pendant qu'il nous emporte (on le voit nous
+  poser). Sa vie en losanges au-dessus de lui, une flèche sur la colonne où se cacher, puis sur lui quand il est sonné. Trois
+  temps (`STAGES`) : charges, comètes, feu. Une colonne brisée laisse une écaille : un cœur, ou cinq secondes. Plus de gemmes
+  décoratives sur la dalle ; six îlots de ruine flottent autour (`SKY_ISLES`, trialrooms.ts).
+- **À générer** : huit planches pour l'Acier, le ciel, la Centrale et la course (`ASSETS-GEMINI.md`).
+- Essayé sous `?debug` avec des robots : les trois circuits, sans blocage (celui qui ne fait que courir finit 6e, 2e et 3e, celui qui
+  se sert de tout gagne) ; le duel gagné ; chaque urne accessible à pied (`unreached` vide).
+
 ## La course de Libégon (22 décembre 2026)
 
 Demande du joueur : « j'aimerais bien avoir un jeu de course […] t'as des boosts, t'as pas le droit de nager, juste de courir, tu peux taper
@@ -2178,6 +2204,7 @@ vraiment de tout le hub, il y a plusieurs circuits ». Elle remplace la fouille 
 - Pendant la course, les dashs se rechargent au rythme d'une run (`HabitatTrial.touring`) : au rythme des jeux, on finissait loin devant.
 - Essayé sous `?debug` avec deux robots : l'un ne fait que courir (4e à l'ouest, 3e au volcan, 3e au grand tour), l'autre dashe, frappe et
   se sert de ses bonus (1er partout). Un tour prend de 18 à 39 s. `tsc` et `vite build` passent.
+- (Les gens du coin qui traversaient la piste sont partis au retour suivant : voir plus haut.)
 
 ## Drattak emporte, et l'on entre partout (21 et 22 décembre 2026, quatrième retour)
 

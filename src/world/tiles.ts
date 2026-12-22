@@ -654,6 +654,9 @@ export const POWER_PLANT = {
   reactor: gridSprite(127, 17, 2, 3, 2),
   /** La grande turbine sous son capot (3 × 4 cases). */
   turbine: gridSprite(129, 16, 3, 4, 3),
+  /** Les pupitres de l'usine : l'armoire à voyants, l'oscilloscope et ses manettes ; les caisses jaunes, une puis deux. */
+  consoles: [gridSprite(124, 21, 1, 2, 1), gridSprite(125, 21, 1, 2, 1), gridSprite(126, 21, 1, 2, 1)],
+  cases: [gridSprite(129, 20, 1, 1, 1), gridSprite(130, 20, 1, 2, 1)],
   /** Deux bonbonnes de gaz l'une sur l'autre (1 × 3 cases). */
   tanks: gridSprite(127, 20, 1, 3, 1),
 } as const;

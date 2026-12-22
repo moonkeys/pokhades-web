@@ -21,6 +21,126 @@ Quatre conseils :
 
 Une case du jeu fait 16 px ; Pikachu en fait à peu près deux de haut.
 
+## À générer maintenant (22 décembre 2026) : l'Acier, la Centrale, le ciel, la course
+
+Huit planches : quatre d'objets, et pour chacune la même en « second état » (allumé, ouvert, en marche). Avec les deux, je peux
+animer. Dans l'ordre : l'Acier d'abord (c'est lui qui en a le plus besoin), puis le ciel, la Centrale et la course.
+
+**Comment faire** : colle la consigne commune, puis le texte de la planche. Joins `essentials.png` (la capture du tileset
+d'Essentials) à chaque fois. Pour la planche « B », joins aussi la planche « A » que tu viens d'obtenir.
+
+### La consigne commune des planches
+
+> Planche de sprites de décor en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS).
+> Strictement la même direction artistique que le tileset Pokémon Essentials joint : mêmes contours, mêmes aplats, même
+> palette, même grain de pixel, même lumière. Niveau de détail moyen : dessin à 1,5 fois la taille finale, 2 à 3 tons par
+> matière, pas de micro-détails, silhouette simple et lisible, contour d'un pixel sombre coloré (pas noir pur), lumière venant
+> d'en haut à gauche. Gros pixels nets, aucun anticrénelage, aucun flou, aucun dégradé.
+> Chaque objet est entier, vu de face légèrement du dessus, posé droit, **bien séparé des autres par un large vide**, sans sol ni
+> ombre au-delà de son pied. Tous à la même échelle : les tailles indiquées sont les tailles finales en pixels.
+> **Fond transparent (PNG avec canal alpha).** Pas de texte, pas de numéro, pas de cadre, pas de personnage, pas de Pokémon.
+
+### Acier, planche A (`acier-a.png`) : la fonderie et le dépôt
+
+> Douze objets d'une fonderie de montagne, en acier gris bleu, rouille orange et fonte sombre, sur quatre colonnes et trois
+> rangées :
+> 1. une grande grue à électroaimant, mât riveté, bras horizontal, le disque de l'aimant pendu à sa chaîne, vide (64 × 88) ;
+> 2. une presse hydraulique massive, son bloc relevé, cadre jaune et noir (48 × 56) ;
+> 3. un creuset de métal en fusion sur ses deux supports, la fonte orange qui luit (40 × 40) ;
+> 4. un engrenage géant à demi enterré, rouillé (48 × 40) ;
+> 5. une pile de lingots d'acier bien rangés (32 × 24) ;
+> 6. un tas de minerai de fer brun rouge à éclats brillants (40 × 28) ;
+> 7. un tas de ferraille : tôles, boulons, ressorts, tuyaux (48 × 32) ;
+> 8. une enclume sur son billot, un marteau posé dessus (24 × 28) ;
+> 9. un silo cylindrique riveté, échelle sur le côté (40 × 72) ;
+> 10. un coude de gros tuyaux avec sa vanne rouge (48 × 40) ;
+> 11. une statue de serpent d'acier dressé, faite de blocs de métal, sur un socle (48 × 72) ;
+> 12. une lanterne de mineur au bout d'un poteau de fer, allumée (16 × 40).
+
+### Acier, planche B (`acier-b.png`) : les mêmes, en marche
+
+> Exactement la même planche que l'image jointe : mêmes objets, mêmes places, même taille, même cadrage. Seuls changent :
+> 1. la grue tient une grosse boule de ferraille collée à l'aimant, un halo bleu autour du disque ;
+> 2. la presse est refermée, des étincelles sur les côtés ;
+> 3. le creuset penche et verse un filet de métal orange vif ;
+> 4. l'engrenage a tourné d'une demi-dent ;
+> 10. la vanne du tuyau crache un jet de vapeur blanche ;
+> 11. les yeux et les jointures du serpent luisent en rouge ;
+> 12. la lanterne est éteinte.
+> Les autres objets sont identiques.
+
+### Ciel, planche A (`ciel-a.png`) : les ruines qui flottent
+
+> Dix ruines d'un temple de dragons qui flottent dans le ciel, pierre bleu nuit et ornements d'or, sur quatre colonnes et trois
+> rangées. Chaque morceau de sol montre dessous une pointe de roche effritée, comme arraché à la terre :
+> 1. un îlot rond de dalles, vide, sa roche en pointe dessous (96 × 72) ;
+> 2. un îlot plus petit couvert de mousse, un arbre tordu dessus (64 × 72) ;
+> 3. une arche de temple brisée en son milieu, ses deux moitiés sur un bout de sol (80 × 72) ;
+> 4. un escalier de pierre qui ne mène nulle part, sur un bout de sol (56 × 56) ;
+> 5. un grand anneau de pierre gravé de runes, debout, vide au centre (64 × 64) ;
+> 6. un bassin dont l'eau déborde et tombe en cascade dans le vide (64 × 96) ;
+> 7. une cloche de bronze pendue à un portique à têtes de dragon (48 × 56) ;
+> 8. un gros cristal bleu nuit, pointu aux deux bouts, qui lévite (32 × 56) ;
+> 9. une tête de statue de dragon tombée, à moitié cassée, sur un bout de roche (56 × 48) ;
+> 10. trois éclats de pierre qui flottent ensemble (40 × 32).
+
+### Ciel, planche B (`ciel-b.png`) : les nuages et les états éveillés
+
+> Même style et même échelle que l'image jointe. Huit éléments bien séparés, sur quatre colonnes et deux rangées :
+> 1 à 4. quatre nuages dodus tout blancs, ventre bleu pâle, contour bleu clair, de formes différentes (128 × 56, 96 × 40,
+> 72 × 32, 48 × 24) ;
+> 5. l'anneau de runes (objet 5 de l'image jointe), ses runes allumées en bleu vif, une lumière tournoyante au centre ;
+> 6. la cascade (objet 6), l'eau à un autre moment de sa chute ;
+> 7. la cloche (objet 7), penchée comme si elle sonnait ;
+> 8. le cristal (objet 8), brillant de l'intérieur.
+
+### Centrale, planche A (`centrale-a.png`) : la cour électrique
+
+> Dix machines d'une centrale électrique de jeu Pokémon, tôle claire, bandes jaunes et noires, cuivre, sur cinq colonnes et deux
+> rangées :
+> 1. une grande bobine Tesla à anneaux de cuivre (32 × 72) ;
+> 2. un transformateur électrique à ailettes, trois isolateurs dessus (48 × 48) ;
+> 3. une batterie géante debout, sa jauge vide (32 × 48) ;
+> 4. une éolienne trapue à trois pales (56 × 88) ;
+> 5. un panneau solaire incliné sur son pied (48 × 36) ;
+> 6. une armoire électrique ouverte, fils et voyants éteints (32 × 40) ;
+> 7. un portail coulissant d'acier fermé, bande jaune et noire (64 × 36) ;
+> 8. un panneau triangulaire jaune avec un éclair (16 × 24) ;
+> 9. un projecteur sur trépied, éteint (24 × 40) ;
+> 10. une bobine de câble noir couchée (32 × 28).
+
+### Centrale, planche B (`centrale-b.png`) : sous tension
+
+> Exactement la même planche que l'image jointe : mêmes objets, mêmes places, même taille, même cadrage. Seuls changent :
+> 1. des éclairs jaunes sautent d'un anneau à l'autre de la bobine ; 2. un arc bleu entre les isolateurs ; 3. la jauge de la
+> batterie est pleine, vert vif ; 4. les pales ont tourné de soixante degrés ; 6. les voyants sont allumés ; 7. le portail est
+> ouvert, il ne reste que ses deux montants ; 9. le projecteur éclaire. Les autres objets sont identiques.
+
+### Course, planche A (`course-a.png`) : la piste
+
+> Neuf objets d'une course à pied de Pokémon dans la nature, bois clair, toile rouge et blanche, touches d'or, sur trois colonnes et
+> trois rangées :
+> 1. un panneau d'élan posé au sol, vu strictement du dessus : une plaque sombre à cadre doré, trois gros chevrons orange qui
+>    montent, éteints (48 × 64) ;
+> 2. le même panneau, ses chevrons allumés en jaune vif, un halo (48 × 64) ;
+> 3. une grande arche de départ en bois, banderole à damier noir et blanc, sans texte (112 × 80) ;
+> 4. un podium de trois marches en bois peint, sans chiffres (72 × 40) ;
+> 5. une guirlande de fanions rouges et blancs tendue entre deux poteaux (80 × 40) ;
+> 6. un poteau de virage avec un grand chevron rouge et blanc (24 × 32) ;
+> 7. un ballot de paille ceint d'une bande rouge et blanche (32 × 24) ;
+> 8. une petite tribune de bois à deux gradins, vide, son auvent rayé (96 × 64) ;
+> 9. un tonneau de baies avec une louche, un verre à côté (32 × 32).
+
+### Course, planche B (`course-b.png`) : les objets qu'on ramasse
+
+> Neuf icônes d'objets en pixel art, style des objets de Pokémon Émeraude, chacune de 24 × 24 pixels, bien séparées, sur trois
+> colonnes et trois rangées, contour sombre net, très lisibles : un éclair orange avec des traits de vitesse ; un bouclier bleu ;
+> un bouquet de trois piques violettes ; une onde bleue en cercles ; une étoile dorée ; une boule de fer à pointes ; un ballon
+> rouge ; un tourbillon de sable ; deux flèches rouge et bleue qui s'échangent.
+
+Dépose-les telles quelles, avec ces noms, et dis-le-moi : je les découpe et je les pose. En attendant, le jeu utilise les
+décors d'Essentials.
+
 ## Les urnes : une par habitat (reçues et posées le 14 décembre 2026)
 
 La version finale tient en deux planches de 18, fond transparent, au même cadrage : toutes pleines, toutes vides. C'est le

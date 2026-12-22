@@ -38,6 +38,9 @@ ajoute une salle à part, où l'on entre et d'où l'on revient (`DojoTrialHooks.
 (main.ts, `enterRoom` et `leaveRoom` : le portail et le volcan s'en servent aussi). Les quinze autres sont faits (21 décembre 2026,
 README, `run/habitattrial.ts`, `run/trials/`).
 
+À juger en jeu, le cinquième retour (22 décembre 2026, README « La piste vidée ») : le peloton de la course (`band`), la force des neuf
+objets, le duel de Drattak (110 s, `FALL`, `RAIN`, `FIRE`) sans doute encore facile pour qui a compris, la vitesse du wagonnet et du
+tapis (`PACE`, `PULL`). À poser dès que les images arrivent : les huit planches de `ASSETS-GEMINI.md` (Acier, ciel, Centrale, course).
 À juger en jeu, le quatrième retour (22 décembre 2026, README « Drattak emporte, et l'on entre partout ») : le duel du ciel (`WIND`,
 `MEND`, `DIZZY`, 6 touches), la grande volée (`FLIGHT`, `GLIDE`, 20 petits en 60 s), les ballons avec les plongeurs (8 en 80 s), les
 téléporteurs de la Centrale, le prix de la mine (trois filons par run) : réglés sur des robots, pas sur des mains.

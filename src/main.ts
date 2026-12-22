@@ -26,6 +26,7 @@ import { DIGS, FOSSILS, SEAMS, TREASURES, type SeamKind } from './data/mining';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
 import { Flock } from './run/flock';
+import { Railway } from './run/railway';
 import { HabitatTrial, inRoom } from './run/habitattrial';
 import { CIRCUITS, drawTrack, lapOf, trackOf } from './run/circuits';
 import { warmRace, type RaceResult } from './run/trials/race';
@@ -2917,6 +2918,7 @@ async function boot(): Promise<void> {
     },
   });
   const flock = new Flock();
+  const railway = new Railway(atlas);
   /** Une course finie (run/trials/race.ts) : chaque circuit garde sa meilleure place et son meilleur temps. */
   const raceDone = (race: RaceResult | undefined, quality: number) => {
     const s = TRIAL_SHEETS.ground;
@@ -3993,6 +3995,16 @@ async function boot(): Promise<void> {
    * qui se chevauchent s'écartent chacun de la moitié. Le joueur en plein
    * dash passe au travers, comme dans le jeu.
    */
+  /**
+   * Les habitants du Repaire qu'on voit et qu'on bouscule. Pendant une course, plus personne (22 décembre 2026, retour du
+   * joueur : « il faut que tous les autres Pokémon disparaissent […] quand on lance une course, tout disparaît […] c'est un peu
+   * confusant ») : il ne reste que les coureurs, et Libégon sur sa ligne.
+   */
+  const campers = (): readonly Actor[] => {
+    if (!habitatTrial.touring) return camp.npcs;
+    const k = camp.keeper('ground');
+    return k ? [k] : [];
+  };
   const separate = () => {
     const bodies = [...team, ...wild].filter((a) => a.deathT < 0 && !(a === player && a.dashT > 0));
     for (let i = 0; i < bodies.length; i++) {
@@ -4013,7 +4025,7 @@ async function boot(): Promise<void> {
     // Les Pokémon de la boutique ne se laissent pas pousser : l'équipe les contourne.
     for (const a of team) {
       if (a.deathT >= 0) continue;
-      for (const n of [...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs]) {
+      for (const n of [...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...campers(), ...cave.npcs]) {
         const dx = a.x - n.x;
         const dy = a.y - n.y;
         const d = Math.hypot(dx, dy);
@@ -5355,7 +5367,7 @@ async function boot(): Promise<void> {
     const raw = input.sample();
     // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
     // (Niché dans un nid du vallon, Camp.nesting : il dort, une direction le réveille.)
-    const sample = mode === 'camp' && (camp.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || visit.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active || visit.active ? { ...raw, move: -1, ult: false } : raw;
+    const sample = mode === 'camp' && (camp.riding || railway.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || visit.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active || visit.active ? { ...raw, move: -1, ult: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
@@ -5508,7 +5520,11 @@ async function boot(): Promise<void> {
     if (outside()) pension.update(dt, roomSample, player, Math.random);
     else pension.hide();
     camp.quiet = onTrial();
-    camp.update(dt, dialogue.open || camp.quiet ? { ...sample, interact: false } : sample, player, world);
+    camp.empty = habitatTrial.touring;
+    // (Son [E] lui est propre : on ne parle à personne assis dans le wagonnet.)
+    camp.cart = mode === 'camp' ? railway.update(dt, dialogue.open || paused() ? { ...raw, interact: false, dash: false } : raw, player, camp.rails, camp.belt, camp.quiet || camp.riding || !camp.active) : '';
+    if (mode !== 'camp') railway.stop(player);
+    camp.update(dt, dialogue.open || camp.quiet || camp.cart ? { ...sample, interact: false } : sample, player, world);
     if (!hostCamp) gateUpdate(dt);
     if (eruption.active) {
       if (mode === 'camp') eruption.update(dt, sample, player, world);
@@ -5534,7 +5550,7 @@ async function boot(): Promise<void> {
     } else if (ghostTrial.fade > 0) ghostTrial.fade = Math.max(0, ghostTrial.fade - dt * 2);
     habitatTrial.sky(dt);
     // (Pas dans une salle : `world` n'est alors plus le vallon. Ni pendant la grande volée : son ciel est assez plein.)
-    flock.update(dt, mode === 'camp' && world.zones?.length && habitatTrial.playing !== 'flying' ? MOUNTAIN_SKY : null);
+    flock.update(dt, mode === 'camp' && world.zones?.length && habitatTrial.playing !== 'flying' && !habitatTrial.touring ? MOUNTAIN_SKY : null);
     if (habitatTrial.active) {
       if (mode === 'camp') habitatTrial.update(dt, raw, player, world);
       else habitatTrial.stop();
@@ -5644,7 +5660,7 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...visit.extras(player, time), ...gateExtras(time), ...hintExtras(time)];
+    const extras = [...runExtras(), ...camp.extras(time), ...(mode === 'camp' && camp.active ? railway.extras(camp.rails, camp.belt, camp.wires, time) : []), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...visit.extras(player, time), ...gateExtras(time), ...hintExtras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
@@ -5652,7 +5668,7 @@ async function boot(): Promise<void> {
     renderer.lift = eruption.lift;
     renderer.dawn = habitatTrial.light;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;
-    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...flock.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs, ...visit.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
+    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...campers(), ...flock.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs, ...visit.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
     document.body.classList.toggle('modal', paused());
@@ -5738,6 +5754,7 @@ async function boot(): Promise<void> {
         dojoTrial,
         ghostTrial,
         habitatTrial,
+        railway,
         visit,
         mining,
         dug: (found: string[]) => dug(found),
