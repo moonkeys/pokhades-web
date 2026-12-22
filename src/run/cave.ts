@@ -12,7 +12,7 @@ import type { CaveLayout } from '../world/cave';
 import type { WorldMap } from '../world/generate';
 import { CAVE, CHEST, CHEST_OPEN, TILE } from '../world/tiles';
 import { CaptureThreat } from './capture';
-import type { Run } from './run';
+import { GOLD_MAX, type Run } from './run';
 
 // Déroulé d'une grotte (CaveArena.gd, simplifié) : on entre par la bouche
 // d'une paroi, dans le noir. Un sbire attend au cœur de l'arène (data/grunts.ts,
@@ -267,6 +267,8 @@ export class CaveDirector {
       if (was < 0.5 && this.lift >= 0.5) for (const i of L.cell.tiles) world.blocked[i] = world.solid[i] = 0;
     }
     if (this.phase !== 'fadeOut') this.fade = Math.max(0, this.fade - dt / FADE);
+    // À l'arrêt, le sbire garde les yeux sur le joueur.
+    if (this.grunt) this.grunt.watch = player;
     this.grunt?.update(dt, world, Math.random);
     this.bubbleT -= dt;
     this.bubble.classList.toggle('open', this.bubbleT > 0 && !!this.grunt);
@@ -308,7 +310,8 @@ export class CaveDirector {
         }
         this.captives = [];
         // ₽ (CaveArena : 100 + 12 par salle) et l'équipe soignée. Son Pokémon fort, K.O., rentre dans sa Ball.
-        const gold = 100 + run.room * 12;
+        // (Écart voulu, 22 décembre 2026 : GOLD_MAX, comme partout.)
+        const gold = GOLD_MAX;
         run.money += gold;
         this.host.heal();
         this.host.toast('Grotte libérée !', `+${gold} ₽`);

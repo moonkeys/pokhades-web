@@ -23,7 +23,7 @@
   --body: 'Rubik', system-ui, sans-serif;
   --head: 'Bebas Neue', 'Rubik', sans-serif;
   --marker: 'Permanent Marker', cursive;
-  /* Police d'accent : combo, nom de zone. */
+  /* Police d'accent : nom de zone. */
   --accent: 'Bangers', 'Bebas Neue', cursive;
 }
 
@@ -221,8 +221,7 @@
 }
 /* Pendant un dialogue de champion, et derrière un écran de choix ou l'affiche, le HUD s'efface. */
 .talking .hud,
-.modal .hud,
-.modal .hud-combo {
+.modal .hud {
   opacity: 0;
 }
 /* L'équipe, en haut à gauche sous le lieu (dès deux Pokémon) : celui qu'on joue en avant,
@@ -559,6 +558,43 @@
 .hud-move.empty {
   opacity: 0.55;
 }
+/* L'attaque de base : rapide, elle prépare le coup final (son texte : hud.ts). */
+.hud-move.base .minfo {
+  color: var(--ink);
+}
+/* Le coup final est prêt avec celle-ci. */
+.hud-move.final {
+  background: var(--yel);
+}
+/* Et la meilleure contre l'ennemi le plus proche vibre (Combat.bestFinal ; 22 décembre 2026). */
+.hud-move.best {
+  animation: hud-best 0.7s linear infinite;
+}
+@keyframes hud-best {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  8%,
+  24%,
+  40% {
+    transform: translateX(calc(-0.22 * var(--u))) rotate(-1.2deg);
+  }
+  16%,
+  32% {
+    transform: translateX(calc(0.22 * var(--u))) rotate(1.2deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-move.best {
+    animation: none;
+    outline: calc(0.25 * var(--u)) solid var(--ink);
+  }
+}
+.hud-move.final .minfo {
+  color: var(--ink);
+}
 .hud-move .top {
   display: flex;
   gap: calc(0.6 * var(--u));
@@ -575,6 +611,7 @@
   transform: none;
 }
 .hud-move .key {
+  white-space: nowrap;
   margin-left: auto;
   padding: 0 calc(0.5 * var(--u));
   font-family: var(--head);
@@ -607,50 +644,16 @@
   font-size: calc(1.1 * var(--u));
   color: var(--ink);
 }
-/* Combo : pas de cadre ; « combo » et le chiffre dans la police d'accent, le chiffre à la
-   couleur du biome, détouré d'encre. */
-.hud-combo {
-  position: absolute;
-  right: calc(24 * var(--u));
-  top: 38%;
-  display: grid;
-  justify-items: center;
-  rotate: -6deg;
-  pointer-events: none;
-}
-.hud-combo:empty {
-  display: none;
-}
-.hud-combo span {
-  font-family: var(--accent);
-  font-size: calc(2.2 * var(--u));
-  letter-spacing: 0.08em;
-  color: #fff;
-  -webkit-text-stroke: calc(0.15 * var(--u)) var(--ink);
-  paint-order: stroke fill;
-  text-shadow: calc(0.2 * var(--u)) calc(0.2 * var(--u)) 0 var(--ink);
-}
-.hud-combo b {
-  font-family: var(--accent);
-  font-weight: normal;
-  font-size: calc(6 * var(--u));
-  line-height: 0.95;
-  color: var(--biome);
-  -webkit-text-stroke: calc(0.3 * var(--u)) var(--ink);
-  paint-order: stroke fill;
-  text-shadow: calc(0.35 * var(--u)) calc(0.35 * var(--u)) 0 var(--ink);
-}
 .hud-ko {
   position: absolute;
   left: 50%;
   top: 40%;
   translate: -50% -50%;
-  font-family: var(--accent);
+  font-family: var(--head);
   font-size: calc(9 * var(--u));
-  color: #fff;
-  -webkit-text-stroke: calc(0.4 * var(--u)) var(--ink);
+  color: var(--paper);
+  -webkit-text-stroke: calc(0.9 * var(--u)) var(--ink);
   paint-order: stroke fill;
-  text-shadow: calc(0.5 * var(--u)) calc(0.5 * var(--u)) 0 var(--spray);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.3s;
@@ -902,16 +905,17 @@
   rotate: -2deg;
 }
 .run-title .name {
-  font-family: var(--accent);
+  /* La police et les couleurs du reste de l'interface, crème et encre ; la seule couleur est le trait du dessous, celle du
+     biome (22 décembre 2026 : « les couleurs vont pas ensemble » ; c'était jaune, cerné de bleu, ombré du biome). */
+  font-family: var(--head);
   font-size: calc(9 * var(--u));
   line-height: 1.05;
-  letter-spacing: 0.02em;
-  color: #fff;
-  -webkit-text-stroke: calc(0.25 * var(--u)) var(--ink);
+  letter-spacing: 0.04em;
+  color: var(--paper);
+  -webkit-text-stroke: calc(0.9 * var(--u)) var(--ink);
+  stroke-linejoin: round;
   paint-order: stroke fill;
-  text-shadow:
-    calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--zone, var(--biome)),
-    0 calc(0.6 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.4);
+  text-shadow: 0 calc(0.6 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.4);
 }
 .run-title .under {
   position: relative;
@@ -6785,4 +6789,89 @@ img.ess-ico.shiny-inline {
   image-rendering: pixelated;
   cursor: pointer;
   box-shadow: calc(0.4 * var(--u)) calc(0.4 * var(--u)) 0 var(--ink);
+}
+
+/* ── Chargements (ui/loader.ts) ─────────────────────────────────────────── */
+/* Une Poké Ball qui tourne, dessinée en CSS : elle est là avant tout le reste. */
+.ball-spin {
+  position: relative;
+  display: block;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #14100e;
+  border-radius: 50%;
+  background: linear-gradient(#e5483a 0 42%, #14100e 42% 58%, #fff6e0 58%);
+  animation: ball-spin 0.8s linear infinite;
+}
+.ball-spin::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 6px;
+  height: 6px;
+  translate: -50% -50%;
+  border: 2px solid #14100e;
+  border-radius: 50%;
+  background: #fff6e0;
+}
+#loading .ball-spin {
+  width: 48px;
+  height: 48px;
+}
+@keyframes ball-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.loader {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 14px 6px 8px;
+  font: 700 14px var(--body);
+  color: var(--paper);
+  background: var(--ink);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s, visibility 0.15s;
+}
+.loader:not(.on) .ball-spin {
+  animation: none;
+}
+.loader.on {
+  opacity: 1;
+  visibility: visible;
+}
+/* Une illustration en route : une Poké Ball pâle à sa place. */
+img.art-wait {
+  aspect-ratio: 1;
+  background: url('/game/assets/essentials/items/POKEBALL.png') center / 40% no-repeat;
+  opacity: 0.35;
+}
+/* La fiche de droite (équipe et Pokédex) reste à l'écran pendant que la liste défile ; plus haute que l'écran, elle
+   défile seule (22 décembre 2026 : « je scrolle de fou, et à droite j'ai pas le menu avec le Pokémon »). */
+.cs-team-detail,
+.cs-dex-detail {
+  position: sticky;
+  top: 0;
+  max-height: calc(82vh - 4 * var(--u));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 760px) {
+  .cs-team-detail {
+    position: static;
+    max-height: none;
+  }
+  /* Petit écran : la fiche du Pokédex serait sous des centaines de cartes ; elle reste collée en bas. */
+  .cs-dex-detail {
+    top: auto;
+    bottom: 0;
+    max-height: 45vh;
+  }
 }

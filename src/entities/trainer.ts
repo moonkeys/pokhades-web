@@ -25,13 +25,12 @@ const FLEE_SPEED = 6.5;
 /** Course d'un sbire qui change de place après un lancer. */
 const RUSH_SPEED = 5;
 /**
- * Dresseur de salle au combat (`direct`) : il se tient à tant de cases derrière ses
- * Pokémon, à l'opposé du joueur ; il recule s'il l'approche de plus près que KEEP_OUT.
+ * Dresseur de salle (`direct`) : il garde sa place et regarde le joueur. Il ne bouge que si le combat s'éloigne à plus
+ * de FOLLOW_FAR cases : il marche alors vers le joueur jusqu'à FOLLOW_NEAR. Il ne recule jamais.
  */
-const COMMAND_BACK = 3.2;
-const KEEP_OUT = 4;
-const COMMAND_SPEED = 2.8;
-const RETREAT_SPEED = 3.6;
+const FOLLOW_FAR = 8;
+const FOLLOW_NEAR = 5.5;
+const FOLLOW_SPEED = 2.8;
 
 /** Durée du petit bond d'un dresseur perché (s). */
 const HOP_TIME = 0.4;
@@ -67,6 +66,10 @@ export class Trainer {
   private hopT = 0;
   /** Piétinement en cours (s). */
   private stepT = 0;
+  /** Il rejoint le joueur pour lancer (approach) : au pas de course. */
+  private closing = false;
+  /** Le combat s'est éloigné : il s'en rapproche (direct). */
+  private following = false;
 
   /** Il envoie un Pokémon ou appelle des renforts : un petit bond sur son rocher, face au terrain. */
   cheer(): void {
@@ -132,6 +135,15 @@ export class Trainer {
     if (this.fleeing) return;
     this.anchorX = x;
     this.anchorY = y;
+    this.closing = true;
+  }
+
+  /** Assez près : il reste là où il est jusqu'à son tour. */
+  hold(): void {
+    if (!this.closing) return;
+    this.closing = false;
+    this.anchorX = this.x;
+    this.anchorY = this.y;
   }
 
   /** Il s'arrête `t` s, tourné vers (x, y) : le temps de viser et de lancer. */
@@ -212,54 +224,27 @@ export class Trainer {
   }
 
   /**
-   * Dresseur de salle (run/room.ts), à la place des cent pas au hasard (retour de test :
-   * « les dresseurs ont des comportements bizarres, ils se baladent au pif ; il faudrait
-   * de la logique dans leur façon de combattre »). Avant son tour, il garde sa place,
-   * tourné vers le joueur, et n'en bouge que de quelques pas. Ses Pokémon sortis, il les
-   * mène : il se poste derrière eux, du côté opposé au joueur, toujours face à lui, et
-   * recule si le joueur fonce sur lui. `mons` : ses Pokémon encore debout.
+   * Dresseur de salle (run/room.ts), à la place des cent pas au hasard. 22 décembre 2026 : « qu'ils arrêtent d'esquiver
+   * en arrière, qu'ils nous regardent tout le temps ». Il se tient à sa place comme au bord d'un terrain, toujours
+   * tourné vers le joueur ; il ne marche que vers lui (appelé pour son tour, ou combat parti trop loin), donc jamais
+   * à reculons. `fighting` : ses Pokémon sont sortis.
    */
-  direct(dt: number, world: WorldMap, player: { x: number; y: number }, mons: readonly { x: number; y: number }[], random: () => number): void {
-    if (this.fleeing || this.holdT > 0) {
+  direct(dt: number, world: WorldMap, player: { x: number; y: number }, fighting: boolean, random: () => number): void {
+    if (this.fleeing) {
       this.update(dt, world, random);
       return;
     }
     this.animT += dt;
-    const face = () => {
-      const dx = player.x - this.x;
-      const dy = player.y - this.y;
-      this.row = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
-    };
-    const pd = Math.hypot(player.x - this.x, player.y - this.y);
-    let goal: { x: number; y: number } | null = null;
-    let speed = COMMAND_SPEED;
-    if (pd < KEEP_OUT) {
-      // Trop près : il recule, droit à l'opposé du joueur.
-      const k = (KEEP_OUT + 1.5) / Math.max(0.01, pd);
-      goal = { x: player.x + (this.x - player.x) * k, y: player.y + (this.y - player.y) * k };
-      speed = RETREAT_SPEED;
-    } else if (mons.length) {
-      // Derrière ses Pokémon, sur l'axe joueur → Pokémon.
-      const cx = mons.reduce((s, m) => s + m.x, 0) / mons.length;
-      const cy = mons.reduce((s, m) => s + m.y, 0) / mons.length;
-      const dx = cx - player.x;
-      const dy = cy - player.y;
-      const d = Math.max(0.01, Math.hypot(dx, dy));
-      goal = { x: cx + (dx / d) * COMMAND_BACK, y: cy + (dy / d) * COMMAND_BACK };
-    } else {
-      // Pas encore son tour : sa place, et quelques pas autour.
-      goal = { x: this.anchorX, y: this.anchorY };
-    }
-    const dx = goal.x - this.x;
-    const dy = goal.y - this.y;
+    this.holdT = Math.max(0, this.holdT - dt);
+    this.lookAt(player);
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
     const d = Math.hypot(dx, dy);
-    // Une petite marge : il ne piétine pas sur place pour une demi-case.
-    if (d < 0.8) {
-      this.moving = false;
-      face();
-      return;
-    }
-    const step = Math.min(d, speed * dt);
+    if (fighting && d > FOLLOW_FAR) this.following = true;
+    if (d <= FOLLOW_NEAR || !fighting) this.following = false;
+    this.moving = false;
+    if (this.holdT > 0 || d <= FOLLOW_NEAR || !(this.following || this.closing)) return;
+    const step = (this.closing ? RUSH_SPEED : FOLLOW_SPEED) * dt;
     const nx = this.x + (dx / d) * step;
     const ny = this.y + (dy / d) * step;
     const walk = (x: number, y: number) => {
@@ -271,16 +256,19 @@ export class Trainer {
     };
     // Contre un obstacle, il glisse le long (un axe à la fois), sinon il s'arrête.
     if (walk(nx, ny)) [this.x, this.y] = [nx, ny];
-    else if (walk(nx, this.y)) this.x = nx;
-    else if (walk(this.x, ny)) this.y = ny;
-    else {
-      this.moving = false;
-      face();
-      return;
-    }
+    else if (Math.abs(dx) > 0.5 && walk(nx, this.y)) this.x = nx;
+    else if (Math.abs(dy) > 0.5 && walk(this.x, ny)) this.y = ny;
+    else return;
     this.moving = true;
-    // En reculant ou en se plaçant, il garde les yeux sur le joueur (il marche à reculons).
-    face();
+  }
+
+  /** Il se tourne vers `p`. Près d'une diagonale, il garde son sens : il ne tremble pas entre deux. */
+  private lookAt(p: { x: number; y: number }): void {
+    const dx = p.x - this.x;
+    const dy = p.y - this.y;
+    const side = this.row === 1 || this.row === 2;
+    const flat = Math.abs(dx) > Math.abs(dy) * (side ? 0.8 : 1.25);
+    this.row = flat ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
   }
 
   /** Dessin trié avec les Pokémon et le décor (ligne de sol = pieds). */
@@ -289,9 +277,7 @@ export class Trainer {
     // À l'arrêt, un champion suit le joueur du regard, même hors de son rocher (arène du Village).
     const seen = this.watch;
     if (seen && !this.moving && !this.fleeing) {
-      const dx = seen.x - this.x;
-      const dy = seen.y - this.y;
-      this.row = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
+      this.lookAt(seen);
     }
     const col = this.moving ? Math.floor(this.animT * 6) % 4 : 0;
     const w = FRAME_W * SCALE * k;

@@ -7,7 +7,7 @@ import type { CombatFx, Projector } from '../render/combatfx';
 import { withAlpha } from '../render/combatfx';
 import { blobTile, landReachable, useGrid, type Exit, type WorldMap } from '../world/generate';
 import { BLOB, TILE } from '../world/tiles';
-import { REWARD_COLOR, SHOP_COLOR, SPECIALS, type ExitOffer, type Reward, type Run, type SpecialId } from './run';
+import { REWARD_COLOR, SHOP_COLOR, SPECIALS, type ExitOffer, type Reward, type Run, type SpecialId, LOOT_GOLD } from './run';
 import { FAUNA, SWIMMERS, type BiomeId } from '../data/species';
 import { evolutionsOf } from '../data/evolutions';
 import { TEMPLE_FLOOR_WAVES, TEMPLE_MINIBOSS_WAVE } from '../meta/temple';
@@ -70,6 +70,14 @@ const FINAL_ENTRANCE = 4.2;
 const FRONT_WARN = 1.3;
 /** Entre deux vagues, après le dernier K.O. d'une salle, puis avant l'ouverture des portes. */
 const WAVE_GAP = 1.4;
+/**
+ * Des vagues qui se chevauchent (22 décembre 2026, « plus nerveux ») : dans une salle de sauvages, la
+ * suivante part quand il n'en reste qu'un debout, après ce délai plus court. Mesuré avant : un quart à
+ * la moitié d'une salle se passait sans personne à combattre. Un boss, un Duel et la tour gardent
+ * leurs vagues une par une.
+ */
+const WAVE_OVERLAP = 1;
+const WAVE_GAP_SHORT = 0.6;
 const CLEAR_DELAY = 1;
 const OPEN_DELAY = 0.8;
 /** Fondu au noir et retour (CombatArena._transition_to_next_zone). */
@@ -148,6 +156,13 @@ const CROWD_MAX = 1.3;
  */
 const ROOM_CROWD = 0.7;
 /**
+ * Passé la première salle, plus de monde, selon l'équipe (22 décembre 2026 : « pas assez de Pokémon dès le début »,
+ * « dès qu'on est 2 Pokémon […] le jeu devient assez facile ») : ×0,85 seul, ×1 à deux, ×1,15 à trois, 1,3 au plus.
+ */
+/** Par vague, en moyenne, au plus : au-delà (neuf à la fois au banc), on ne lit plus le combat. */
+const WAVE_MAX = 6;
+const roomCrowd = (run: Run): number => (run.room < 1 ? ROOM_CROWD : Math.min(1.3, 0.85 + 0.15 * (run.party - 1)));
+/**
  * Le chef de la salle (même retour) : dès le deuxième acte, la dernière vague d'une salle de combat
  * ordinaire est menée par un sauvage plus fort, en Pokémon de champion (main.ts, attach : son entrée
  * en puissance, ses attaques les plus fortes, deux barres, pas de recul), CHIEF_LEVELS au-dessus.
@@ -178,6 +193,8 @@ interface PendingSpawn {
   x: number;
   y: number;
   t: number;
+  /** Sans Poké Ball (le maître du sommet se pose). */
+  quiet?: boolean;
   /** Le dresseur qui l'envoie (rang dans RoomDirector.groups). */
   group?: number;
 }
@@ -210,7 +227,16 @@ const ACE_BARS = 2;
 /** Au-delà de ce nombre de Pokémon, une vague vient de deux dresseurs. */
 const SOLO_MAX = 3;
 /** Les Pokémon d'un dresseur sortent à moins de tant de cases de lui. */
-const THROW_RANGE = 3.5;
+const THROW_RANGE = 6;
+/**
+ * Les Pokémon d'une vague n'arrivent plus en tas (22 décembre 2026 : « il en envoie 3 d'un coup, on a juste à les bourriner ») :
+ * à SPREAD cases au moins l'un de l'autre, et l'un après l'autre (SPAWN_STEP s ; un peu plus contre un Pokémon seul).
+ * Les salles au chrono ou en nombre (Défi, Piège, Horde) gardent un rythme serré.
+ */
+const SPREAD = 4.5;
+const SPAWN_STEP = 0.45;
+const SPAWN_STEP_LONE = 0.8;
+const SPAWN_STEP_FAST = 0.2;
 /**
  * Un dresseur dont c'est le tour ne lance ses Poké Balls que quand un joueur passe à cette
  * distance (cases) ; d'ici là, il marche vers lui. Retour du 27 novembre 2026 : « dans les
@@ -219,8 +245,10 @@ const THROW_RANGE = 3.5;
  * lançaient tous au début de leur vague, où qu'ils soient, et leurs Pokémon sortaient loin.
  */
 const ENGAGE_RANGE = 8.5;
+/** Le dresseur de la vague suivante s'approche pendant la vague en cours, jusqu'à cette distance : à son tour, il est là. */
+const STANDBY_RANGE = 7.5;
 /** Au-delà, il lance quand même (bloqué derrière un obstacle, joueur qui l'évite). */
-const ENGAGE_TIMEOUT = 6;
+const ENGAGE_TIMEOUT = 3.5;
 /**
  * Un étage de la tour du temple (meta/temple.ts) : dix vagues de la faune de son terrain (pas les
  * nageurs). Retour du 28 novembre 2026 (« à six, on a roulé jusqu'à la vague 25 ») : chaque vague
@@ -440,6 +468,7 @@ export class RoomDirector {
     this.aim = null;
     this.throwT = VILLAGE_THROW_EVERY;
     this.host.setTimer(null);
+    this.lone = run.party < 2;
     const plan = run.waves();
     this.level = plan.level;
     this.open = openCells(world);
@@ -505,11 +534,11 @@ export class RoomDirector {
       // Ligne de front : autant d'ennemis, en une vague de moins (deux au moins) —
       // des groupes plus fournis, qui chargent ensemble depuis l'autre bout.
       const pool = run.fauna();
-      const count = Math.min(30, Math.max(plan.count, Math.round(plan.count * plan.perWave * crowd * ROOM_CROWD)));
+      const count = Math.min(plan.count * WAVE_MAX, Math.max(plan.count, Math.round(plan.count * plan.perWave * crowd * roomCrowd(run))));
       const waves = world.front ? Math.max(2, plan.count - 1) : plan.count;
       for (let w = 0; w < waves; w++) this.waves.push([]);
       for (let n = 0; n < count; n++) {
-        const level = plan.early ? 4 + this.rng.int(5) : plan.level;
+        const level = plan.early ? 4 + this.rng.int(5) : run.room === 1 ? 5 + this.rng.int(4) : plan.level;
         this.waves[n % waves].push({ id: this.rng.pick(pool), level, role: 'wild' });
       }
       if (run.act >= 1 && waves > 0) this.waves[waves - 1].unshift({ id: this.rng.pick(pool), level: plan.level + CHIEF_LEVELS, role: 'champion', bars: CHIEF_BARS });
@@ -585,7 +614,12 @@ export class RoomDirector {
       }
     }
     this.updateHeld(dt, world, player, others);
-    for (const p of this.pending) p.t += dt;
+    this.standBy(player, others);
+    for (const p of this.pending) {
+      const before = p.t;
+      p.t += dt;
+      if (before < 0 && p.t >= 0 && !p.quiet) this.send(p, player);
+    }
     if (this.incoming && (this.incoming.t -= dt) <= 0) this.dropIncoming();
     for (const p of this.pending.filter((q) => q.t >= SPAWN_ANNOUNCE)) {
       // Sortie de Poké Ball : pas de nuage, la gerbe de la ball suffit.
@@ -594,10 +628,10 @@ export class RoomDirector {
       g?.actors.push(a);
     }
     this.pending = this.pending.filter((q) => q.t < SPAWN_ANNOUNCE);
-    // Les dresseurs mènent leurs Pokémon (Trainer.direct) ; tous libérés, ils s'enfuient.
+    // Les dresseurs mènent leurs Pokémon du bord du terrain (Trainer.direct) ; tous libérés, ils s'enfuient.
     this.groups.forEach((g, k) => {
       if (g.done) g.trainer.update(dt, world, Math.random);
-      else g.trainer.direct(dt, world, player, g.actors.filter((a) => a.deathT < 0), Math.random);
+      else g.trainer.direct(dt, world, player, g.thrown, Math.random);
       if (g.thrown && !g.done && g.actors.length && g.actors.every((a) => a.deathT >= 0) && !this.pending.some((p) => p.group === k) && this.wave >= (g.until ?? g.wave)) this.flee(g, world);
     });
     this.t -= dt;
@@ -647,9 +681,13 @@ export class RoomDirector {
             break;
           }
         }
-        const alive = enemies.some((e) => e.deathT < 0) || this.pending.length > 0 || this.held.length > 0;
-        if (alive) {
-          this.t = this.wave + 1 < this.waves.length ? WAVE_GAP : CLEAR_DELAY;
+        const up = enemies.filter((e) => e.deathT < 0);
+        const alive = up.length > 0 || this.pending.length > 0 || this.held.length > 0;
+        const more = this.wave + 1 < this.waves.length;
+        // Le dernier sauvage debout n'arrête plus la suite (une vague d'un seul, elle, se finit d'abord).
+        const overlap = more && this.chained && !this.pending.length && !this.held.length && up.length <= WAVE_OVERLAP && this.waves[this.wave].length > WAVE_OVERLAP && up.every((e) => e.role === 'wild');
+        if (alive && !overlap) {
+          this.t = !more ? CLEAR_DELAY : this.chained ? WAVE_GAP_SHORT : WAVE_GAP;
           break;
         }
         if (this.t > 0) break;
@@ -677,7 +715,7 @@ export class RoomDirector {
           }
           // Défi réussi ₽ ×3, piège ₽ ×2 ; un défi raté paie la salle, sans plus.
           const won = this.special === 'challenge' && !this.failed;
-          const gold = run.roomGold * (run.isBoss() || won ? 3 : this.special === 'trap' || this.special === 'duel' ? 2 : 1);
+          const gold = run.gold(run.isBoss() || won ? 3 : this.special === 'trap' || this.special === 'duel' ? 2 : 1);
           run.money += gold;
           this.host.setTimer(null);
           this.host.roomCleared();
@@ -734,6 +772,7 @@ export class RoomDirector {
       const n = this.wave + 1;
       this.host.toast(n === TEMPLE_FLOOR_WAVES ? this.templeBoss : `Vague ${this.templeFloor * TEMPLE_FLOOR_WAVES + n}`, n === TEMPLE_FLOOR_WAVES ? 'Boss de l’étage' : n === TEMPLE_MINIBOSS_WAVE ? 'Un mini-boss' : undefined);
     }
+    if (this.chained) this.nearestLeads(this.wave, player);
     // Les dresseurs de cette vague : celui qui est déjà à portée lance tout de suite ; les autres
     // marchent vers le joueur et lanceront en arrivant (updateHeld). Le Duel garde son lancer d'emblée.
     const engaged = new Set<TrainerGroup>();
@@ -744,6 +783,7 @@ export class RoomDirector {
         engaged.add(g);
       }
     }
+    let sent = 0;
     for (const mon of this.waves[this.wave] ?? []) {
       const g = mon.group !== undefined ? this.groups[mon.group] : undefined;
       if (g && !engaged.has(g) && !this.boss) {
@@ -760,15 +800,34 @@ export class RoomDirector {
         const land = mon.role === 'boss' ? this.landing(world) : this.spawnPoint(world, player, swims);
         if (!land) continue;
         if (mon.role === 'boss') this.host.finalEntrance(land.x, land.y, FINAL_ENTRANCE, this.templeBoss);
-        this.pending.push({ ...mon, ...land, t: -FINAL_ENTRANCE });
+        this.pending.push({ ...mon, ...land, t: -FINAL_ENTRANCE, quiet: true });
         continue;
       }
       const at = center ?? (g && this.spawnNear(world, g.trainer, player, swims)) ?? this.spawnPoint(world, player, swims);
       if (!at) continue;
-      this.pending.push({ ...mon, ...at, t: -warn });
-      // Toutes les balls d'une vague partent ensemble ; elles s'ouvrent quand le Pokémon apparaît (0,55 s).
-      this.fx.ballSend(at.x, at.y);
+      this.enqueue({ ...mon, ...at, t: -warn - sent++ * this.step }, player);
     }
+  }
+
+  /** Attente entre deux Pokémon d'une même vague (s). */
+  private get step(): number {
+    if (this.special === 'challenge' || this.special === 'trap' || this.special === 'horde') return SPAWN_STEP_FAST;
+    return this.lone ? SPAWN_STEP_LONE : SPAWN_STEP;
+  }
+  /** Le joueur n'a qu'un Pokémon (Run.party). */
+  private lone = false;
+
+  /** Annonce une apparition ; sa ball part tout de suite, ou à son tour (update). */
+  private enqueue(p: PendingSpawn, player: Actor): void {
+    this.pending.push(p);
+    if (p.t >= 0) this.send(p, player);
+  }
+
+  /** La ball part ; elle s'ouvre quand le Pokémon apparaît (0,55 s). Son dresseur se tourne vers le joueur. */
+  private send(p: PendingSpawn, player: Actor): void {
+    this.fx.ballSend(p.x, p.y);
+    const g = p.group !== undefined ? this.groups[p.group] : undefined;
+    if (g && !g.done) g.trainer.aim(player.x, player.y, 0.6);
   }
 
   /** Où se pose le maître du sommet : le centre du hall, ou la case libre la plus proche. */
@@ -801,6 +860,60 @@ export class RoomDirector {
     }
   }
 
+  /** Salle dont les vagues se chevauchent (WAVE_OVERLAP). */
+  private get chained(): boolean {
+    return !this.boss && this.special !== 'temple' && this.special !== 'duel';
+  }
+
+  /** Les espèces des vagues de la salle, sans doublon (main.ts les charge d'avance). */
+  species(): number[] {
+    return [...new Set(this.waves.flat().map((m) => m.id))];
+  }
+
+  /** Vague dont les dresseurs ont été choisis (nearestLeads), et de quoi refaire l'équipe d'un dresseur. */
+  private leadsFor = -1;
+  private recast: (group: number) => void = () => {};
+
+  /**
+   * C'est le dresseur qu'on a devant soi qui lance (22 décembre 2026 : « tu rencontres un dresseur, mais c'est pas
+   * lui qui envoie les Pokémon ») : pour la vague `w`, le plus proche du joueur parmi ceux qui attendent
+   * prend le tour de celui qui était prévu. Les top dresseurs gardent leur vague, la dernière.
+   */
+  private nearestLeads(w: number, player: Actor): void {
+    const dist = (g: TrainerGroup) => Math.hypot(g.trainer.x - player.x, g.trainer.y - player.y);
+    this.groups.forEach((g, k) => {
+      if (g.wave !== w || g.thrown || g.done || g.ace) return;
+      let best = -1;
+      this.groups.forEach((h, j) => {
+        if (h.wave > w && !h.thrown && !h.done && !h.ace && dist(h) + 2 < dist(best < 0 ? g : this.groups[best])) best = j;
+      });
+      if (best < 0) return;
+      const h = this.groups[best];
+      [g.trainer, h.trainer] = [h.trainer, g.trainer];
+      [g.cls, h.cls] = [h.cls, g.cls];
+      h.trainer.hold();
+      this.recast(k);
+      this.recast(best);
+    });
+  }
+
+  /** Les dresseurs de la vague suivante (de la première, avant qu'elle parte) viennent se placer (STANDBY_RANGE). */
+  private standBy(player: Actor, others: readonly Actor[]): void {
+    if (!this.chained || (this.phase !== 'waves' && this.phase !== 'intro')) return;
+    const next = this.phase === 'intro' ? 0 : this.wave + 1;
+    if (this.leadsFor !== next) {
+      this.leadsFor = next;
+      this.nearestLeads(next, player);
+    }
+    for (const g of this.groups) {
+      if (g.wave !== next || g.thrown || g.done) continue;
+      const t = g.trainer;
+      const near = [player, ...others].reduce((a, b) => (Math.hypot(b.x - t.x, b.y - t.y) < Math.hypot(a.x - t.x, a.y - t.y) ? b : a));
+      if (Math.hypot(near.x - t.x, near.y - t.y) > STANDBY_RANGE) t.approach(near.x, near.y);
+      else t.hold();
+    }
+  }
+
   /**
    * Les dresseurs en marche vers le joueur : à `ENGAGE_RANGE` d'un joueur (ou passé
    * `ENGAGE_TIMEOUT`), ils lancent leurs Poké Balls, qui tombent près d'eux.
@@ -818,12 +931,12 @@ export class RoomDirector {
     }
     for (const g of ready) {
       this.engage(g, player);
+      let sent = 0;
       for (const h of this.held.filter((x) => x.g === g)) {
         const swims = SWIMMERS.has(h.mon.id);
         const at = this.spawnNear(world, g.trainer, player, swims) ?? this.spawnPoint(world, player, swims);
         if (!at) continue;
-        this.pending.push({ ...h.mon, ...at, t: 0 });
-        this.fx.ballSend(at.x, at.y);
+        this.enqueue({ ...h.mon, ...at, t: -sent++ * this.step }, player);
       }
     }
     this.held = this.held.filter((h) => !ready.has(h.g));
@@ -855,15 +968,21 @@ export class RoomDirector {
       const y = margin + this.rng.int(Math.max(1, world.h - margin * 2));
       const i = y * world.w + x;
       if (!world.reachable[i] || world.blocked[i] || (world.water[i] && !swims)) continue;
+      if (tries < 120 && this.crowded(x, y)) continue;
       if (Math.hypot(x + 0.5 - player.x, y + 0.95 - player.y) < SPAWN_MIN_DIST) continue;
       return { x: x + 0.5, y: y + 0.95 };
     }
     return null;
   }
 
+  /** Un autre Pokémon de la vague arrive déjà à moins de SPREAD cases. */
+  private crowded(x: number, y: number): boolean {
+    return this.pending.some((p) => Math.hypot(p.x - x - 0.5, p.y - y - 0.95) < SPREAD);
+  }
+
   /** Une case libre près du dresseur, à distance du joueur : là où tombe sa Poké Ball. */
   private spawnNear(world: WorldMap, from: { x: number; y: number }, player: Actor, swims: boolean): { x: number; y: number } | null {
-    for (let tries = 0; tries < 60; tries++) {
+    for (let tries = 0; tries < 90; tries++) {
       const a = this.rng.range(0, Math.PI * 2);
       const d = this.rng.range(1.2, THROW_RANGE);
       const x = Math.floor(from.x + Math.cos(a) * d);
@@ -871,6 +990,7 @@ export class RoomDirector {
       if (x < 1 || y < 1 || x >= world.w - 1 || y >= world.h - 1) continue;
       const i = y * world.w + x;
       if (!world.reachable[i] || world.blocked[i] || (world.water[i] && !swims)) continue;
+      if (tries < 60 && this.crowded(x, y)) continue;
       if (Math.hypot(x + 0.5 - player.x, y + 0.95 - player.y) < SPAWN_MIN_DIST * 0.7) continue;
       return { x: x + 0.5, y: y + 0.95 };
     }
@@ -885,6 +1005,10 @@ export class RoomDirector {
    */
   private assignTrainers(world: WorldMap, run: Run): void {
     const pool = run.fauna();
+    this.leadsFor = -1;
+    this.recast = (k) => {
+      for (const m of this.waves.flat()) if (m.group === k) m.id = pickMember(this.rng, this.groups[k].cls, pool, run.variety);
+    };
     // (Le chef de la salle, CHIEF_LEVELS plus haut, ne compte pas : le top dresseur garde son niveau.)
     const level = Math.max(...this.waves.flat().filter((m) => m.role === 'wild').map((m) => m.level));
     // Pas de top dresseur au premier acte (retour de test : « tout ce qui est top dresseur arrive un peu plus tard »).
@@ -1109,7 +1233,8 @@ export class RoomDirector {
       return;
     }
     // CombatArena._grant_loot(room, 2.0) : le double du gain de la salle.
-    const gold = run.roomGold * 2;
+    // (Écart voulu : LOOT_GOLD, toujours le même.)
+    const gold = LOOT_GOLD;
     run.money += gold;
     sfx('loot');
     this.host.message(`₽ Butin : +${gold} ₽`);

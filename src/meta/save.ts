@@ -337,7 +337,8 @@ export function migrate(save: Save): Save {
   save.mons = save.mons && typeof save.mons === 'object' ? save.mons : structuredClone(DEFAULTS.mons);
   // Chromatique : vrai ou absent, rien d'autre (meta/shiny.ts).
   for (const m of Object.values(save.mons)) if (m && m.shiny !== true) delete m.shiny;
-  save.team = save.team.filter((uid) => save.mons[uid]);
+  // (Chacun une seule fois : un double-clic trop rapide à la hutte a pu l'y mettre deux fois.)
+  save.team = [...new Set(save.team)].filter((uid) => save.mons[uid]);
   if (!save.team.length) save.team = [Number(Object.keys(save.mons)[0])];
   save.nextUid = Math.max(save.nextUid || 1, ...Object.keys(save.mons).map((k) => Number(k) + 1));
   // ExpeditionManager.from_dict : une mission inconnue libère sa case, `left` ne descend pas sous 0.

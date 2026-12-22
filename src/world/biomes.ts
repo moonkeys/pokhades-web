@@ -359,7 +359,7 @@ export const BIOMES: Record<BiomeId, Biome> = {
 /** Ordre de la progression clair → sombre (DA_bible §4), aussi l'ordre des touches 1-9 puis 0. */
 export const BIOME_ORDER: BiomeId[] = ['prairie', 'village', 'plage', 'ocean', 'foret', 'lac', 'rocailleux', 'automne', 'marais', 'volcan', 'glace'];
 
-/** Couleur de chaque biome dans l'interface (nom de zone, combo) : une teinte qui évoque le lieu. */
+/** Couleur de chaque biome dans l'interface (nom de zone) : une teinte qui évoque le lieu. */
 export const BIOME_COLOR: Record<BiomeId, string> = {
   prairie: '#5fb83e',
   village: '#d08a5a',

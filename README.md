@@ -70,7 +70,7 @@ des espèces de la page.
 
 Commandes en jeu :
 
-- flèches pour se déplacer, Maj ou Espace pour le dash (une charge, il faut bouger) :
+- flèches pour se déplacer, Maj ou Espace pour le dash (une charge ; à l'arrêt, dans le sens du regard) :
   comme dans Hades, il traverse les arbres, les rochers, les décors et les ennemis,
   mais pas les bords de la zone, les parois de falaise ni les constructions
   (maisons, huttes, ruines) ; l'eau arrête qui ne sait pas nager. Stoppé net par
@@ -2156,6 +2156,156 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Le plan de Charpenti (`VALLEY_PLAN`) a une rangée de plus.
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
+
+## Des commandes qui répondent, des vagues qui s'enchaînent (22 décembre 2026)
+
+Demande du joueur : un jeu « plus nerveux », comme Poké Arena 2D. Mesuré au banc d'abord, puis choisi par lui.
+
+- **L'appui en mémoire** (`MOVE_BUFFER`, `Combat.wanted` ; `DASH_BUFFER`, `Actor.dashWait`) : une attaque ou un dash pressé
+  jusqu'à 0,2 s trop tôt part dès qu'il est prêt. Touche martelée 5 fois par seconde (Flammèche, 30 s) : l'attaque partait en
+  moyenne 111 ms après être prête, maintenant tout de suite ; 38 attaques au lieu de 33.
+- **La touche maintenue** (`InputSample.hold`, `Combat.repeats`) : l'attaque se relance seule ; pas les capacités de statut. La
+  dernière touche pressée l'emporte. Clavier, manette, tactile. En ligne, l'hôte garde aussi l'appui de l'invité.
+- **Le dash à l'arrêt** (`Actor.restDash`) : en run, dans le sens du regard. Au Repaire, il faut toujours bouger (le dash y sert
+  aussi de touche d'action dans les jeux).
+- **Les vagues se chevauchent** (`WAVE_OVERLAP`, `RoomDirector.chained`) : la suivante part quand il ne reste qu'un sauvage debout,
+  0,6 s après (1,4 s avant). Son dresseur s'approche pendant la vague en cours (`standBy`, `STANDBY_RANGE`), au pas de course. Pas
+  en salle de boss, en Duel ni dans la tour.
+- **Plus de « combo ×n »** à l'écran : le combo compte toujours (×1,18, puis ×1,55), sans se montrer.
+- Au banc, un Pokémon seul, deux combats par salle : salle 3, 9 et 10 s au lieu de 14 et 17, un ennemi présent 60 à 66 % du temps au
+  lieu de 44 à 49 %. Salle 12, 90 % au lieu de 74 % (un seul combat avant) ; le pilote y perd toujours à la quatrième vague, mais à
+  45 et 48 s au lieu de 77. Pas mesuré : une équipe complète, une run entière. Pas essayé : le jeu en ligne.
+- (Difficulté reprise le même jour : section suivante.)
+- Écarté par le joueur : rendre du dash à un K.O. ou à un coup final. La visée hors de la tour attend son essai (`?visee`).
+
+## Des ennemis qui se battent vraiment (22 décembre 2026, retour de partie)
+
+Retour du joueur : « ils ont pas le temps de faire l'attaque, ils se font enchaîner quand on est 2 », « que les Pokémon adverses
+puissent faire des esquives », « on fait trop d'argent », « un peu dur à lire ».
+
+- **L'esquive des ennemis** (`EnemyBrain.react`, `Actor.hop`, `Combat.foeDodge`) : un pas de côté de 0,16 s, intouchable, quand un
+  coup part vers eux. 22 % des coups à l'acte 1, 30, 38 puis 42 % ensuite, moitié moins contre un compagnon. Jamais pendant qu'ils
+  préparent une attaque, jamais deux de suite (3,5 s au moins pour un sauvage), et ils ripostent aussitôt.
+- **De vraies attaques** (`Actor.fierce`) : passé la première salle, un sauvage lance aussi des zones annoncées au sol (0,9 s ; deux à
+  la fois au plus, `WILD_AREAS`) et varie ses capacités.
+- **Plus d'interruptions en boucle** (`BRACE_TIME`) : un coup final ne casse l'attaque d'un sauvage qu'une fois en 2,4 s, et seulement
+  celui d'un joueur. Les compagnons laissent 0,7 s à un sauvage qui vient d'apparaître (`Actor.fresh`).
+- **La difficulté** : trois sauvages par vague au moins (deux pour un starter seul, dont les adversaires frappent à ×0,75 au premier
+  acte, `LONE_START_ATK`) ; effectif selon l'équipe du moment (`Run.party`, `roomCrowd`), six par vague au plus (`WAVE_MAX`). Par
+  membre au-delà du premier : +50 % de PV et +15 % d'attaque aux sauvages (35 et 10 avant), +55 % et +10 % aux Pokémon de champion.
+- **Le bon dresseur** (`RoomDirector.nearestLeads`) : le plus proche du joueur prend le tour de celui qui était prévu.
+- **Les ₽** (`GOLD_MAX`, `Run.gold`) : 25 + 2 par salle (35 + 6 avant), 100 au plus par gain, boss, butin et grotte compris. Les prix
+  n'ont pas bougé.
+- **La lecture** : zones ennemies sur fond rouge, cernées de sombre ; plus de petits chiffres des compagnons ; plus de barre au-dessus
+  du Pokémon dont la barre est en haut. L'esquive parfaite repousse les sauvages proches.
+- **Les titres** (`.run-title`, `.hud-ko`) : Bangers, en jaune cerné de bleu, les couleurs du logo.
+- Au banc, une à trois parties par cas (peu : à prendre comme une tendance). Salle 1, starter seul niveau 9 : une victoire à 39 % de
+  PV, une défaite. Salle 3 à deux, niveau 20 : 11 et 12 s, 2,7 et 3 attaques par sauvage, contre 2 sans les nouveaux comportements.
+  Salle 12, niveau 36 : perdue à deux, gagnée à trois en 31 s (avant le plafond de six par vague). Koga à deux, niveau 34 : gagné
+  en 33 s. À deux avec dix niveaux d'avance, la salle 4 se vide encore en 6 s. Le lanceur était le plus proche des dresseurs en
+  attente à chacun des douze lancers relevés. Pas essayé : une run entière, le jeu en ligne.
+
+## Une base de son type, de la fumée au dash (22 décembre 2026, sixième retour de partie)
+
+Retour du joueur : « il faut voir si c'est compréhensible pour le joueur », « pour un Pikachu […] l'attaque de base, est-ce qu'elle doit
+être du type ? », « quand on esquive, un peu de fumée derrière les pattes ».
+
+- **La base** (`Combat.baseSlot`) : d'abord une attaque du type du Pokémon, la moins puissante, 75 de puissance au plus ; sinon de sa
+  spécialité (règle du quatrième retour), sinon la plus faible. Pikachu : Éclair, plus Double Pied. Sous 40, toutes comptent pour 40, la
+  plus forte d'abord. Sur 16 espèces aux niveaux 10 et 30, 29 cas sur 32 frappent dans leur type.
+- **Le dash** (`FieldFx.kick`) : une bouffée de fumée au départ, puis des boules le long du bond, dans l'herbe aussi, pas dans l'eau. Elle
+  remplace la poussière d'avant, trop pâle.
+- **La meilleure vibre** (`Combat.bestFinal`) : coup final prêt, l'attaque qui ferait le plus mal à l'ennemi visible le plus proche
+  (puissance, type, défense visée) tremble dans le bas de l'écran. « Quand ça devient jaune, faire vibrer l'emplacement de l'attaque qui
+  peut être meilleure ».
+- **Les mots** : sous les attaques, « Frappe 2 fois » puis « Coup final ! » (la puissance de la base se lit dans la fiche). Annonce, carte
+  du prologue (au clavier, à la manette, au doigt) et Codex réécrits en phrases courtes ; portée au contact corrigée dans le Codex.
+
+## Une touche pour la base, une portée qu'on voit (22 décembre 2026, cinquième retour de partie)
+
+Retour du joueur : « c'est quelle touche pour attaquer ? il faut que ce soit logique », « à la manette ça va être galère », « la portée
+correspond pas à l'impact », « c'est beaucoup plus dur », et sur les titres, « les couleurs vont pas ensemble ».
+
+- **Les touches** (`Combat.baseFirst`) : l'attaque de base est toujours la première, 1 ou Q, X à la manette. Les trois autres finissent :
+  2 à 4 (Z, S, D), ou Y, LB, RB. Les attaques gardent leurs recharges quand l'ordre change, et les invités en ligne reçoivent le même
+  ordre. Le bas de l'écran écrit les touches réassignées, ou les boutons de la manette dès qu'on la prend (`moveKeys` ; □ △ L1 R1 sur
+  PlayStation).
+- **La portée au contact** (`tune`, `Combat.swingPlan`, `MoveFx.swing`) : de 3,4 à 4,6 cases avant, de 2,6 à 3,5 maintenant. Le coup d'un
+  joueur touche un arc devant lui, tourné tout seul vers l'ennemi le plus proche ; un croissant le dessine, son bord à la vraie portée.
+  Les compagnons frappent toujours tout autour, à la nouvelle portée.
+- **La difficulté** : attaque des sauvages ×0,85 (`WILD_ATK`), +10 % par membre au lieu de 12. Les boss ne changent pas.
+- **Les titres** (« Prairie », « K.O. ! ») : police et couleurs de l'interface, crème cerné d'encre ; seul le trait du dessous est à la
+  couleur du biome. Le jaune cerné de bleu datait du deuxième retour.
+- Au banc, 11 combats gagnés sur 11 (salles 1, 3 et 12, équipes d'un, deux, trois et six). Boutons testés avec une manette simulée,
+  pas une vraie. Pas essayé : une run entière, un boss, le jeu en ligne.
+
+## Moins d'effets, une base à sa spécialité (22 décembre 2026, quatrième retour de partie)
+
+Retour du joueur : « c'est encore trop bordélique, plein d'effets de partout », « ceux qui ont une attaque physique et spéciale
+devraient avoir des attaques de base différentes », « que les dresseurs arrêtent d'esquiver en arrière, qu'ils nous regardent tout le
+temps », « un butin va toujours rapporter 100 », « quand tu recharges une fois, les objets sont un peu plus chers aussi ».
+
+- **Les effets** (`Combat.hitEnemy`, `CombatFx`, `MoveFx`) : la planche d'Essentials et le grand éclat ne sortent plus qu'au coup final.
+  Un coup ordinaire : petit éclat, trois étincelles, son chiffre. Les attaques des compagnons, et celles qui les visent, passent à 35 %
+  d'opacité, plus petites, sans planche ni chiffre, et leurs coups sonnent plus bas. Une planche au plus au même endroit. Marques au
+  sol : les zones, et les tirs qui visent le Pokémon joué.
+- **L'attaque de base** (`Combat.baseSlot`, `Pokemon.specialist`) : la moins puissante de sa spécialité, un tir pour un attaquant
+  spécial, un coup au contact pour un physique ; sinon la moins puissante de toutes. Sur 28 espèces à quatre niveaux, 97 cas sur 112
+  suivent la spécialité ; les autres n'ont pas d'attaque de ce genre. Puissance 40 au moins. La base et le coup final frappent avec sa
+  meilleure statistique. Une base à distance recharge un peu moins vite (×0,55 contre ×0,45).
+- **Un, deux, effet** : le second coup de base frappe à ×1,2 ; seul le coup final monte le statut de son type (il compte pour trois
+  coups : brûlure, poison et paralysie d'un coup, gel et sommeil en deux).
+- **Les dresseurs** (`Trainer.direct`) : à leur place, toujours tournés vers le joueur ; ils ne marchent que vers lui, si le combat part à
+  plus de 8 cases, et ne reculent plus. Sur 11 combats du banc : regard 100 %, aucun recul. Le sbire des grottes regarde aussi le joueur
+  à l'arrêt.
+- **L'argent** : le Butin vaut 100 ₽ ; chaque recharge de l'étal renchérit ses objets de 15 % (`RESTOCK_RISE`), pour cette visite. La
+  hausse de 30 % des soins achetés reste, à l'essai.
+- Au banc, base-base-final contre quatre touches martelées : +12 % (Dracaufeu), +28 % (Bulbizarre), +65 % (Mackogneur). Finir
+  avec une attaque sans effet sur la cible fait perdre : le type compte. Pas essayé : une run entière, un boss, le jeu en ligne.
+
+## Base, base, coup final (22 décembre 2026, troisième retour de partie)
+
+Retour du joueur : « je balance mes attaques en boucle, sans trop réfléchir », « attaque basique et attaque spéciale pour finir »,
+« ça manque un peu de raison d'esquiver », « on commence avec trop d'argent », « des trucs qui coûtent à 1000 à la fin, voire 2000,
+genre dans Hades », « il faut que la difficulté s'adapte si tu as un Pokémon ou 6 », « il en envoie 3 d'un coup ».
+
+- **Le coup final** (`Combat.attack`, `AttackState.elan`) : la moins puissante des attaques est la base (recharge ×0,45). Deux touches
+  de base préparent un coup final avec n'importe quelle autre : ×2,2, il interrompt, ne s'esquive pas et part aussi de près. À froid,
+  une attaque forte ne fait que ×0,6. Un coup encaissé fait perdre une touche ; une esquive parfaite prépare le coup final et recharge
+  tout. Pas de compteur : les attaques prêtes s'allument, un anneau clair paraît aux pieds. Les dons de finisher marchent maintenant
+  aussi avec un coup final spécial. Les compagnons gardent leur chaîne de trois coups.
+- **Les prix** (`Run.price`) : ×1, ×1,7, ×2,6, ×3,6 puis ×4,5 selon l'acte (la moitié de la hausse pour ce qui part au Repaire), sur des
+  prix de base relevés. Chaque soin acheté renchérit les suivants de 30 %, jusqu'à la fin de la run. À l'acte 4 : Super Potion 430,
+  Potion Max 1 080, Rappel Max 1 150, mercenaires de 720 à 2 160. Leur solde passe de la moitié au quart du prix.
+- **Les gains** : un Butin vaut toujours 200 ₽ (`LOOT_GOLD`) ; la Bourse de départ, 50 ₽ par palier au lieu de 100 (`PURSE_STEP`).
+- **La difficulté selon l'équipe** : seul, PV des sauvages ×0,8 et attaque ×0,75 puis ×0,85, une vague de moins, trois par vague au plus.
+  Par membre en plus : +40 % de PV et +12 % d'attaque (50 et 15 avant), +45 % de PV aux Pokémon de champion (55 avant). Les ennemis
+  esquivent deux fois moins contre un Pokémon seul, un quart de moins contre deux.
+- **Les arrivées** (`SPREAD`, `SPAWN_STEP`) : à 4,5 cases au moins l'un de l'autre si la place le permet, l'un après l'autre (0,45 s ;
+  0,8 s contre un Pokémon seul ; 0,2 s dans les Défis, Pièges et Hordes).
+- Au banc, sur une cible fixe (10 s par mesure), base-base-final contre quatre touches martelées : +27 % (Dracaufeu), +63 %
+  (Mackogneur), +82 % (Ectoplasma) ; avec deux attaques seulement, de 0 à 15 %. Combats : salle 1 seul, 3 gagnés sur 3 ; salle 3 à
+  deux, 3 sur 3 ; salle 12 seul, 2 sur 2 (0 sur 2 avant réglage) ; à trois et à six, 2 sur 2, avec des membres à 1 % de PV. Écart médian
+  entre deux arrivées : 5 cases. Pas essayé : une run entière, un boss, le jeu en ligne.
+
+## Plus fluide, et plus de doublons (22 décembre 2026, deuxième retour de partie)
+
+Retour du joueur : « le jeu, il lag beaucoup », « il y a plein d'endroits où ça charge, faut mettre un petit loader », « à droite, c'est
+pas sticky », « ça m'a jeté 2 fois le même Pokémon », « le dash, un truc un peu moins énervé ».
+
+- **L'herbe** (`Renderer.drawSwayingRect`) : la cause du lag. Chaque touffe se dessinait en une quinzaine de bandes à chaque image. Ses
+  39 poses au vent sont peintes une fois, puis chaque touffe se fait d'un seul dessin. Mesuré à Chrome, fenêtre de 865 × 779 : salle 1,
+  27 ms par image, puis 8,3 ; salle 3, 30 puis 8,3 ; salle 4, 16 puis 8,3 (8,3 ms : la limite d'un écran à 120 Hz).
+- **Les teintes** (canevas `tint`) : il ne fait plus que grandir, au lieu d'être recréé à chaque Pokémon touché.
+- **Le dash** : une seule image pâle derrière lui, au lieu de trois.
+- **Les doublons** (`CampScreen.stale`) : après un achat ou un changement d'équipe, l'ancien écran restait cliquable le temps que le
+  nouveau se prépare. Il ne répond plus (sauf ✕), et un Pokémon déjà dans l'équipe n'y entre pas deux fois. `migrate` répare les
+  équipes déjà touchées ; `meetCandidate` n'accueille plus deux fois la même recrue.
+- **Les chargements** (`ui/loader.ts`) : une Poké Ball qui tourne, en bas à droite, passé 0,18 s de chargement ; une Poké Ball pâle à la
+  place d'une illustration en route. Les fiches lues restent en mémoire (`fetchJson`), les espèces d'une salle se chargent dès l'entrée
+  (`RoomDirector.species`), et les cartes du Pokédex ne chargent leur image qu'à l'approche de l'écran.
+- **La fiche de droite** (`.cs-team-detail`, `.cs-dex-detail`) : elle reste à l'écran dans les deux onglets, et défile seule si elle est
+  trop haute. Sur petit écran, celle du Pokédex se colle en bas. Choisir une espèce ne recompose plus toute la grille.
 
 ## La piste vidée, la Centrale sur la barrière, le wagonnet et le duel en trois temps (22 décembre 2026, cinquième retour)
 

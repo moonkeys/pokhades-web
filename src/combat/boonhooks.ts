@@ -823,7 +823,7 @@ export class BoonHooks {
       }
       case 'jirachi':
         for (const e of all) hit(e, P);
-        run.money += run.roomGold;
+        run.money += run.gold();
         break;
     }
     for (const e of all) this.host.fx.attackAnim(d.type, e.x, e.y);

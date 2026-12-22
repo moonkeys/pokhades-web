@@ -8,7 +8,7 @@
 // si deux pas tombent dans la même frame, ils ne se déclenchent qu'une fois
 // (cf. le double saut parasite documenté dans PlatformMotion.gd:88-101).
 
-import { actionOf, keysOf, type Action } from './bindings';
+import { actionOf, keyLabel, keysOf, type Action } from './bindings';
 
 // Les touches de chaque action vivent dans bindings.ts : le joueur peut les
 // réassigner (Échap → Commandes) ; par défaut, celles de Controls.CATALOG.
@@ -20,6 +20,17 @@ const STICK_DEADZONE = 0.22;
 const PAD_DASH = 1;
 /** Capacités à la manette : X, Y, LB, RB (Controls.CATALOG). */
 const PAD_MOVES = [2, 3, 4, 5];
+/** Le dernier appareil utilisé est la manette : son nom ('' sinon), pour écrire ses boutons à l'écran. */
+let padId = '';
+/** Joue-t-on à la manette ? */
+export const onPad = (): boolean => !!padId;
+/** Le bouton du dash à la manette. */
+export const padDash = (): string => (/054c|sony|dualsense|dualshock|playstation/i.test(padId) ? '○' : 'B');
+/** Ce qu'on presse pour l'attaque de l'emplacement `slot` : la manette si on joue avec, sinon ses touches. */
+export function moveKeys(slot: number): string {
+  if (padId) return (/054c|sony|dualsense|dualshock|playstation/i.test(padId) ? ['□', '△', 'L1', 'R1'] : ['X', 'Y', 'LB', 'RB'])[slot];
+  return keysOf(MOVES[slot]).slice(0, 2).map(keyLabel).join(' · ');
+}
 /** Interagir à la manette : A / Croix. */
 const PAD_INTERACT = 0;
 /** Ultime à la manette : gâchette droite. */
@@ -40,6 +51,11 @@ export interface InputSample {
   dash: boolean;
   /** Emplacement de capacité pressé ce pas (0 à 3), ou -1. Un seul par pas, comme le jeu. */
   move: number;
+  /**
+   * Emplacement maintenu (le dernier pressé, encore enfoncé), ou -1 : l'attaque repart seule dès
+   * qu'elle est prête (Combat.update).
+   */
+  hold?: number;
   interact: boolean;
   ult: boolean;
   /** Passer au Pokémon suivant de l'équipe. */
@@ -64,6 +80,8 @@ export class Input {
   private dashQueued = false;
   private padDashWasDown = false;
   private moveQueued = -1;
+  /** Capacités encore enfoncées, la dernière pressée en queue : la relâcher rend la main à la précédente. */
+  private movesDown: number[] = [];
   private interactQueued = false;
   private padInteractWasDown = false;
   private ultQueued = false;
@@ -80,12 +98,15 @@ export class Input {
   constructor() {
     addEventListener('keydown', (e) => {
       if (isFormField(e.target)) return;
+      padId = '';
       const act = actionOf(e.code);
       if (act && !e.metaKey && !e.ctrlKey) e.preventDefault();
       if (!this.held.has(e.code)) {
         if (act === 'dash') this.dashQueued = true;
         const slot = act ? MOVES.indexOf(act) : -1;
         if (slot >= 0 && this.moveQueued < 0) this.moveQueued = slot;
+        // Répétition du système (touche restée enfoncée derrière un écran, flush) : pas un nouvel appui.
+        if (slot >= 0 && !e.repeat) this.pressMove(slot);
         if (act === 'interact') this.interactQueued = true;
         if (act === 'ult') this.ultQueued = true;
         if (act === 'swap') this.swapQueued = true;
@@ -95,6 +116,10 @@ export class Input {
     addEventListener('keyup', (e) => this.held.delete(e.code));
     // Fenêtre qui perd le focus : on relâche tout, sinon le joueur continue de marcher seul.
     addEventListener('blur', () => this.held.clear());
+  }
+
+  private pressMove(slot: number): void {
+    this.movesDown = [...this.movesDown.filter((s) => s !== slot), slot];
   }
 
   private any(a: Action): boolean {
@@ -126,6 +151,7 @@ export class Input {
     let mega = false;
     const pad = navigator.getGamepads?.().find((p) => p && p.connected);
     if (pad) {
+      if (pad.buttons.some((b) => b.pressed) || pad.axes.slice(0, 2).some((v) => Math.abs(v) > 0.5)) padId = pad.id || 'pad';
       // Stick droit : la visée, indépendante de la marche (comme un jeu à deux sticks).
       const rx = pad.axes[2] ?? 0;
       const ry = pad.axes[3] ?? 0;
@@ -160,17 +186,23 @@ export class Input {
       this.padMegaWasDown = megaDown;
       PAD_MOVES.forEach((button, slot) => {
         const down = pad.buttons[button]?.pressed ?? false;
-        if (down && !this.padMovesWereDown[slot] && move < 0) move = slot;
+        if (down && !this.padMovesWereDown[slot]) {
+          if (move < 0) move = slot;
+          this.pressMove(slot);
+        }
         this.padMovesWereDown[slot] = down;
       });
     }
+
+    this.movesDown = this.movesDown.filter((s) => this.any(MOVES[s]) || (!!pad && this.padMovesWereDown[s]));
+    const hold = this.movesDown.at(-1) ?? -1;
 
     const len = Math.hypot(mx, my);
     if (len > 1) {
       mx /= len;
       my /= len;
     }
-    return { mx, my, dash, move, interact, ult, swap, ax: aimX, ay: aimY, potion, mega };
+    return { mx, my, dash, move, hold, interact, ult, swap, ax: aimX, ay: aimY, potion, mega };
   }
 
   /** Position du stick tactile, de -1 à 1 sur chaque axe. */
@@ -183,6 +215,7 @@ export class Input {
   flush(): void {
     this.dashQueued = this.interactQueued = this.ultQueued = this.swapQueued = false;
     this.moveQueued = -1;
+    this.movesDown = [];
     this.held.clear();
   }
 }

@@ -27,10 +27,10 @@ export const ACTIONS: readonly ActionInfo[] = [
   { id: 'right', label: 'Droite', defaults: ['ArrowRight'] },
   { id: 'dash', label: 'Dash (esquive)', defaults: ['ShiftLeft', 'ShiftRight', 'Space'] },
   // Controls.CATALOG : use_move_1..4 = 1/Q, 2/Z, 3/S, 4/D (KeyA… : positions QWERTY).
-  { id: 'move1', label: 'Capacité 1', defaults: ['Digit1', 'KeyA'] },
-  { id: 'move2', label: 'Capacité 2', defaults: ['Digit2', 'KeyW'] },
-  { id: 'move3', label: 'Capacité 3', defaults: ['Digit3', 'KeyS'] },
-  { id: 'move4', label: 'Capacité 4', defaults: ['Digit4', 'KeyD'] },
+  { id: 'move1', label: 'Attaque de base', defaults: ['Digit1', 'KeyA'] },
+  { id: 'move2', label: 'Attaque 2 (coup final)', defaults: ['Digit2', 'KeyW'] },
+  { id: 'move3', label: 'Attaque 3 (coup final)', defaults: ['Digit3', 'KeyS'] },
+  { id: 'move4', label: 'Attaque 4 (coup final)', defaults: ['Digit4', 'KeyD'] },
   // R, ou W d'un clavier AZERTY (position KeyZ), comme Controls.CATALOG.
   { id: 'ult', label: 'Ultime', defaults: ['KeyR', 'KeyZ'] },
   { id: 'mega', label: 'Méga-évolution', defaults: ['KeyF'] },

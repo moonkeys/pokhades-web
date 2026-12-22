@@ -118,7 +118,9 @@ export function tune(move: Move): Move {
     move.rangeMin = 0;
     move.cooldown = 3.2;
   } else {
-    move.rangeMax = 3.4 + p * 1.2;
+    // Écart voulu (3,4 + 1,2 × p avant ; 22 décembre 2026) : « la portée correspond pas à l'impact », on touchait à
+    // près de quatre cases d'un coup de pied dessiné sur une seule.
+    move.rangeMax = 2.6 + p * 0.9;
     move.rangeMin = 0;
     move.cooldown = 0.68 + p * 0.82;
   }

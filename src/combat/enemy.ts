@@ -67,12 +67,27 @@ const BOSS_COOLDOWN_MULT = 0.7;
 const ACE_COOLDOWN_MULT = 0.55;
 /** Première zone peu après l'entrée en scène, puis une toutes les AREA_COOLDOWN s. */
 const AREA_FIRST = 3.5;
-const AREA_COOLDOWN = { champion: 4.8, boss: 3.2 };
+const AREA_COOLDOWN = { wild: 7, champion: 4.8, boss: 3.2 };
 /** L'as enragé (dernière barre) : zones deux fois plus fréquentes, coups un quart plus rapprochés. */
 const ENRAGED_AREA = 0.5;
 const ENRAGED_COOLDOWN = 0.75;
 /** Temps entre la pose de la zone et l'impact : plus long qu'un tir (0,45 s), la zone étant bien plus grande. */
-const AREA_DELAY = { champion: 0.85, boss: 0.75 };
+const AREA_DELAY = { wild: 0.9, champion: 0.85, boss: 0.75 };
+/**
+ * De vrais combats contre les sauvages (22 décembre 2026 : « ils ont pas le temps de faire l'attaque »,
+ * « que les Pokémon adverses puissent faire des esquives »). Passé la première salle (Actor.fierce), un
+ * sauvage lance aussi une zone de temps en temps, un peu moins forte que celle d'un champion, et varie
+ * ses attaques. Deux zones de sauvages à la fois au plus : au-delà, on ne lit plus rien.
+ */
+const WILD_AREA_POWER = 0.8;
+const WILD_AREAS = 2;
+/**
+ * L'esquive d'un ennemi (react) : un pas de côté quand un coup part vers lui. Jamais pendant qu'il
+ * prépare une attaque (c'est là qu'il faut frapper), jamais deux de suite, et il riposte aussitôt après.
+ */
+const DODGE_EVERY = { wild: 3.5, champion: 4.5, boss: 5.5 };
+const DODGE_MISSED = 0.7;
+const RIPOSTE_AFTER = 0.2;
 /** L'as au centre : première prise de centre, durée, et attente entre deux (moins s'il enrage). */
 const STANCE_FIRST = 8;
 const STANCE_TIME = 4.5;
@@ -177,6 +192,8 @@ export class EnemyBrain {
   private chargeDy = 0;
   private retreatT = 0;
   private chantCd = 0;
+  /** Avant de pouvoir esquiver (encore). */
+  private dodgeCd = 0;
   /** A déjà attaqué : il ne se cache plus dans l'herbe. */
   private revealed = false;
   private readonly nav = new NavAgent();
@@ -192,7 +209,36 @@ export class EnemyBrain {
     if (actor.role !== 'wild') {
       this.aggro = true;
       this.revealed = true;
+    } else this.areaT = 1.5 + Math.random() * 4;
+  }
+
+  /**
+   * Un coup de `from` part vers lui : il saute de côté, `chance` fois sur une, s'il a les mains libres.
+   * Vrai s'il esquive.
+   */
+  react(from: Actor, chance: number, world: WorldMap): boolean {
+    const a = this.actor;
+    if (this.dodgeCd > 0 || a.hopT > 0 || a.kbT > 0 || a.intro || a.hidden || a.trapped || a.sharesHp) return false;
+    if (this.windup > 0 || this.chargeT > 0 || this.stance || !a.pokemon?.canAct) return false;
+    if (Math.random() >= chance) {
+      this.dodgeCd = DODGE_MISSED;
+      return false;
     }
+    const d = Math.hypot(a.x - from.x, a.y - from.y) || 1;
+    const nx = (a.x - from.x) / d;
+    const ny = (a.y - from.y) / d;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    // De côté, un peu en arrière ; l'autre côté si la place est prise.
+    const k = 1 / Math.hypot(1, 0.35);
+    if (![side, -side].some((s) => a.hop(world, (-ny * s + nx * 0.35) * k, (nx * s + ny * 0.35) * k))) return false;
+    this.dodgeCd = DODGE_EVERY[a.role];
+    this.attackT = Math.min(this.attackT, RIPOSTE_AFTER);
+    return true;
+  }
+
+  /** Repoussé par un coup final : il revient à la charge sans attendre toute sa recharge. */
+  rally(): void {
+    this.attackT = Math.min(this.attackT, 0.45);
   }
 
   /** Anticipation plus longue pour un champion (×1,25) et son as (×1,6). */
@@ -267,6 +313,7 @@ export class EnemyBrain {
     mon.tickBuffs(dt);
     this.attackT -= dt;
     this.areaT -= dt;
+    this.dodgeCd -= dt;
     // Les suites d'une signature partent même endormi ou repoussé : la figure est lancée.
     if (this.pending.length) {
       for (const p of this.pending) p.t -= dt;
@@ -287,7 +334,7 @@ export class EnemyBrain {
     a.hidden = !this.revealed && onTallGrass(world, a) && dPlayer >= GRASS_REVEAL_DIST;
 
     // Endormi ou gelé : tout s'arrête, anticipation comprise (elle reprendra).
-    if (!mon.canAct || a.kbT > 0) return;
+    if (!mon.canAct || a.kbT > 0 || a.hopT > 0) return;
 
     if (this.windup > 0) {
       this.windup -= dt;
@@ -341,7 +388,7 @@ export class EnemyBrain {
     }
     if (!target) return;
 
-    if (a.role !== 'wild' && this.areaT <= 0 && this.tryArea(target, team, combat)) return;
+    if ((a.role !== 'wild' || (a.fierce && combat.wildAreas() < WILD_AREAS)) && this.areaT <= 0 && this.tryArea(target, team, combat)) return;
     const d = Math.hypot(target.x - a.x, target.y - a.y);
     switch (this.supportFallback(enemies)) {
       case 'chaser':
@@ -515,11 +562,11 @@ export class EnemyBrain {
   private tryArea(target: Actor, team: readonly Actor[], combat: Combat): boolean {
     const a = this.actor;
     const mon = a.pokemon!;
-    const role = a.role === 'boss' ? 'boss' : 'champion';
+    const role = a.role;
     const offense = this.offense();
     const move = offense[Math.floor(Math.random() * offense.length)] ?? this.ranged ?? null;
     const type = move?.type ?? mon.types[0];
-    const power = Math.max(40, move?.power ?? 40);
+    const power = Math.max(40, move?.power ?? 40) * (role === 'wild' ? WILD_AREA_POWER : 1);
     const delay = AREA_DELAY[role];
     const alive = team.filter((m) => m.pokemon && !m.pokemon.fainted && m.deathT < 0);
     const sig = a.signature ? SIGNATURES[a.signature] : undefined;
@@ -591,10 +638,10 @@ export class EnemyBrain {
    * L'attaque d'un Pokémon de champion pour ce coup-ci (retour de test du 17 novembre 2026 : « un
    * plus grand choix d'attaques, pour varier et ne pas avoir toujours les mêmes ») : une de ses
    * attaques offensives au hasard, jamais deux fois la même d'affilée ; de loin, seulement celles
-   * qui portent (spéciales). Un sauvage garde la sienne (null).
+   * qui portent (spéciales). Un sauvage de la première salle garde la sienne (null).
    */
   private choose(dist: number): Move | null {
-    if (this.actor.role === 'wild') return null;
+    if (this.actor.role === 'wild' && !this.actor.fierce) return null;
     const near = dist <= this.melee * RANGE_SLACK;
     const ok = this.offense().filter((m) => near || m.damageClass === 'special');
     if (!ok.length) return null;
@@ -779,7 +826,7 @@ export class EnemyBrain {
   /** Le lanceur tient la pose (sans anneau : la zone au sol suffit) jusqu'à l'impact. */
   private castArea(target: Actor, delay: number): void {
     const a = this.actor;
-    this.areaT = AREA_COOLDOWN[a.role === 'boss' ? 'boss' : 'champion'] * (a.enraged ? ENRAGED_AREA : 1);
+    this.areaT = AREA_COOLDOWN[a.role] * (a.role === 'wild' ? 0.8 + Math.random() * 0.5 : 1) * (a.enraged ? ENRAGED_AREA : 1);
     // Une zone de type posée : la suivante sera la signature (tryArea la remet à faux après la sienne).
     this.signatureNext = true;
     this.attackT = Math.max(this.attackT, delay + 0.35);
@@ -811,6 +858,7 @@ export class EnemyBrain {
       combat.enemyMelee(a, target, pick.power, pick.type, pick.damageClass, pick.api);
       this.lunge(target.x, target.y);
       a.playAction(['Attack'], 0.4);
+      if (this.behavior === 'skirmisher') this.retreatT = SKIRMISH_RETREAT;
       return;
     }
     if (this.ranged) {

@@ -99,6 +99,7 @@ interface Impact {
   h: number;
   color: string;
   t: number;
+  small: boolean;
 }
 interface Spark {
   x: number;
@@ -211,11 +212,11 @@ export class CombatFx {
     this.numbers = [];
   }
 
-  /** CombatVFX.spawn_impact : un éclat qui grossit en s'effaçant, et 9 étincelles en éventail. */
-  impact(x: number, y: number, color: string, dirX = 0, dirY = 1): void {
-    this.impacts.push({ x, y, h: 0.6, color, t: 0 });
+  /** CombatVFX.spawn_impact : un éclat qui grossit en s'effaçant, et 9 étincelles en éventail. `small` : un coup ordinaire, plus petit, 3 étincelles. */
+  impact(x: number, y: number, color: string, dirX = 0, dirY = 1, small = false): void {
+    this.impacts.push({ x, y, h: 0.6, color, t: 0, small });
     const base = Math.atan2(dirY, dirX);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < (small ? 3 : 9); i++) {
       // Dispersion de 170° autour de la direction du coup.
       const a = base + (Math.random() - 0.5) * (170 * Math.PI) / 180;
       const v = 2.6 + Math.random() * 2.6;
@@ -232,7 +233,7 @@ export class CombatFx {
    * Planche d'attaque jouée une fois sur la cible (ou au point du coup dans
    * le vide) : celle de la capacité si elle en a une, sinon celle du type.
    */
-  attackAnim(type: string, x: number, y: number, move?: string, silent = false): void {
+  attackAnim(type: string, x: number, y: number, move?: string, silent = false, soundOnly = false): void {
     // Le son de la capacité part avec son animation (écart voulu, voir
     // audio/sounds.ts) ; fx_boost reste muet : chaque appelant a le sien
     // (montée de niveau, coffre, évolution…). `silent` : l'appelant a déjà fait le bruit.
@@ -240,6 +241,8 @@ export class CombatFx {
       if (type === 'fx_heal') sfx('heal');
       else moveSfx(type, move);
     }
+    // Une seule planche à la fois au même endroit : elles s'empilaient (`soundOnly` : le bruit sans la planche).
+    if (soundOnly || this.anims.some((a) => a.t < 0.15 && Math.hypot(a.x - x, a.y - y) < 0.6)) return;
     const def = (move && MOVE_SHEETS[move]) || TYPE_SHEETS[type] || TYPE_SHEETS.normal;
     const key = `${def.file}|${def.tint ?? ''}|${def.frames ?? ''}`;
     let pending = this.sheets.get(key);
@@ -260,8 +263,8 @@ export class CombatFx {
    * touche (0 au corps à corps). La planche d'Essentials, elle, part à
    * l'impact (attackAnim), comme avant.
    */
-  moveCast(api: string | undefined, type: string, special: boolean, from: () => { x: number; y: number }, to: () => { x: number; y: number }, arrive: number, power = 60): void {
-    this.moves.play(styleOf(api, type, special), type, from, to, arrive, power, api);
+  moveCast(api: string | undefined, type: string, special: boolean, from: () => { x: number; y: number }, to: () => { x: number; y: number }, arrive: number, power = 60, faint = false): void {
+    this.moves.play(styleOf(api, type, special), type, from, to, arrive, power, api, faint);
   }
 
   /**
@@ -269,10 +272,10 @@ export class CombatFx {
    * ligne (main.ts, file des effets), les fonctions de suivi ne passant pas
    * le réseau. Les positions sont celles du lancer.
    */
-  moveCastAt(api: string | undefined, type: string, special: boolean, fx0: number, fy0: number, tx: number, ty: number, arrive: number, power = 60): void {
+  moveCastAt(api: string | undefined, type: string, special: boolean, fx0: number, fy0: number, tx: number, ty: number, arrive: number, power = 60, faint = false): void {
     const from = { x: fx0, y: fy0 };
     const to = { x: tx, y: ty };
-    this.moves.play(styleOf(api, type, special), type, () => from, () => to, arrive, power, api);
+    this.moves.play(styleOf(api, type, special), type, () => from, () => to, arrive, power, api, faint);
   }
 
   /** Le choc des rayons (MoveFx.clash). */
@@ -366,7 +369,7 @@ export class CombatFx {
     b.globalCompositeOperation = 'lighter';
     for (const i of this.impacts) {
       const u = i.t / 0.18;
-      const r = (0.45 + 1.25 * u) * 0.5 * TILE * k;
+      const r = (0.45 + 1.25 * u) * (i.small ? 0.28 : 0.5) * TILE * k;
       const g = b.createRadialGradient(sx(i.x), sy(i.y, i.h), 0, sx(i.x), sy(i.y, i.h), r);
       g.addColorStop(0, `rgba(255,255,255,${0.9 * (1 - u)})`);
       g.addColorStop(0.35, withAlpha(i.color, 0.7 * (1 - u)));
@@ -546,11 +549,24 @@ export class CombatFx {
       path(1);
       b.fill();
     }
+    // Les sauvages en posent aussi (22 décembre 2026, « un peu dur à lire ») : du rouge sous la couleur du type (du
+    // vert sur l'herbe ne se voyait pas), et un trait sombre sous le liseré, qui tient sur tous les sols.
+    if (hostile && shape.kind !== 'field') {
+      b.fillStyle = `rgba(255,40,24,${0.14 + 0.16 * fill})`;
+      path(1);
+      b.fill();
+    }
     b.fillStyle = withAlpha(color, 0.42);
     path(fill);
     b.fill();
+    if (hostile) {
+      b.lineWidth = Math.max(2, Math.round(k * 3));
+      b.strokeStyle = 'rgba(40,6,4,0.55)';
+      path(1);
+      b.stroke();
+    }
     const blink = u > 0.7 && Math.floor(u * 20) % 2 === 0;
-    b.lineWidth = Math.max(1, Math.round(k * (u > 0.7 ? 1.5 : 1)));
+    b.lineWidth = Math.max(1, Math.round(k * (u > 0.7 ? 2 : hostile ? 1.5 : 1)));
     b.strokeStyle = blink ? 'rgba(255,240,220,0.95)' : hostile ? 'rgba(255,56,38,0.9)' : withAlpha(color, 0.9);
     path(1);
     b.stroke();

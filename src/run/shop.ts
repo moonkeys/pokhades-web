@@ -53,14 +53,14 @@ import { promptHtml } from '../net/prompthtml';
 
 /** ShopStock.HEALS : soins vendus en run (heal < 0 : PV au maximum), Rappels (part des PV max). */
 const HEALS = {
-  potion: { name: 'Potion', heal: 20, price: 40, icon: 'POTION' },
-  super_potion: { name: 'Super Potion', heal: 50, price: 90, icon: 'SUPERPOTION' },
-  hyper_potion: { name: 'Hyper Potion', heal: 120, price: 160, icon: 'HYPERPOTION' },
-  max_potion: { name: 'Potion Max', heal: -1, price: 220, icon: 'MAXPOTION' },
+  potion: { name: 'Potion', heal: 20, price: 60, icon: 'POTION' },
+  super_potion: { name: 'Super Potion', heal: 50, price: 120, icon: 'SUPERPOTION' },
+  hyper_potion: { name: 'Hyper Potion', heal: 120, price: 200, icon: 'HYPERPOTION' },
+  max_potion: { name: 'Potion Max', heal: -1, price: 300, icon: 'MAXPOTION' },
 } as const;
 const REVIVES = {
-  revive: { name: 'Rappel', pct: 0.5, price: 150, icon: 'REVIVE' },
-  max_revive: { name: 'Rappel Max', pct: 1, price: 280, icon: 'MAXREVIVE' },
+  revive: { name: 'Rappel', pct: 0.5, price: 200, icon: 'REVIVE' },
+  max_revive: { name: 'Rappel Max', pct: 1, price: 320, icon: 'MAXREVIVE' },
 } as const;
 type HealId = keyof typeof HEALS;
 /** ShopStock.BERRY_PACKS, quantités divisées par trois comme toutes les Baies (lot 3). */
@@ -81,9 +81,11 @@ const BERRY_PACKS = [
   { amount: 40, price: 480 },
 ] as const;
 /** CombatArena.BOUTIQUE_MOVE_PRICE */
-export const CT_PRICE = 110;
+export const CT_PRICE = 180;
 /** Recharger l'étal : 60 × 1,6ⁿ ₽, n = recharges déjà faites à cette visite. */
 const rerollPrice = (n: number) => Math.round(60 * 1.6 ** n);
+/** Chaque recharge de l'étal renchérit ce qui en sort (22 décembre 2026 : « quand tu recharges, les objets sont un peu plus chers aussi »). */
+const RESTOCK_RISE = 1.15;
 /** Portée d'un article (on se tient devant le comptoir), de l'affiche et d'un Pokémon à qui parler. */
 const ITEM_REACH = 1.3;
 const POSTER_REACH = 2.2;
@@ -91,14 +93,14 @@ const TALK_REACH = 2;
 /** Plafond d'une équipe en run (CombatArena.MAX_RUN_TEAM). */
 const MAX_TEAM = 6;
 
-/** Part du prix qu'un mercenaire réclame à chaque boutique suivante (CombatArena.MERC_RETAINER). */
-export const MERC_RETAINER = 0.5;
+/** Part du prix qu'un mercenaire réclame à chaque boutique suivante (CombatArena.MERC_RETAINER, la moitié ; un quart ici : il coûte bien plus cher). */
+export const MERC_RETAINER = 0.25;
 
 /** Rangs des mercenaires (CombatArena.ALLY_RANKS) : décalage de niveau, prix de base, espèces. */
 const RANKS = [
-  { name: 'Éclaireur', lvl: -2, price: 120, pool: MERC_POOLS.scout },
-  { name: 'Vétéran', lvl: 0, price: 260, pool: MERC_POOLS.veteran },
-  { name: 'Champion Sauvage', lvl: 3, price: 450, pool: MERC_POOLS.champion },
+  { name: 'Éclaireur', lvl: -2, price: 200, pool: MERC_POOLS.scout },
+  { name: 'Vétéran', lvl: 0, price: 380, pool: MERC_POOLS.veteran },
+  { name: 'Champion Sauvage', lvl: 3, price: 600, pool: MERC_POOLS.champion },
 ] as const;
 
 interface Item {
@@ -309,7 +311,7 @@ export class Shop {
       const rank = RANKS[r];
       const id = rank.pool[rng.int(rank.pool.length)];
       const level = Math.max(1, 10 + run.room + rank.lvl);
-      const price = Math.round(rank.price * (1 + 0.25 * run.act));
+      const price = run.price(rank.price);
       // Il s'entraîne sur un mannequin posé à côté de lui, du côté de la place.
       const spot = place.pairSpot(hx + (i ? 8 : -8), hy - 1, 2, i ? -1 : 1);
       const merc = this.addNpc(id, 'merc', 0, 0, 0, MERCENARY, spot.a);
@@ -357,6 +359,11 @@ export class Shop {
     return this.host.team().find((m) => m.downed && !m.runAlly) ?? null;
   }
 
+  /** Le prix d'un article de l'étal : celui de l'acte, relevé à chaque recharge de cette visite (RESTOCK_RISE). */
+  private cost(base: number, kind?: 'soft' | 'heal'): number {
+    return Math.round((this.run!.price(base, kind) * RESTOCK_RISE ** this.rerolls) / 10) * 10;
+  }
+
   /** ShopStock.roll_stock : la CT, deux soins distincts selon l'acte, un Rappel si un membre est K.O., puis la recharge. */
   private restock(): void {
     const run = this.run!;
@@ -367,23 +374,23 @@ export class Shop {
     while (heals.length < 2 && pool.length) heals.push(pool.splice(rng.int(pool.length), 1)[0]);
     const specs: Omit<Item, 'x' | 'y' | 'sold' | 'phase' | 'tag'>[] = [];
     if (!this.ctUsed) {
-      specs.push({ kind: 'move', id: 'ct', name: 'CT — Capacité rare', desc: 'Apprends une attaque forte de ton répertoire, ou renforce-en une (+25 %).', icon: 'machine_NORMAL', price: CT_PRICE, heal: 0 });
+      specs.push({ kind: 'move', id: 'ct', name: 'CT — Capacité rare', desc: 'Apprends une attaque forte de ton répertoire, ou renforce-en une (+25 %).', icon: 'machine_NORMAL', price: this.cost(CT_PRICE), heal: 0 });
     }
     for (const id of heals) {
       const h = HEALS[id];
-      specs.push({ kind: 'heal', id, name: h.name, desc: h.heal < 0 ? 'Rend TOUS ses PV au Pokémon que tu joues.' : `Rend ${h.heal} PV au Pokémon que tu joues.`, icon: h.icon, price: h.price, heal: h.heal });
+      specs.push({ kind: 'heal', id, name: h.name, desc: h.heal < 0 ? 'Rend TOUS ses PV au Pokémon que tu joues.' : `Rend ${h.heal} PV au Pokémon que tu joues.`, icon: h.icon, price: this.cost(h.price, 'heal'), heal: h.heal });
     }
     if (this.downed()) {
       const r = REVIVES[run.act >= 2 ? 'max_revive' : 'revive'];
-      specs.push({ kind: 'revive', id: 'revive', name: r.name, desc: `Relève un membre K.O. avec ${Math.round(r.pct * 100)} % de ses PV.`, icon: r.icon, price: r.price, heal: r.pct });
+      specs.push({ kind: 'revive', id: 'revive', name: r.name, desc: `Relève un membre K.O. avec ${Math.round(r.pct * 100)} % de ses PV.`, icon: r.icon, price: this.cost(r.price, 'heal'), heal: r.pct });
     }
     if (!this.berriesBought) {
       const pack = BERRY_PACKS[rng.int(BERRY_PACKS.length)];
-      specs.push({ kind: 'berries', id: 'berries', name: `${pack.amount} Baies`, desc: 'Des Baies pour le Repaire : elles survivent à la run, contrairement aux Pokédollars.', icon: 'SITRUSBERRY', price: pack.price, heal: pack.amount });
+      specs.push({ kind: 'berries', id: 'berries', name: `${pack.amount} Baies`, desc: 'Des Baies pour le Repaire : elles survivent à la run, contrairement aux Pokédollars.', icon: 'SITRUSBERRY', price: this.cost(pack.price, 'soft'), heal: pack.amount });
     }
     if (!this.resBought) {
       const r = RES_PACKS[rng.int(RES_PACKS.length)];
-      specs.push({ kind: 'res', id: 'res', res: r.res, name: `${r.amount} ${r.name}`, desc: `Pour les chantiers du Repaire : ${r.amount} ${r.name}, qui survivent à la run.`, icon: r.icon, price: r.price, heal: r.amount });
+      specs.push({ kind: 'res', id: 'res', res: r.res, name: `${r.amount} ${r.name}`, desc: `Pour les chantiers du Repaire : ${r.amount} ${r.name}, qui survivent à la run.`, icon: r.icon, price: this.cost(r.price, 'soft'), heal: r.amount });
     }
     specs.push({
       kind: 'reroll',
@@ -391,7 +398,7 @@ export class Shop {
       name: 'Recharger l’étal',
       desc: 'Le marchand ressort ses caisses : nouveaux objets, et nouvelles capacités à la CT.',
       icon: 'COINCASE',
-      price: rerollPrice(this.rerolls),
+      price: run.price(rerollPrice(this.rerolls)),
       heal: 0,
     });
     // Sur le comptoir, régulièrement espacés : on les achète en se tenant devant.
@@ -421,7 +428,7 @@ export class Shop {
     } else if (it.kind === 'move') note = 'Une capacité par visite';
     else if (it.kind === 'berries') note = 'Un lot par visite';
     else if (it.kind === 'res') note = 'Un lot par visite · pour le Repaire';
-    else if (it.kind === 'reroll') note = `La suivante coûtera ${rerollPrice(this.rerolls + 1)} ₽`;
+    else if (it.kind === 'reroll') note = `Objets un peu plus chers ensuite · la suivante à ${this.run!.price(rerollPrice(this.rerolls + 1))} ₽`;
     if (!refuse && money < it.price) refuse = `Pas assez de Pokédollars (${it.price} ₽ requis).`;
     return { note, refuse };
   }
@@ -588,6 +595,18 @@ export class Shop {
     p.bubbleT = 3.5;
   }
 
+  /** Un soin de plus acheté : ceux qui restent à l'étal montent, comme ceux des boutiques suivantes. */
+  private dearer(sold: Item): void {
+    const run = this.run!;
+    run.heals++;
+    for (const it of this.items) {
+      if (it === sold || (it.kind !== 'heal' && it.kind !== 'revive')) continue;
+      const base = it.kind === 'heal' ? HEALS[it.id as HealId].price : REVIVES[run.act >= 2 ? 'max_revive' : 'revive'].price;
+      it.price = this.cost(base, 'heal');
+      it.tag.textContent = `${it.price} ₽`;
+    }
+  }
+
   private buy(it: Item, player: Actor): void {
     const run = this.run!;
     const { refuse } = this.offerState(it, player);
@@ -614,6 +633,7 @@ export class Shop {
     }
     run.money -= it.price;
     sfx('buy');
+    if (it.kind === 'heal' || it.kind === 'revive') this.dearer(it);
     if (it.kind === 'res') {
       this.resBought = true;
       it.sold = 0.01;

@@ -13,6 +13,11 @@ export class AttackState {
   selected = 0;
   comboStep = 0;
   comboT = 0;
+  /** Élan d'un Pokémon mené par un joueur : touches de l'attaque de base, jusqu'au coup final (Combat, ELAN_FULL). */
+  elan = 0;
+  elanT = 0;
+  /** Le dernier coup lancé est une attaque de base qui n'a pas encore touché : sa première touche donne un cran. */
+  charging = false;
 
   tick(dt: number): void {
     for (let i = 0; i < 4; i++) this.moveCd[i] = Math.max(0, this.moveCd[i] - dt);
@@ -22,6 +27,7 @@ export class AttackState {
       this.comboT -= dt;
       if (this.comboT <= 0) this.comboStep = 0;
     }
+    if (this.elan > 0 && (this.elanT -= dt) <= 0) this.elan = 0;
   }
 
   /** Prêt si les trois verrous sont levés (TeamMember._move_ready). */
@@ -34,5 +40,7 @@ export class AttackState {
     this.globalLock = this.actionLock = 0;
     this.comboStep = 0;
     this.comboT = 0;
+    this.elan = this.elanT = 0;
+    this.charging = false;
   }
 }

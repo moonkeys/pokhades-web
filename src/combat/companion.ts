@@ -119,7 +119,7 @@ export class CompanionBrain {
     let best: Actor | null = null;
     let bestScore = Infinity;
     for (const e of enemies) {
-      if (!e.pokemon || e.pokemon.fainted || e.deathT >= 0 || e.hidden || e.intro) continue;
+      if (!e.pokemon || e.pokemon.fainted || e.deathT >= 0 || e.hidden || e.intro || e.fresh > 0) continue;
       const d = Math.hypot(e.x - a.x, e.y - a.y);
       const dl = Math.hypot(e.x - leader.x, e.y - leader.y);
       if (d > AI_SEEK_RADIUS || dl > LEASH + 4) continue;

@@ -34,7 +34,12 @@ interface Effect {
   end: number;
   update?(dt: number): void;
   draw(b: CanvasRenderingContext2D, v: View): void;
+  /** Attaque d'un compagnon, ou contre lui : en retrait (FAINT). */
+  faint?: boolean;
 }
+
+/** Opacité des effets en retrait : on suit d'abord ses propres coups et ceux qui nous visent. */
+const FAINT = 0.35;
 
 /** Hauteur des attaques au-dessus du sol : la poitrine d'un Pokémon. */
 const BODY_H = 0.55;
@@ -341,6 +346,7 @@ export class MoveFx {
     };
     for (const e of this.effects) {
       b.save();
+      if (e.faint) b.globalAlpha = FAINT;
       e.draw(b, v);
       b.restore();
     }
@@ -351,11 +357,13 @@ export class MoveFx {
    * vers `to` (la cible, ou le point visé) ; les deux sont relus à chaque
    * image, l'effet suit qui bouge. `power` grossit les gros coups.
    */
-  play(style: MoveStyle, type: string, from: Get, to: Get, arrive: number, power = 60, api?: string): void {
+  play(style: MoveStyle, type: string, from: Get, to: Get, arrive: number, power = 60, api?: string, faint = false): void {
     const pal = (api && PALETTE_OF_MOVE[api]) || paletteOf(type);
     const sz = 0.75 + clamp01(power / 120) * 0.55;
     const make = BUILDERS[style];
-    this.effects.push(make({ type, pal, from, to, arrive: Math.max(0, arrive), sz, api, seed: Math.random() * 1000 }));
+    const e = make({ type, pal, from, to, arrive: Math.max(0, arrive), sz: faint ? sz * 0.7 : sz, api, seed: Math.random() * 1000 });
+    e.faint = faint;
+    this.effects.push(e);
   }
 
   /**
@@ -431,15 +439,21 @@ export class MoveFx {
         const fade = 1 - clamp01((u - 0.35) / 0.65);
         const cx = v.X(x);
         const cy = v.Y(y, 0.3);
-        const R = v.S * r * 0.7;
+        // Le bord du croissant est la vraie portée du coup (il s'arrêtait aux sept dixièmes), et un voile couvre ce qu'il touche.
+        const R = v.S * Math.max(0.4, r - 0.2);
         const from = a0 - flip * half;
         const to = from + flip * 2 * half * sweep;
+        b.fillStyle = rgba(pal[1], 0.16 * fade);
+        b.beginPath();
+        b.moveTo(cx, cy);
+        b.arc(cx, cy, v.S * r, Math.min(from, to), Math.max(from, to));
+        b.fill();
         b.globalCompositeOperation = 'lighter';
         b.lineCap = 'round';
         const strokes: [number, string, number][] = [
-          [0.55, pal[2], 0.3],
-          [0.3, pal[1], 0.65],
-          [0.11, pal[0], 1],
+          [0.4, pal[2], 0.25],
+          [0.2, pal[1], 0.55],
+          [0.08, pal[0], 0.9],
         ];
         for (const [w, col, al] of strokes) {
           b.strokeStyle = rgba(col, al * fade);

@@ -9,6 +9,7 @@
 // opaque de la première frame de face : c'est ce qui ancre le sprite au sol.
 
 import { fetchJson } from './json';
+import { track } from '../ui/loader';
 
 /** Une planche : l'image chargée, ou sa copie repeinte (chromatique). */
 export type SheetImage = HTMLImageElement | HTMLCanvasElement;
@@ -252,6 +253,13 @@ export const artUrl = (id: number, shiny = false): string => (shiny ? `/game/art
 export function setArt(img: HTMLImageElement, id: number, shiny = false): HTMLImageElement {
   img.src = artUrl(id, shiny);
   img.style.filter = '';
+  // Pas encore là : une Poké Ball tient sa place (da.css, .art-wait).
+  if (!img.complete) {
+    img.classList.add('art-wait');
+    const ready = () => img.classList.remove('art-wait');
+    img.addEventListener('load', ready, { once: true });
+    if (!shiny) img.addEventListener('error', ready, { once: true });
+  }
   if (shiny) {
     img.onerror = () => {
       img.onerror = null;
@@ -338,7 +346,7 @@ export function loadSheet(id: number, actions: readonly string[] = [], shiny = f
         return null;
       }
     })();
-    sheetCache.set(key, pending);
+    sheetCache.set(key, track(pending));
   }
   return pending;
 }

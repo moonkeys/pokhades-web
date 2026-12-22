@@ -4,7 +4,7 @@ import type { InputSample } from '../input/input';
 import { CombatFx, kindFromMultiplier, typeColor, type NumberKind } from '../render/combatfx';
 import type { WorldMap } from '../world/generate';
 import { TILE } from '../world/tiles';
-import { calculateDamage, currentWeather } from './damage';
+import { calculateDamage, currentWeather, typeMultiplier } from './damage';
 import { CONTACT_CHANCE, CONTACT_TALENTS } from '../data/abilities';
 import { CHIP, chips } from '../world/weather';
 import type { Run } from '../run/run';
@@ -53,6 +53,37 @@ const COMPANION_DAMAGE = 0.4;
 const COMBO_WINDOW = 1.5;
 const COMBO_DMG = [1, 1.18, 1.55];
 const COMBO_ANIM_LOCK = 0.16;
+/**
+ * L'élan d'un Pokémon mené par un joueur (22 décembre 2026 : « je balance mes attaques en boucle sans trop réfléchir »,
+ * « attaque basique et attaque spéciale pour finir, des combos paf, paf, paf, et après »). La plus faible de ses
+ * attaques est sa base : rapide, elle donne un cran d'élan par coup qui touche. À ELAN_FULL crans, une autre attaque
+ * part en coup final (ELAN_FINAL). Sans élan, elle est plus faible (ELAN_COLD) et recharge tout aussi longtemps.
+ * Un coup encaissé fait perdre un cran ; une esquive parfaite le remplit et recharge tout : c'est la raison d'esquiver.
+ * Les compagnons gardent la chaîne de trois coups ci-dessus.
+ */
+export const ELAN_FULL = 2;
+const ELAN_TIME = 3.5;
+const ELAN_FINAL = 2.2;
+const ELAN_COLD = 0.6;
+/** Recharge de l'attaque de base et des autres, × celle de la capacité. */
+const BASE_CD = 0.45;
+const BASE_POWER = 40;
+/** Au-delà, une attaque de son type est faite pour finir, pas pour se répéter (baseSlot). */
+const BASE_TYPE_MAX = 75;
+/** La même, pour une base qui tire de loin : un peu plus lente (elle se lance à l'abri). */
+const BASE_CD_FAR = 0.55;
+/** Le second coup de base frappe un peu plus fort que le premier. */
+const ELAN_SECOND = 1.2;
+/** Un coup final compte pour tant de coups vers le statut de son type (STATUS_BUILD), dans FINAL_WINDOW s ; les coups de base, pour aucun. */
+const FINAL_BUILD = 3;
+const FINAL_WINDOW = 9;
+const HEAVY_CD = 1.6;
+/**
+ * Une capacité pressée trop tôt (recharge, verrou, choc) part dès qu'elle est prête, dans ce délai (s).
+ * Écart voulu avec le jeu (22 décembre 2026, « plus nerveux ») : l'appui se perdait,
+ * et l'attaque partait 0,11 s en retard en moyenne (touche martelée 5 fois par seconde).
+ */
+export const MOVE_BUFFER = 0.2;
 /** Portée par défaut sans capacité (TeamMember.ATTACK_RANGE). */
 const ATTACK_RANGE = 4;
 /** Recul (EnemyAI) : vitesse et durée ; le finisher pousse 1,7 × plus fort, plus longtemps. */
@@ -61,6 +92,14 @@ const KNOCKBACK_TIME = 0.15;
 const STAGGER = KNOCKBACK * 1.7;
 const STAGGER_TIME = 0.22;
 const POISE_TIME = 1.1;
+/**
+ * Un coup final interrompt une attaque et fait vaciller ; mais plus deux fois en BRACE_TIME s, et plus celui
+ * d'un compagnon (22 décembre 2026 : « ils ont pas le temps de faire l'attaque, ils se font enchaîner quand
+ * on est 2 »). À deux, deux chaînes de coups se relayaient et un sauvage ne finissait jamais son geste.
+ */
+const BRACE_TIME = 2.4;
+/** L'esquive parfaite repousse les sauvages à cette distance (cases). */
+const PERFECT_PUSH = 3.2;
 /**
  * Attaques spéciales : plus d'orbe qui traverse l'écran (Projectile.gd), le
  * coup tombe sur la cible elle-même, avec l'animation de la capacité. Une
@@ -185,6 +224,8 @@ const LOCK_SWITCH = 0.8;
 const MELEE_ARC = 1.1;
 /** Un ennemi collé (cases) est touché même hors de l'arc : on ne rate pas ce qu'on a dans les pattes. */
 const MELEE_HUG = 1.2;
+/** Demi-angle du coup au contact d'un joueur, hors de la visée (swingPlan) : large, il vise tout seul. */
+const SWING_ARC = 1.35;
 /** Demi-largeur (cases) d'un tir et d'un rayon ; le corps de la cible (AREA_BODY) s'y ajoute. */
 const SHOT_HALF_W = 0.5;
 const BEAM_HALF_W = 0.45;
@@ -315,6 +356,8 @@ interface Strike {
    * type, statut forcé d'un don) mais ne redéclenche pas on_hit, ni d'autres rebonds ou échos.
    */
   extra?: boolean;
+  /** Coup final d'un joueur : il brise l'attaque en face et déclenche les dons de finisher. */
+  final?: boolean;
   /** Surtension : rebonds qu'il reste, et les ennemis déjà touchés par cette chaîne. */
   chain?: { left: number; hit: Set<Actor>; scale: number };
   /** Puissance de l'attaque, pour l'animation du rebond. */
@@ -329,6 +372,8 @@ export class Combat {
   private st = new AttackState();
   /** Facteur des coups en cours : COMPANION_DAMAGE le temps d'un companionAttack, 1 sinon. */
   private hitScale = 1;
+  /** Le coup en cours est le coup final d'un joueur (attack) : ses tirs l'emportent (Strike.final). */
+  private finalShot = false;
   /** Éclat de l'anneau de portée au lancer, décroît de 4/s. */
   ringFlash = 0;
   /** Gel de toute la simulation (s), en temps réel. */
@@ -437,9 +482,14 @@ export class Combat {
   get selected(): number {
     return this.st.selected;
   }
-  get comboStep(): number {
-    return this.st.comboStep;
+  /** Chance qu'un ennemi esquive un coup qui part vers lui (main.ts, selon la salle) ; 0 hors d'une run. */
+  foeDodge = 0;
+  /** Zones de sauvages posées au sol en ce moment. */
+  wildAreas(): number {
+    return this.strikes.filter((o) => o.hostile && o.area?.source.role === 'wild').length;
   }
+  /** Capacité pressée, pas encore partie (MOVE_BUFFER). */
+  private wanted: { by: Actor; slot: number; t: number } | null = null;
 
   constructor(
     readonly fx: CombatFx,
@@ -464,6 +514,7 @@ export class Combat {
     this.aimSet = false;
     this.aimStick = false;
     this.locked = null;
+    this.wanted = null;
     this.arena = null;
     this.clash = null;
     this.fury.reset();
@@ -653,6 +704,12 @@ export class Combat {
     return this.st.ready(slot);
   }
 
+  /** Maintenue, cette capacité se relance seule : les attaques, pas les capacités de statut (soin, renfort, météo…). */
+  repeats(a: Actor, slot: number): boolean {
+    const move = a.pokemon?.moves[slot];
+    return !!move && !move.effect;
+  }
+
   /** Un membre peut lancer cet emplacement : prêt, et aucun ennemi sous sa portée minimale. */
   canLaunch(a: Actor, enemies: readonly Actor[], slot: number): boolean {
     if (!a.pokemon?.moves[slot] || !a.atk.ready(slot)) return false;
@@ -684,16 +741,18 @@ export class Combat {
 
   /**
    * Coup d'un joueur en ligne (net/net.ts) : l'invité a pressé l'emplacement
-   * chez lui, l'hôte le lance ici, vers où il visait, avec ses propres recharges.
+   * chez lui, l'hôte le lance ici, vers où il visait, avec ses propres recharges. Faux s'il n'est
+   * pas parti (main.ts le retente pendant MOVE_BUFFER).
    */
-  remoteAttack(a: Actor, slot: number, mx: number, my: number, enemies: readonly Actor[]): void {
-    if (!a.pokemon?.canAct || a.deathT >= 0 || a.evolve || a.fall || a.trapped || !a.pokemon.moves[slot]) return;
+  remoteAttack(a: Actor, slot: number, mx: number, my: number, enemies: readonly Actor[]): boolean {
+    if (!a.pokemon?.canAct || a.deathT >= 0 || a.evolve || a.fall || a.trapped || !a.pokemon.moves[slot]) return false;
     a.atk.selected = slot;
-    if (!a.atk.ready(slot) || !this.minRangeOk(a, enemies, slot)) return;
+    if (!a.atk.ready(slot) || !this.minRangeOk(a, enemies, slot)) return false;
     const prev = this.st;
     this.st = a.atk;
     this.attack(a, { mx, my, dash: false, move: slot, interact: false, ult: false, swap: false }, enemies, slot);
     this.st = prev;
+    return true;
   }
 
   /** L'emplacement et les recharges que lisent le HUD et l'anneau de portée (invité en ligne : son propre Pokémon). */
@@ -736,6 +795,7 @@ export class Combat {
     this.clock += dt;
     this.perfectCd = Math.max(0, this.perfectCd - dt);
 
+    for (const m of [player, ...allies]) this.baseFirst(m);
     this.player = player;
     this.enemies = enemies;
     this.world = world;
@@ -780,10 +840,18 @@ export class Combat {
       }
     }
     if (this.clash) this.updateClash(dt);
-    if (input.move >= 0 && !this.clash && mon?.moves[input.move] && mon.canAct && player.deathT < 0 && !player.evolve && !player.fall && !player.trapped) {
+    // L'appui reste en mémoire MOVE_BUFFER s (pour ce Pokémon seulement) ; sans appui, la touche maintenue relance.
+    if (input.move >= 0) this.wanted = { by: player, slot: input.move, t: MOVE_BUFFER };
+    else if (this.wanted && ((this.wanted.t -= dt) <= 0 || this.wanted.by !== player)) this.wanted = null;
+    const hold = input.hold ?? -1;
+    const slot = this.wanted ? this.wanted.slot : this.repeats(player, hold) ? hold : -1;
+    if (slot >= 0 && !this.clash && mon?.moves[slot] && mon.canAct && player.deathT < 0 && !player.evolve && !player.fall && !player.trapped) {
       // Une touche sélectionne l'emplacement, puis le lance s'il est prêt et que rien n'est trop près.
-      this.st.selected = input.move;
-      if (this.ready(input.move) && this.minRangeOk(player, enemies, input.move)) this.attack(player, input, enemies, input.move);
+      this.st.selected = slot;
+      if (this.ready(slot) && this.minRangeOk(player, enemies, slot)) {
+        this.wanted = null;
+        this.attack(player, input, enemies, slot);
+      }
     }
 
     // Les sauvages choisissent leur cible dans toute l'équipe sur le terrain (EnemyAI._find_target).
@@ -833,6 +901,11 @@ export class Combat {
     }
   }
 
+  /** Un compagnon (ni le Pokémon de cet écran, ni celui d'un invité) : ses effets restent discrets. */
+  private faint(a: Actor): boolean {
+    return a !== this.player && !a.remote;
+  }
+
   private alive(enemies: readonly Actor[]): Actor[] {
     return enemies.filter((e) => e.pokemon && !e.pokemon.fainted && e.deathT < 0 && !e.intro);
   }
@@ -841,7 +914,7 @@ export class Combat {
   enemyMelee(e: Actor, target: Actor, power: number, type: string, cls: string, api?: string): void {
     if (!e.pokemon || !target.pokemon) return;
     // L'effet joue même si le coup rate : on voit les crocs claquer dans le vide.
-    this.fx.moveCast(api, type, cls === 'special', () => e, () => target, 0, power);
+    this.fx.moveCast(api, type, cls === 'special', () => e, () => target, 0, power, this.faint(target));
     if (this.random() < e.pokemon.missChance) {
       this.fx.number('dodge', target.x, target.y);
       return;
@@ -889,7 +962,7 @@ export class Combat {
     };
     this.strikes.push(strike);
     // Le tir part du sauvage et arrive sur la marque quand elle frappe : on le voit venir.
-    this.fx.moveCast(strike.move, move.type, true, () => e, () => strike, ENEMY_STRIKE_DELAY, move.power);
+    this.fx.moveCast(strike.move, move.type, true, () => e, () => strike, ENEMY_STRIKE_DELAY, move.power, this.faint(target));
   }
 
 
@@ -1212,7 +1285,8 @@ export class Combat {
       const t = this.hooks.morph(o.type, e);
       const res = calculateDamage(src.pokemon!, e.pokemon!, area.power, t, area.cls, this.random);
       const dmg = Math.max(1, Math.round(res.damage * this.hooks.dmgOut(src, e)));
-      this.hitEnemy(e, dmg, o.x, o.y, t, typeColor(t), false, res.crit ? 'crit' : kindFromMultiplier(res.effectiveness), true, t === o.type ? o.move : undefined, src, !first);
+      this.hitEnemy(e, dmg, o.x, o.y, t, typeColor(t), !!o.final, res.crit ? 'crit' : kindFromMultiplier(res.effectiveness), true, t === o.type ? o.move : undefined, src, !first);
+      if (first && o.final) this.hooks.onFinisher(src, e, dmg, this.enemies);
       first = false;
     }
     if (first) {
@@ -1247,7 +1321,8 @@ export class Combat {
 
   private minRangeOk(player: Actor, enemies: readonly Actor[], slot: number): boolean {
     const rmin = this.minReach(player, slot);
-    if (rmin <= 0) return true;
+    // (Un coup final part aussi de près : deux coups de base au contact l'ont préparé.)
+    if (rmin <= 0 || this.finalReady(player, slot)) return true;
     return !this.alive(enemies).some((e) => Math.hypot(e.x - player.x, e.y - player.y) < rmin);
   }
 
@@ -1264,6 +1339,84 @@ export class Combat {
     return { x: player.x + (dx / len) * dist, y: player.y + (dy / len) * dist };
   }
 
+  /**
+   * L'attaque de base d'un Pokémon : la moins puissante de celles de son type (22 décembre 2026 : Pikachu tapait au
+   * Double Pied), si elle ne dépasse pas BASE_TYPE_MAX ; sinon de celles de sa spécialité (Pokemon.specialist), sinon de
+   * toutes. `lone` : il n'a qu'elle, et finit donc avec. Emplacement -1 : aucune.
+   */
+  baseSlot(a: Actor): { slot: number; lone: boolean } {
+    let slot = -1;
+    let n = 0;
+    const own = a.pokemon?.specialist;
+    (a.pokemon?.moves ?? []).forEach((m, i) => {
+      if (m.effect) return;
+      n++;
+      // (Une capacité sans puissance frappe au contact : jamais la base, sauf s'il n'a que ça.)
+      const power = (i: number) => {
+        const m = a.pokemon!.moves[i];
+        if (!m.power) return Infinity;
+        // (Sous BASE_POWER, toutes se valent : la plus forte d'abord, Éclair avant Frotte-Frimousse.)
+        const worth = m.power >= BASE_POWER ? m.power : BASE_POWER + (BASE_POWER - m.power) / 100;
+        if (m.power <= BASE_TYPE_MAX && a.pokemon!.types.includes(m.type)) return worth;
+        return worth + (m.damageClass === own ? 1000 : 2000);
+      };
+      if (slot < 0 || power(i) < power(slot)) slot = i;
+    });
+    return { slot, lone: n < 2 };
+  }
+
+  /**
+   * L'attaque de base passe en tête (22 décembre 2026 : « c'est quelle touche pour attaquer ? il faut que ce soit
+   * logique ») : toujours la première touche, quel que soit le Pokémon ; les trois autres finissent. Refait quand ses
+   * attaques changent, recharges comprises. Le HUD et les invités en ligne suivent par `movesVersion`.
+   */
+  private baseFirst(a: Actor): void {
+    const mon = a.pokemon;
+    if (!mon || mon.baseSorted === mon.movesVersion) return;
+    const { slot } = this.baseSlot(a);
+    if (slot > 0) {
+      for (const list of [mon.moves, a.atk.moveCd, a.atk.moveCdMax] as unknown[][]) list.unshift(...list.splice(slot, 1));
+      mon.movesVersion++;
+      a.atk.selected = 0;
+    }
+    mon.baseSorted = mon.movesVersion;
+  }
+
+  /** Cette attaque partirait-elle en coup final ? (HUD, renderer.ts, banc) */
+  finalReady(a: Actor, slot?: number): boolean {
+    if (a.atk.elan < ELAN_FULL) return false;
+    if (slot === undefined) return true;
+    const move = a.pokemon?.moves[slot];
+    const base = this.baseSlot(a);
+    return !!move && !move.effect && (slot !== base.slot || base.lone);
+  }
+
+  /**
+   * Le meilleur coup final du moment : parmi les attaques prêtes, celle qui ferait le plus mal à l'ennemi visible le plus
+   * proche (puissance, type, défense visée). -1 si le coup final n'est pas prêt, ou si aucune ne lui ferait rien.
+   * (Une estimation, sans calculateDamage : ses talents soignent ou embrasent la cible.)
+   */
+  bestFinal(a: Actor): number {
+    const mon = a.pokemon;
+    if (!mon || !this.finalReady(a)) return -1;
+    let foe: Actor | null = null;
+    let near = Infinity;
+    for (const e of this.alive(this.enemies)) {
+      const d = Math.hypot(e.x - a.x, e.y - a.y);
+      if (!e.hidden && d < near) [foe, near] = [e, d];
+    }
+    let best = -1;
+    let top = 0;
+    mon.moves.forEach((_, i) => {
+      if (!this.finalReady(a, i) || a.atk.moveCd[i] > 0) return;
+      const { type, power, cls } = this.basis(a, i);
+      const f = foe?.pokemon;
+      const score = f ? (power * typeMultiplier(type, f.types)) / Math.max(1, cls === 'special' ? f.spDefense : f.defense) : power;
+      if (score > top) [best, top] = [i, score];
+    });
+    return best;
+  }
+
   /** TeamMember._attack */
   private attack(player: Actor, input: InputSample, enemies: readonly Actor[], slot: number): void {
     const mon = player.pokemon!;
@@ -1276,17 +1429,52 @@ export class Combat {
     }
     const { type, power, cls } = this.basis(player, slot);
 
-    // Combo : il avance à chaque lancer, même dans le vide.
-    this.st.comboStep = this.st.comboStep >= 3 ? 1 : this.st.comboStep + 1;
-    this.st.comboT = COMBO_WINDOW;
-    const finisher = this.st.comboStep === 3;
-    const dmgPower = power * COMBO_DMG[this.st.comboStep - 1];
     const reach = this.reach(player, slot);
     const color = typeColor(type);
     const targets = this.alive(enemies);
+    const led = own || !!player.remote;
+    let finisher: boolean;
+    let scale: number;
+    // Part de la recharge de la capacité.
+    let comboScale: number;
+    if (led) {
+      const base = this.baseSlot(player);
+      const quick = slot === base.slot;
+      // (Dans le vide, l'élan se garde.)
+      finisher = this.finalReady(player, slot) && targets.some((e) => !e.hidden && Math.hypot(e.x - player.x, e.y - player.y) <= reach);
+      scale = finisher ? ELAN_FINAL : quick ? (this.st.elan === 1 ? ELAN_SECOND : 1) : ELAN_COLD;
+      comboScale = quick ? (finisher ? 1.15 : cls === 'special' ? BASE_CD_FAR : BASE_CD) : HEAVY_CD;
+      this.st.charging = quick && !finisher;
+      // Hors de sa spécialité, la base et le coup final frappent quand même avec sa meilleure statistique : un
+      // Ectoplasma gagnait plus à répéter sa base qu'à finir au contact.
+      if (quick || finisher) {
+        const [off, best] = cls === 'special' ? [mon.spAttack, mon.attack] : [mon.attack, mon.spAttack];
+        scale *= Math.max(1, best / Math.max(1, off));
+      }
+      if (finisher) this.st.elan = 0;
+    } else {
+      // Combo : il avance à chaque lancer, même dans le vide.
+      this.st.comboStep = this.st.comboStep >= 3 ? 1 : this.st.comboStep + 1;
+      this.st.comboT = COMBO_WINDOW;
+      finisher = this.st.comboStep === 3;
+      scale = COMBO_DMG[this.st.comboStep - 1];
+      comboScale = finisher ? 1.15 : 0.42;
+    }
+    // (Une base de moins de BASE_POWER compte comme telle : Étreinte ou Ligotage, à 15, ne faisaient rien.)
+    const dmgPower = (this.st.charging && led ? Math.max(BASE_POWER, power) : power) * scale;
+    this.finalShot = led && finisher;
+
+    // Un des ennemis à portée, le plus proche d'abord, peut esquiver d'un pas de côté. Pas une riposte
+    // d'esquive parfaite, ni un coup final de joueur, ni souvent un coup de compagnon.
+    if (this.foeDodge > 0 && this.world && !this.finalShot && mon.sureCrit <= RIPOSTE_TAIL) {
+      const chance = this.foeDodge * (own || player.remote ? 1 : 0.5);
+      const near = targets.map((e) => ({ e, d: Math.hypot(e.x - player.x, e.y - player.y) })).filter((n) => n.d <= reach).sort((a, b) => a.d - b.d);
+      for (const { e } of near) if (e.brain?.react(player, chance, this.world)) break;
+    }
 
     // La visée (tour du temple) : seul le Pokémon joué vise ; ses compagnons frappent comme avant.
-    const plan = this.aimed && own ? this.aimPlan(player, slot) : null;
+    // Au contact, un joueur frappe devant lui, vers l'ennemi le plus proche : le croissant montre ce qu'il touche.
+    const plan = this.aimed && own ? this.aimPlan(player, slot) : led && cls !== 'special' ? this.swingPlan(player, input, slot, reach, type) : null;
     const api = move.power > 0 ? move.api : undefined;
     let lock: number;
     if (plan && cls === 'special' && plan.kind !== 'zone' && this.tryClash(player, plan, dmgPower, type, api)) {
@@ -1301,11 +1489,11 @@ export class Combat {
 
     // Recharge, mise à l'échelle par la Vitesse : de ×0,6 (très rapide) à ×1,3 (très lent).
     const speedScale = Math.min(1.3, Math.max(0.6, 1 - (mon.speed - 60) / 300));
-    const comboScale = finisher ? 1.15 : 0.42;
+    this.finalShot = false;
     const cd = move.cooldown * speedScale * comboScale * this.hooks.cooldownMult(player);
     this.st.moveCd[slot] = cd;
     this.st.moveCdMax[slot] = cd;
-    this.st.globalLock = GLOBAL_LOCK * comboScale;
+    this.st.globalLock = GLOBAL_LOCK * Math.min(1.15, comboScale);
     // Coups 1-2 en mêlée : l'animation ne bride pas la chaîne (le tir, lui, garde son verrou, comme le jeu).
     this.st.actionLock = !finisher && cls !== 'special' ? Math.min(lock, COMBO_ANIM_LOCK) : lock;
     if (own) this.ringFlash = 1;
@@ -1459,6 +1647,17 @@ export class Combat {
     return best;
   }
 
+  /** Le coup au contact d'un joueur hors de la visée : un arc (SWING_ARC) vers l'ennemi le plus proche, sinon devant lui ; tout autour pour Séisme. */
+  private swingPlan(player: Actor, input: InputSample, slot: number, reach: number, type: string): AimPlan {
+    const move = player.pokemon!.moves[slot];
+    const style = styleOf(move.power > 0 ? move.api : undefined, type, false);
+    const around = style === 'quake' || style === 'blast';
+    const target = this.nearestIn(player, reach);
+    const to = target ?? this.swingPoint(player, input, 1);
+    const d = Math.hypot(to.x - player.x, to.y - player.y) || 1;
+    return { kind: around ? 'around' : 'arc', dx: (to.x - player.x) / d, dy: (to.y - player.y) / d, target, r: reach, half: around ? Math.PI : SWING_ARC, x: player.x, y: player.y };
+  }
+
   /** L'ennemi visible le plus proche à portée `reach`, ou null. */
   private nearestIn(player: Actor, reach: number): Actor | null {
     let best: Actor | null = null;
@@ -1499,6 +1698,7 @@ export class Combat {
       this.strikes.push({
         hostile: false,
         area: { shape: { kind: 'circle', r: plan.r }, source: player, power, cls: 'special' },
+        final: this.finalShot || undefined,
         target: null,
         x: plan.x,
         y: plan.y,
@@ -1598,6 +1798,7 @@ export class Combat {
       kind: res.crit ? 'crit' : kindFromMultiplier(res.effectiveness),
       owner: player,
       extra: extra || undefined,
+      final: (this.finalShot && !extra) || undefined,
     };
   }
 
@@ -1697,7 +1898,7 @@ export class Combat {
     plan: AimPlan | null = null,
   ): number {
     const hit = plan ? targets.filter((e) => this.inSwing(player, plan, e)) : targets.filter((e) => Math.hypot(e.x - player.x, e.y - player.y) <= reach);
-    if (plan?.kind === 'arc') this.fx.swing(type, player.x, player.y, plan.dx, plan.dy, plan.r, plan.half, moveApi);
+    if (plan) this.fx.swing(type, player.x, player.y, plan.dx, plan.dy, plan.r, plan.half, moveApi);
     // Les pics de l'arène dans le coup (combat/fury.ts) en prennent un aussi.
     this.fury.smash((x, y) => (plan ? this.inSwing(player, plan, { x, y }) : Math.hypot(x - player.x, y - player.y) <= reach));
     let aimX = 0;
@@ -1722,7 +1923,7 @@ export class Combat {
         this.hitEnemy(e, dmg, player.x, player.y, t, t === type ? color : typeColor(t), finisher, res.crit ? 'crit' : kindFromMultiplier(res.effectiveness), false, t === type ? moveApi : undefined, player);
         if (cls !== 'special') this.contactTalent(player, e);
         // L'effet de la capacité sur chaque cible : crocs, griffes, poing…
-        this.fx.moveCast(t === type ? moveApi : undefined, t, false, () => player, () => e, 0, power);
+        this.fx.moveCast(t === type ? moveApi : undefined, t, false, () => player, () => e, 0, power, this.faint(player));
       }
       if (player === this.player) {
         this.addShake(finisher ? 0.22 : 0.05);
@@ -1737,8 +1938,8 @@ export class Combat {
       const p = this.breakables(player.x, player.y, Math.max(reach, 1.4)) ?? ahead ?? this.swingPoint(player, input, Math.min(reach, 2));
       aimX = p.x;
       aimY = p.y;
-      this.fx.attackAnim(type, aimX, aimY, moveApi);
-      this.fx.moveCast(moveApi, type, false, () => player, () => p, 0, power);
+      if (!this.faint(player)) this.fx.attackAnim(type, aimX, aimY, moveApi, false, true);
+      this.fx.moveCast(moveApi, type, false, () => player, () => p, 0, power, this.faint(player));
     }
     this.face(player, aimX, aimY);
     const dx = aimX - player.x;
@@ -1786,9 +1987,10 @@ export class Combat {
     // Morphing a pu changer le type : la planche propre à la capacité ne vaut que pour son type d'origine.
     if (strike.type === type) strike.move = moveApi;
     strike.power = power;
+    if (this.finalShot && best) strike.final = true;
     this.strikes.push(strike);
     // Le rayon, le projectile ou le souffle part du tireur et suit la marque (qui suit la cible).
-    this.fx.moveCast(strike.move, strike.type, true, () => player, () => strike, STRIKE_DELAY, power);
+    this.fx.moveCast(strike.move, strike.type, true, () => player, () => strike, STRIKE_DELAY, power, this.faint(player));
     if (best) this.shotBoons(player, strike, best, targets, reach, power, type, moveApi);
     return player.playAction(['Shoot', 'Charge', 'Attack'], 0.4);
   }
@@ -1823,10 +2025,11 @@ export class Combat {
             damage: Math.max(1, Math.round(res.damage * this.hooks.dmgOut(player, e) * this.hitScale * ECHO_RATIO)),
             kind: res.crit ? 'crit' : kindFromMultiplier(res.effectiveness),
             extra: true,
+            final: undefined,
             chain: undefined,
           };
           this.strikes.push(echo);
-          this.fx.moveCast(echo.move, echo.type, true, () => player, () => echo, STRIKE_DELAY, power);
+          this.fx.moveCast(echo.move, echo.type, true, () => player, () => echo, STRIKE_DELAY, power, true);
           boons.fire('psy_echo');
         }
       }
@@ -1869,20 +2072,27 @@ export class Combat {
       if (o.hostile && t && alive && Math.hypot(t.x - o.x, t.y - o.y) <= ENEMY_STRIKE_RADIUS) {
         if (o.kind === 'dodge') this.fx.number('dodge', t.x, t.y);
         else this.hitPlayer(t, o.damage, o.fromX, o.fromY, o.type, o.kind);
-        this.fx.attackAnim(o.type, t.x, t.y, o.move);
+        this.fx.attackAnim(o.type, t.x, t.y, o.move, this.faint(t), this.faint(t));
       } else if (o.hostile && t && alive && o.kind !== 'dodge' && Math.hypot(t.dashFromX - o.x, t.dashFromY - o.y) <= ENEMY_STRIKE_RADIUS) {
         this.fx.impact(o.x, o.y, o.color);
         this.fx.attackAnim(o.type, o.x, o.y, o.move);
         this.escaped(t);
       } else if (!o.hostile && t && alive) {
-        this.hitEnemy(t, o.damage, o.fromX, o.fromY, o.type, o.color, false, o.kind, true, o.move, o.owner ?? null, o.extra);
+        this.hitEnemy(t, o.damage, o.fromX, o.fromY, o.type, o.color, !!o.final, o.kind, true, o.move, o.owner ?? null, o.extra);
+        if (o.final && o.owner) {
+          if (o.owner === this.player) {
+            this.addShake(0.22);
+            this.freeze(0.075);
+          }
+          this.hooks.onFinisher(o.owner, t, o.damage, this.enemies);
+        }
         // Tempête de Feu (duo Électhor + Sulfura) : les rebonds enflamment ce qu'ils touchent.
         if (o.extra && o.chain && this.run?.boons.has('duo_firestorm') && this.hooks.inflict(t, 'burn')) this.run.boons.fire('duo_firestorm');
         const next = o.chain && o.chain.left > 0 ? this.bounce(o, t) : null;
         if (next) spawned.push(next);
       } else {
-        this.fx.impact(o.x, o.y, o.color);
-        this.fx.attackAnim(o.type, o.x, o.y, o.move);
+        // (Personne au bout : un petit éclat suffit.)
+        this.fx.impact(o.x, o.y, o.color, 0, 1, true);
         if (!o.hostile) this.breakables(o.x, o.y, 0.9);
       }
       return false;
@@ -1927,10 +2137,11 @@ export class Combat {
       damage: Math.max(1, Math.round(res.damage * this.hooks.dmgOut(owner, next) * scale)),
       kind: res.crit ? 'crit' : kindFromMultiplier(res.effectiveness),
       extra: true,
+      final: undefined,
       chain: { left: chain.left - 1, hit: chain.hit, scale },
     };
     const at = { x: from.x, y: from.y };
-    this.fx.moveCast(strike.move, strike.type, true, () => at, () => strike, strike.dur, o.power ?? 40);
+    this.fx.moveCast(strike.move, strike.type, true, () => at, () => strike, strike.dur, o.power ?? 40, true);
     this.run?.boons.fire('elec_split');
     return strike;
   }
@@ -1965,9 +2176,22 @@ export class Combat {
   private hitEnemy(e: Actor, damage: number, fromX: number, fromY: number, type: string, color: string, finisher: boolean, kind: NumberKind, ranged: boolean | null, moveApi?: string, by: Actor | null = null, extra = false): void {
     // En pleine entrée en puissance : le coup (déjà parti) se perd.
     if (e.intro) return;
+    // En plein pas de côté : manqué.
+    if (e.hopT > 0) {
+      this.fx.number('dodge', e.x, e.y);
+      return;
+    }
+    // Mené par un joueur (celui de cet écran, ou un invité).
+    const led = !by || by === this.player || !!by.remote;
     this.dealtBy(by, Math.min(damage, e.pokemon?.hp ?? 0));
     const fatal = this.dealt(e, damage);
     if (by) e.hitBy.add(by);
+    // Une attaque de base qui touche donne un cran d'élan (un seul, même sur plusieurs ennemis).
+    if (by && led && !extra && ranged !== null && by.atk.charging) {
+      by.atk.charging = false;
+      by.atk.elan = Math.min(ELAN_FULL, by.atk.elan + 1);
+      by.atk.elanT = ELAN_TIME;
+    }
     // La riposte d'une esquive parfaite s'use au premier coup qui porte.
     if (by && by === this.player && kind === 'crit' && by.pokemon) by.pokemon.sureCrit = Math.min(by.pokemon.sureCrit, RIPOSTE_TAIL);
     // Un Pokémon de champion ne joue pas la douleur (voir knockbackMult).
@@ -1981,23 +2205,32 @@ export class Combat {
     dy /= len;
     e.brain?.provoke();
     // Le finisher brise l'anticipation en cours ; un coup normal ne repousse pas un sauvage qui prépare son attaque.
-    if (finisher) e.brain?.cancelWindup();
+    const breaks = finisher && led && e.braceT <= 0;
+    if (breaks) {
+      e.brain?.cancelWindup();
+      e.brain?.rally();
+      e.braceT = BRACE_TIME;
+    }
     const windingUp = (e.brain?.windupLeft() ?? 0) > 0;
     // Un rebond ou un tir d'Écho ne repousse pas : il éparpillait la Horde loin du Pokémon (le banc
     // la mesurait plus lente à vider avec Écho qu'avec rien).
-    if (!boss && !extra && (finisher || (!fatal && e.poiseT <= 0 && !windingUp))) {
+    if (!boss && !extra && (breaks || (!fatal && e.poiseT <= 0 && !windingUp))) {
       e.brain?.interrupt();
-      const v = (finisher ? STAGGER : KNOCKBACK) * this.knockbackMult(e);
+      const v = (breaks ? STAGGER : KNOCKBACK) * this.knockbackMult(e);
       e.kbVx = dx * v;
       e.kbVy = dy * v;
-      e.kbT = finisher ? STAGGER_TIME : KNOCKBACK_TIME;
+      e.kbT = breaks ? STAGGER_TIME : KNOCKBACK_TIME;
       e.poiseT = POISE_TIME;
     }
-    this.fx.impact(e.x - dx * 0.35, e.y - dy * 0.35, color, dx, dy);
-    this.fx.attackAnim(type, e.x, e.y, moveApi);
-    this.fx.number(kind, e.x, e.y, damage);
+    // « Trop bordélique, plein d'effets de partout » (22 décembre 2026) : la grande planche et l'éclat entier sont
+    // pour le coup final. Un coup ordinaire n'a qu'un petit éclat ; celui d'un compagnon, ni planche, ni bruit de
+    // capacité, ni chiffre.
+    const loud = finisher && led;
+    this.fx.impact(e.x - dx * 0.35, e.y - dy * 0.35, color, dx, dy, !loud);
+    if (led) this.fx.attackAnim(type, e.x, e.y, moveApi, false, !loud);
+    if (led) this.fx.number(kind, e.x, e.y, damage);
     // Le « pac » des jeux selon l'efficacité, coup fatal compris (le cri du K.O. suit, dans kill).
-    sfx(kind === 'super' || kind === 'crit' ? 'hitSuper' : kind === 'weak' || kind === 'immune' ? 'hitWeak' : 'hit');
+    sfx(kind === 'super' || kind === 'crit' ? 'hitSuper' : kind === 'weak' || kind === 'immune' ? 'hitWeak' : 'hit', led ? 0 : -8);
     const own = by === this.player;
     if (own) {
       const share = damage / Math.max(1, e.pokemon?.maxHp ?? damage);
@@ -2009,7 +2242,8 @@ export class Combat {
       const forced = this.run ? forcedStatus(this.run.boons, this.random) : null;
       if (forced) this.hooks.inflict(e, forced, true);
       else {
-        const kind = this.buildStatus(e, type);
+        // Mené par un joueur, seul le coup final porte l'effet de son type : les coups de base ne font que frapper.
+        const kind = by && led && ranged !== null ? (finisher ? this.buildStatus(e, type, FINAL_BUILD, FINAL_WINDOW) : null) : this.buildStatus(e, type);
         if (kind && this.hooks.inflict(e, kind)) this.statusWord(e, kind);
       }
     }
@@ -2095,9 +2329,11 @@ export class Combat {
     player.playAction(['Hurt'], 0.3);
     player.flash = { color: '#ff4d4d', t: 0.15, dur: 0.15, alpha: 0.65 };
     const len = Math.hypot(player.x - fromX, player.y - fromY) || 1;
-    this.fx.impact(player.x, player.y, '#ff6b59', (player.x - fromX) / len, (player.y - fromY) / len);
+    this.fx.impact(player.x, player.y, '#ff6b59', (player.x - fromX) / len, (player.y - fromY) / len, !led);
     player.dodgeStreak = 0;
-    this.fx.number(kind, player.x, player.y, damage);
+    if (led) player.atk.elan = Math.max(0, player.atk.elan - 1);
+    // (Les PV des compagnons se lisent dans l'équipe : pas de chiffre sur eux.)
+    if (led) this.fx.number(kind, player.x, player.y, damage);
     if (own) {
       this.freeze(0.05);
       this.addShake(0.12);
@@ -2122,12 +2358,12 @@ export class Combat {
    * Un coup de `type` sur `a` : un de plus dans sa série (STATUS_BUILD) ; le statut à poser quand la
    * série est complète (elle repart de zéro), null sinon. Un statut déjà là laisse la série monter.
    */
-  private buildStatus(a: Actor, type: string): Status | null {
+  private buildStatus(a: Actor, type: string, hits = 1, window = STATUS_WINDOW): Status | null {
     const rule = STATUS_BUILD[type];
     if (!rule) return null;
     let s = a.statusBuild.get(type);
-    if (!s || this.clock - s.t0 > STATUS_WINDOW) a.statusBuild.set(type, (s = { n: 0, t0: this.clock }));
-    s.n++;
+    if (!s || this.clock - s.t0 > window) a.statusBuild.set(type, (s = { n: 0, t0: this.clock }));
+    s.n += hits;
     if (s.n < rule[1]) return null;
     a.statusBuild.delete(type);
     return rule[0];
@@ -2164,11 +2400,17 @@ export class Combat {
     this.slowmo = SLOWMO_TIME;
     player.dashCharges = Math.min(player.dashMax, player.dashCharges + 1);
     player.dodgeStreak++;
+    // Le coup final est prêt, et toutes les attaques avec lui.
+    player.atk.elan = ELAN_FULL;
+    player.atk.elanT = ELAN_TIME;
+    player.atk.moveCd.fill(0);
     const mon = player.pokemon;
     if (mon) mon.sureCrit = Math.max(mon.sureCrit, PERFECT_CRIT);
     this.fx.number('dodge', player.x, player.y, 0, player.dodgeStreak > 1 ? `PARFAIT ×${player.dodgeStreak} !` : 'PARFAIT !', '#ffd959');
     this.fx.attackAnim('fx_boost', player.x, player.y);
-    this.addShake(0.08);
+    // L'élan repousse les sauvages tout proches et casse leur attaque : la voie est libre pour riposter.
+    for (const e of this.alive(this.enemies)) if (e.role === 'wild' && Math.hypot(e.x - player.x, e.y - player.y) <= PERFECT_PUSH) this.stagger(e, player.x, player.y, 1.4);
+    this.addShake(0.12);
     sfx('ability', -2);
   }
 
@@ -2193,6 +2435,8 @@ export class Combat {
     this.fury.drawGround(b, camX, camY, k);
     for (const o of this.strikes) {
       if (o.area?.hidden) continue;
+      // Un tir simple n'a de marque au sol que s'il vise le Pokémon joué : les autres ne le touchent pas.
+      if (!o.area && (!o.hostile || (o.target && o.target !== this.player))) continue;
       if (o.area) this.fx.drawArea(b, camX, camY, k, o.x, o.y, o.area.shape, o.t / o.dur, o.color, o.hostile);
       else this.fx.drawMark(b, camX, camY, k, o.x, o.y, o.hostile ? ENEMY_STRIKE_RADIUS : STRIKE_RADIUS, o.t / o.dur, o.color, o.hostile);
     }

@@ -21,6 +21,11 @@ export const DASH_RECHARGE = 1.6;
  * libre, pendant au plus ce temps (s) ; au-delà, on revient sur ses pas.
  */
 const DASH_OVERRUN = 0.15;
+/** Un dash pressé trop tôt (charge pas revenue, bond en cours, recul) part dès qu'il peut, dans ce délai (s). */
+const DASH_BUFFER = 0.2;
+/** Pas de côté d'un ennemi qui esquive (EnemyBrain.react) : vitesse (cases/s) et durée (s) ; rien ne le touche pendant. */
+const HOP_SPEED = 15;
+const HOP_TIME = 0.16;
 /** Dash contre un obstacle infranchissable : rebond en arrière (cases/s, amorti) et sa durée (s), ~½ case. */
 const BONK_SPEED = 8;
 const BONK_TIME = 0.18;
@@ -71,6 +76,10 @@ export class Actor {
    */
   dashMax = 1;
   dashCharges = 1;
+  /** Dash demandé, pas encore parti : temps qu'il lui reste (DASH_BUFFER). */
+  private dashWait = 0;
+  /** Peut dasher à l'arrêt, dans le sens de son regard (en run ; ailleurs, le dash sert aussi de touche d'action). */
+  restDash = true;
   /** Temps écoulé sur la charge en cours de recharge (une à la fois). */
   dashRecharge = 0;
   /** À quelle vitesse les charges de dash reviennent : plus vite au Repaire (main.ts, HUB_DASH_RATE). */
@@ -87,6 +96,14 @@ export class Actor {
   kbT = 0;
   /** Fenêtre de ténacité : un seul recul par POISE_TIME. */
   poiseT = 0;
+  /** Un coup final vient de l'interrompre : d'ici là, le suivant ne l'interrompra pas (Combat, BRACE_TIME). */
+  braceT = 0;
+  /** Pas de côté en cours (hop) : intouchable, dans le sens dashDx, dashDy. */
+  hopT = 0;
+  /** Tout juste apparu : les compagnons lui laissent ce temps (s) avant de s'en prendre à lui. */
+  fresh = 0;
+  /** Un sauvage qui se bat pour de bon (main.ts, passé la première salle) : zones annoncées, attaques variées. */
+  fierce = false;
   /** Fente vers la cible : direction × distance (cases) et temps écoulé (cf. TeamMember._lunge). */
   lunge = { dx: 0, dy: 0, t: Infinity };
   /** Mort : temps écoulé depuis le K.O. (fondu puis retrait), -1 tant qu'il est debout. */
@@ -474,6 +491,8 @@ export class Actor {
     this.lunge.t += dt;
     this.poiseT = Math.max(0, this.poiseT - dt);
     this.protectT = Math.max(0, this.protectT - dt);
+    this.braceT = Math.max(0, this.braceT - dt);
+    this.fresh = Math.max(0, this.fresh - dt);
   }
 
   /** Recul en cours : on glisse, la vitesse s'amortit (lerp vers 0 à 12/s, EnemyAI.gd:428-434). */
@@ -510,6 +529,7 @@ export class Actor {
     // Gelé ou endormi : il ne bouge plus, mais ses charges de dash reviennent.
     const frozen = this.trapped || this.gear === 0 || (this.pokemon ? !this.pokemon.canAct : false);
     if (frozen) input = { ...input, mx: 0, my: 0, dash: false };
+    this.dashWait = frozen ? 0 : input.dash ? DASH_BUFFER : Math.max(0, this.dashWait - dt);
     // Les charges reviennent une par une (TeamMember.gd:677-683).
     if (this.dashCharges < this.dashMax) {
       this.dashRecharge += dt * this.dashRate;
@@ -527,11 +547,14 @@ export class Actor {
       return;
     }
     const wantsMove = Math.hypot(input.mx, input.my) > 0.01;
-    // Comme le jeu : pas de dash à l'arrêt, ni pendant un dash en cours.
-    if (input.dash && wantsMove && this.dashCharges > 0 && this.dashT <= 0) {
+    // Pas de dash pendant un dash en cours. À l'arrêt, il part dans le sens du regard (écart voulu avec
+    // le jeu, 22 décembre 2026, « plus nerveux » : la touche ne répondait pas).
+    if (this.dashWait > 0 && (wantsMove || this.restDash) && this.dashCharges > 0 && this.dashT <= 0) {
       const len = Math.hypot(input.mx, input.my);
-      this.dashDx = input.mx / len;
-      this.dashDy = input.my / len;
+      const look = (this.dir * Math.PI) / 4;
+      this.dashDx = wantsMove ? input.mx / len : Math.sin(look);
+      this.dashDy = wantsMove ? input.my / len : Math.cos(look);
+      this.dashWait = 0;
       this.dashT = DASH_TIME;
       this.dashCharges--;
       sfx('dash');
@@ -642,6 +665,17 @@ export class Actor {
     this.updateSurfFacing();
   }
 
+  /** Un pas de côté vers (dx, dy), unitaire ; faux si la place est prise. */
+  hop(world: WorldMap, dx: number, dy: number): boolean {
+    for (const d of [0.8, 1.6, HOP_SPEED * HOP_TIME]) if (this.collides(world, this.x + dx * d, this.y + dy * d)) return false;
+    this.dashDx = dx;
+    this.dashDy = dy;
+    this.dashFromX = this.x;
+    this.dashFromY = this.y;
+    this.hopT = HOP_TIME;
+    return true;
+  }
+
   updateWild(dt: number, world: WorldMap, rng: Rng): void {
     this.prevX = this.x;
     this.prevY = this.y;
@@ -649,6 +683,16 @@ export class Actor {
     if (this.deathT >= 0) {
       this.deathT += dt;
       this.moving = false;
+      return;
+    }
+    if (this.hopT > 0) {
+      this.hopT -= dt;
+      this.kbT = 0;
+      this.move(world, this.dashDx * HOP_SPEED * dt, this.dashDy * HOP_SPEED * dt);
+      this.moving = true;
+      this.animT += dt;
+      this.updateHeight(world, dt);
+      this.updateSwim(world, dt);
       return;
     }
     if (this.updateKnockback(dt, world)) {

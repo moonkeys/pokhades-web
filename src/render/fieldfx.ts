@@ -32,6 +32,18 @@ interface Spark {
   life: number;
 }
 
+/** Une boule de fumée d'un dash : position (cases), hauteur (px), vitesse, taille finale (px), âge et durée (s). */
+interface Smoke {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  r: number;
+  age: number;
+  life: number;
+}
+
 /** Durée (s) d'une trace de patin, d'un éclat. */
 const MARK_LIFE = 0.6;
 const SPARK_LIFE = 0.45;
@@ -39,6 +51,9 @@ const SPARK_LIFE = 0.45;
 export class FieldFx {
   private items: Fx[] = [];
   private sparks: Spark[] = [];
+  private smokes: Smoke[] = [];
+  /** En plein dash au dernier pas : la bouffée du départ est partie. */
+  private readonly dashing = new WeakSet<Actor>();
   /** Les traces de patin : un point par pas de 2 px, sous chaque pied. */
   private marks: { x: number; y: number; age: number }[] = [];
   private lastSlide = new WeakMap<Actor, { x: number; y: number }>();
@@ -55,6 +70,7 @@ export class FieldFx {
   reset(): void {
     this.items = [];
     this.sparks = [];
+    this.smokes = [];
     this.marks = [];
     // Sans quoi la première trace relierait l'ancienne carte au point d'apparition.
     this.lastSlide = new WeakMap();
@@ -83,6 +99,15 @@ export class FieldFx {
       p.z = Math.max(0, p.z + p.vz * dt);
     }
     this.sparks = this.sparks.filter((p) => p.age < p.life);
+    for (const p of this.smokes) {
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += 9 * dt;
+      p.vx *= 1 - Math.min(1, 5 * dt);
+      p.vy *= 1 - Math.min(1, 5 * dt);
+    }
+    this.smokes = this.smokes.filter((p) => p.age < p.life);
 
     for (const a of actors) {
       if (!a.sheet) continue;
@@ -97,17 +122,38 @@ export class FieldFx {
       }
       if (a.slideT > 0) this.slide(a);
       else this.lastSlide.delete(a);
-      // Poussière : seulement pendant un dash, au sol nu, un nuage toutes les 0,08 s.
-      if (a.dashT > 0 && !inGrass && !world.water[cell]) {
-        const t = (this.dustClock.get(a) ?? 0) - dt;
-        if (t <= 0) {
-          this.items.push({ x: a.x, y: a.y, frames: FIELD_FX.dust, age: 0 });
-          this.dustClock.set(a, 0.08);
-        } else {
-          this.dustClock.set(a, t);
+      // Un dash soulève de la fumée derrière les pattes, dans l'herbe aussi (22 décembre 2026 : « un peu de fumée
+      // derrière les pattes ») : une bouffée au départ, puis une boule toutes les 0,04 s.
+      if (a.dashT > 0 && !world.water[cell]) {
+        if (!this.dashing.has(a)) {
+          this.dashing.add(a);
+          for (let i = 0; i < 6; i++) this.kick(a, 0.65 + Math.random() * 0.35);
+          this.dustClock.set(a, 0.04);
         }
-      }
+        const t = (this.dustClock.get(a) ?? 0) - dt;
+        if (t <= 0) this.kick(a, 0.75);
+        this.dustClock.set(a, t <= 0 ? 0.04 : t);
+      } else if (a.dashT <= 0) this.dashing.delete(a);
     }
+  }
+
+  /** Une boule de fumée projetée vers l'arrière du dash, au ras du sol. `size` : sa taille, 1 au plus. */
+  private kick(a: Actor, size: number): void {
+    const len = Math.hypot(a.x - a.dashFromX, a.y - a.dashFromY);
+    const [ux, uy] = len > 0.05 ? [(a.x - a.dashFromX) / len, (a.y - a.dashFromY) / len] : [a.dashDx, a.dashDy];
+    const spread = (Math.random() - 0.5) * 2.2;
+    const back = (0.6 + Math.random() * 2.6) * size;
+    this.smokes.push({
+      // (Éparpillées au départ : superposées, elles faisaient un œuf.)
+      x: a.x - ux * 0.25 + (Math.random() - 0.5) * 0.75 * size,
+      y: a.y - uy * 0.25 + (Math.random() - 0.5) * 0.3 * size,
+      z: 1 + Math.random() * 2,
+      vx: -ux * back - uy * spread * 0.7,
+      vy: (-uy * back + ux * spread * 0.7) * 0.7,
+      r: (3.6 + Math.random() * 2.6) * size,
+      age: 0,
+      life: 0.34 + Math.random() * 0.22,
+    });
   }
 
   /** Une glissade : les traces sous les deux pieds depuis la dernière image, et des éclats projetés vers l'arrière. */
@@ -156,6 +202,19 @@ export class FieldFx {
       ctx.fillStyle = (p.life * 100) % 2 < 1 ? `rgba(255,255,255,${1 - u})` : `rgba(170,225,255,${1 - u})`;
       const size = Math.ceil((u < 0.5 ? 2 : 1) * k);
       ctx.fillRect(Math.round((p.x * TILE - camX) * k), Math.round((p.y * TILE - p.z - 2 - camY) * k), size, size);
+    }
+    for (const p of this.smokes) {
+      const u = p.age / p.life;
+      const r = Math.max(1, p.r * (0.55 + 0.6 * u) * k);
+      const x = Math.round((p.x * TILE - camX) * k);
+      const y = Math.round((p.y * TILE - p.z - camY) * k);
+      // Une boule crème, ombrée dessous : on la voit sur l'herbe comme sur le sable.
+      for (const [dy, color] of [[k, '150,132,104'], [0, '247,240,222']] as const) {
+        ctx.fillStyle = `rgba(${color},${0.9 * (1 - u * u)})`;
+        ctx.beginPath();
+        ctx.arc(x, y + dy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     for (const fx of this.items) {
       const f = fx.frames[Math.min(fx.frames.length - 1, Math.floor(fx.age / FRAME_TIME))];

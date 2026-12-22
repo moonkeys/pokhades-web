@@ -63,6 +63,10 @@ const SWIM_SUBMERGE = 10;
 /** Les huit orientations des planches PMD (bas, bas-droite, droite…, comme Actor.dir), en vecteur. */
 const DIR_VEC: readonly [number, number][] = [[0, 1], [0.7, 0.7], [1, 0], [0.7, -0.7], [0, -1], [-0.7, -0.7], [-1, 0], [-0.7, 0.7]];
 
+/** Le vent dans les herbes : penché au plus (px de décor), et le nombre de poses de chaque côté. */
+const SWAY_MAX = 3.8;
+const SWAY_STEPS = 19;
+
 export class Renderer {
   private readonly sctx: CanvasRenderingContext2D;
   private readonly buf = document.createElement('canvas');
@@ -1047,9 +1051,12 @@ export class Renderer {
   private drawHpBars(placed: readonly { a: Actor; x: number; y: number }[], player: Actor, opts: Options): void {
     const b = this.bctx;
     const k = this.k;
+    // Celui dont la grande barre est déjà en haut de l'écran n'en a pas une deuxième au-dessus de lui
+    // (22 décembre 2026 : « c'est un peu confusant ») : l'as, et le premier Pokémon de champion en jeu.
+    const shown = placed.find(({ a }) => a.role !== 'wild' && a.pokemon && a.deathT < 0)?.a;
     for (const { a, x, y } of placed) {
       const mon = a.pokemon;
-      if (a === player || !mon || !a.sheet || a.deathT >= 0 || a.hidden || a.trapped) continue;
+      if (a === shown || a.role === 'boss' || a === player || !mon || !a.sheet || a.deathT >= 0 || a.hidden || a.trapped) continue;
       const ratio = mon.hp / mon.maxHp;
       // Sans perte (ni barre entamée), un sauvage n'affiche rien : la salle reste lisible.
       a.hpShown = ratio > a.hpShown ? ratio : a.hpShown + (ratio - a.hpShown) * 0.08;
@@ -1067,7 +1074,7 @@ export class Renderer {
       b.fillStyle = ratio > 0.5 ? '#58d858' : ratio > 0.25 ? '#f8d030' : '#f85838';
       b.fillRect(left + k, top + k, Math.round(w * ratio) * k, 2 * k);
       if (a.bars > 1) {
-        b.fillStyle = a.role === 'boss' ? '#f2c24f' : '#e5594a';
+        b.fillStyle = '#e5594a';
         for (let i = 0; i < a.barsLeft; i++) b.fillRect(left + k + i * 3 * k, top - 3 * k, 2 * k, 2 * k);
       }
     }
@@ -1135,17 +1142,36 @@ export class Renderer {
 
   /** Même chose pour un sprite de taille quelconque (touffes et roseaux sur 2 cases). */
   private drawSwayingRect(sx: number, sy: number, sw: number, sh: number, wx: number, wy: number, sway: number, band: number, fromRow = 0): void {
-    const b = this.bctx;
     const k = this.k;
-    const dx = Math.round((wx - this.camX) * k);
-    const dy = Math.round((wy - this.camY) * k);
-    for (let y = fromRow; y < sh; y += band) {
-      const lift = 1 - (y + band / 2) / sh;
-      const off = Math.round(sway * lift * lift * k);
-      const bh = Math.min(band, sh - y);
-      b.drawImage(this.tileset, sx, sy + y, sw, bh, dx + off, dy + y * k, sw * k, bh * k);
+    // Chaque touffe se dessinait en une quinzaine de bandes, à chaque image : 460 dessins de plus dans une salle
+    // herbue, 27 ms par image au lieu de 8 (22 décembre 2026, « le jeu, il lag beaucoup »). Ses poses, de penchée à
+    // gauche à penchée à droite, sont maintenant peintes une fois côte à côte : un seul dessin par touffe.
+    const pad = Math.ceil(SWAY_MAX * k);
+    const cw = sw * k + pad * 2;
+    const key = `${sx},${sy},${sw},${sh},${band},${fromRow},${k}`;
+    let sheet = this.swayed.get(key);
+    if (!sheet) {
+      sheet = document.createElement('canvas');
+      sheet.width = cw * (SWAY_STEPS * 2 + 1);
+      sheet.height = sh * k;
+      const g = sheet.getContext('2d')!;
+      g.imageSmoothingEnabled = false;
+      for (let i = 0; i <= SWAY_STEPS * 2; i++) {
+        const lean = ((i - SWAY_STEPS) / SWAY_STEPS) * SWAY_MAX;
+        for (let y = fromRow; y < sh; y += band) {
+          const lift = 1 - (y + band / 2) / sh;
+          const off = Math.round(lean * lift * lift * k);
+          const bh = Math.min(band, sh - y);
+          g.drawImage(this.tileset, sx, sy + y, sw, bh, i * cw + pad + off, y * k, sw * k, bh * k);
+        }
+      }
+      this.swayed.set(key, sheet);
     }
+    const pose = SWAY_STEPS + Math.round((Math.max(-SWAY_MAX, Math.min(SWAY_MAX, sway)) / SWAY_MAX) * SWAY_STEPS);
+    this.bctx.drawImage(sheet, pose * cw, 0, cw, sh * k, Math.round((wx - this.camX) * k) - pad, Math.round((wy - this.camY) * k), cw, sh * k);
   }
+  /** Les poses déjà peintes (drawSwayingRect), par sprite. */
+  private readonly swayed = new Map<string, HTMLCanvasElement>();
 
   draw(
     world: WorldMap,
@@ -1461,6 +1487,19 @@ export class Renderer {
         dx += a.lunge.dx * TILE * k * lunge;
         dy += a.lunge.dy * TILE * k * lunge;
 
+        // Dash, ou pas de côté d'un ennemi : une seule image pâle derrière lui (trois avant : « un truc un peu moins
+        // énervé, moins de fois le même sprite », 22 décembre 2026).
+        if (a.dashT > 0 || a.hopT > 0) {
+          const run = Math.hypot(a.x - a.dashFromX, a.y - a.dashFromY);
+          const veil = b.globalAlpha;
+          const back = 0.8;
+          if (run > back) {
+            b.globalAlpha = veil * 0.28;
+            b.drawImage(src, fx, fy, fw, fh, Math.round(dx - a.dashDx * back * TILE * k), Math.round(dy - a.dashDy * back * TILE * k), Math.round(fw * s), Math.round(fh * s));
+          }
+          b.globalAlpha = veil;
+        }
+
         // Teintes empilées : ombre portée, statut, flash du coup, rougeur du K.O.
         const layers: [string, number][] = [];
         if (a.shade > 0.02) layers.push(['24,26,44', 0.4 * a.shade]);
@@ -1487,9 +1526,9 @@ export class Renderer {
         if (a.downed) layers.push(['70,72,96', 0.5]);
         if (layers.length) {
           const t = this.tint;
-          if (t.width !== fw || t.height !== fh) {
-            t.width = fw;
-            t.height = fh;
+          if (t.width < fw || t.height < fh) {
+            t.width = Math.max(t.width, fw);
+            t.height = Math.max(t.height, fh);
           }
           const tc = t.getContext('2d')!;
           tc.globalCompositeOperation = 'copy';
@@ -1512,9 +1551,9 @@ export class Renderer {
           sqy = 1 - 0.18 * u;
           if (src !== this.tint) {
             const t = this.tint;
-            if (t.width !== fw || t.height !== fh) {
-              t.width = fw;
-              t.height = fh;
+            if (t.width < fw || t.height < fh) {
+              t.width = Math.max(t.width, fw);
+              t.height = Math.max(t.height, fh);
             }
             const tc = t.getContext('2d')!;
             tc.globalCompositeOperation = 'copy';
@@ -1776,6 +1815,14 @@ export class Renderer {
       b.lineWidth = Math.max(1, 1.5 * k);
       b.beginPath();
       b.ellipse(px, py, 12 * k, 6 * k, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * combat.riposte);
+      b.stroke();
+    }
+    // Coup final prêt (Combat.finalReady) : un fin anneau clair à ses pieds, sans compteur.
+    else if (playerPlaced && combat.finalReady(player)) {
+      b.strokeStyle = `rgba(255,243,200,${0.65 + 0.25 * Math.sin(time * 9)})`;
+      b.lineWidth = Math.max(1, k);
+      b.beginPath();
+      b.ellipse(Math.round((playerPlaced.x - camX) * k), Math.round((playerPlaced.y - camY) * k), 11 * k, 5.5 * k, 0, 0, Math.PI * 2);
       b.stroke();
     }
     // Son ralenti : les bords de l'écran se dorent, puis s'éteignent avec lui.

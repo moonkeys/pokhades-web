@@ -82,6 +82,8 @@ export class Pokemon implements Fighter {
   readonly boonRanks = new Map<string, number>();
   /** Augmente à chaque capacité apprise, remplacée ou renforcée : le HUD se reconstruit. */
   movesVersion = 0;
+  /** Version des attaques où la base est déjà en tête (Combat.baseFirst). */
+  baseSorted = -1;
 
   private constructor(
     readonly id: number,
@@ -226,6 +228,11 @@ export class Pokemon implements Fighter {
     const before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + Math.max(1, Math.floor(this.maxHp * pct)));
     return this.hp - before;
+  }
+
+  /** Sa spécialité, selon son espèce : l'attaque spéciale, ou l'attaque physique (à égalité, physique). */
+  get specialist(): 'physical' | 'special' {
+    return this.baseSpAttack > this.baseAttack ? 'special' : 'physical';
   }
 
   get attack(): number {

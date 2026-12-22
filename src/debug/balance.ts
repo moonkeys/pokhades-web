@@ -35,7 +35,7 @@ export interface BalanceHost {
   readonly wild: Actor[];
   readonly run: Run;
   readonly director: { phase: string; wave: number };
-  readonly combat: { threatAt(x: number, y: number): { x: number; y: number } | null; aimAt(dx: number, dy: number): void };
+  readonly combat: { threatAt(x: number, y: number): { x: number; y: number } | null; aimAt(dx: number, dy: number): void; baseSlot(a: Actor): { slot: number; lone: boolean }; finalReady(a: Actor, slot?: number): boolean };
   /** La visée (Combat.aimed) dans toutes les runs, pas seulement dans la tour. */
   aimAll: boolean;
   readonly world: { hub?: { x: number; y: number } };
@@ -69,6 +69,8 @@ export interface FightSetup {
    * marche (et garde ce sens à l'arrêt) ; 'juste', il vise l'ennemi le plus proche à chaque pas.
    */
   aim?: 'naive' | 'juste';
+  /** Le pilote martèle ses quatre attaques à tour de rôle, au lieu de base, base, coup final. */
+  mash?: boolean;
 }
 
 export interface FightResult {
@@ -126,6 +128,14 @@ export function installBalance(P: BalanceHost): {
   let gt = 0;
   let lastDash = -1;
   let slot = 0;
+  let mash = false;
+  /** La prochaine touche : la base jusqu'à l'élan, puis la première attaque prête en coup final. */
+  const pickSlot = (p: Actor): number => {
+    if (mash) return slot++ % 4;
+    const base = P.combat.baseSlot(p).slot;
+    const last = [0, 1, 2, 3].find((i) => P.combat.finalReady(p, i) && p.atk.ready(i));
+    return last ?? Math.max(0, base);
+  };
   /** Le pilote vise juste (FightSetup.aim) : la visée suit l'ennemi le plus proche. */
   let aimJust = false;
   /** Un pas du pilote : fuir une zone marquée (au dash, une fois par 0,9 s), sinon aller frapper. */
@@ -157,7 +167,7 @@ export function installBalance(P: BalanceHost): {
       const d = Math.hypot(tx - p.x, ty - p.y);
       if (d > (f ? 2.2 : 0.8)) [mx, my] = [tx - p.x, ty - p.y];
       if (f && aimJust && d > 0.05) P.combat.aimAt((tx - p.x) / d, (ty - p.y) / d);
-      if (f && d < 5) tap(`Digit${1 + (slot++ % 4)}`);
+      if (f && d < 5) tap(`Digit${1 + pickSlot(p)}`);
     }
     const n = Math.hypot(mx, my) || 1;
     key('ArrowRight', mx / n > 0.38);
@@ -241,6 +251,7 @@ export function installBalance(P: BalanceHost): {
     lastDash = -1;
     P.aimAll = !!setup.aim;
     aimJust = setup.aim === 'juste';
+    mash = !!setup.mash;
     const waves: number[] = [];
     let wave = -1;
     try {

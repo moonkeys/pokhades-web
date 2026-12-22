@@ -247,7 +247,7 @@ export type HostMsg =
       /** Identifiant de pair → n° d'acteur de son Pokémon. */
       own: Record<string, number>;
       /** Recharges de chaque invité : emplacement → secondes restantes, et leur maximum. */
-      cd: Record<string, [number[], number[]]>;
+      cd: Record<string, [number[], number[], number?]>;
       strikes: StrikeSnap[];
       fx: [string, unknown[]][];
       shake: number;

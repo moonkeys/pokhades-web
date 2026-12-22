@@ -40,6 +40,164 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-22-type',
+    date: '22 décembre 2026',
+    title: 'Chacun son style',
+    sections: [
+      {
+        title: 'En combat',
+        items: [
+          'L’attaque de base est du type de ton Pokémon dès qu’il en a une : Pikachu frappe à l’Éclair.',
+          'Sous tes attaques, on lit quoi faire : « Frappe 2 fois », puis « Coup final ! ».',
+          'Quand le coup final est prêt, la meilleure attaque contre l’ennemi le plus proche vibre.',
+          'Le dash soulève un peu de fumée derrière les pattes.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-22-touches',
+    date: '22 décembre 2026',
+    title: 'Une touche pour attaquer',
+    sections: [
+      {
+        title: 'Les commandes',
+        items: [
+          'Ton attaque de base est toujours sur la première touche (1 ou Q), ou sur X à la manette. Les trois autres servent à finir.',
+          'Avec une manette, ses boutons s’affichent sur tes attaques.',
+        ],
+      },
+      {
+        title: 'En combat',
+        items: [
+          'Au contact, un croissant montre exactement ce que ton coup touche. Ces attaques portent un peu moins loin.',
+          'Les Pokémon sauvages frappent moins fort.',
+          'Les grands titres reprennent les couleurs du reste du jeu.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-22-lisible',
+    date: '22 décembre 2026',
+    title: 'On y voit plus clair',
+    sections: [
+      {
+        title: 'En combat',
+        items: [
+          'Beaucoup moins d’effets à l’écran : les grandes animations sont pour ton coup final, et les attaques de tes compagnons restent en retrait.',
+          'L’attaque de base suit la spécialité du Pokémon : un tir pour un attaquant spécial, un coup au contact pour un physique.',
+          'Le second coup de base frappe un peu plus fort, et c’est le coup final qui brûle, empoisonne ou paralyse.',
+          'Les dresseurs te regardent toujours et ne reculent plus : ils gardent leur place et te suivent si tu t’éloignes.',
+        ],
+      },
+      {
+        title: 'L’argent',
+        items: ['Un Butin rapporte toujours 100 ₽.', 'Recharger l’étal d’une boutique rend ses objets un peu plus chers.'],
+      },
+    ],
+  },
+  {
+    id: '2026-12-22-coup-final',
+    date: '22 décembre 2026',
+    title: 'Paf, paf… et coup final',
+    sections: [
+      {
+        title: 'Le coup final',
+        items: [
+          'Ton attaque la moins puissante devient ton attaque de base : elle recharge très vite.',
+          'Touche deux fois avec elle, et les autres s’allument en jaune : la suivante est un coup final, bien plus fort. Lancée sans préparation, elle est plus faible.',
+          'Une esquive parfaite prépare le coup final d’un coup et recharge toutes tes attaques. Un coup encaissé te fait perdre une touche.',
+        ],
+      },
+      {
+        title: 'L’argent',
+        items: [
+          'Les prix montent à chaque acte : en fin de run, les meilleurs articles dépassent 1000 ₽. Chaque soin acheté rend les suivants plus chers.',
+          'La Bourse de départ donne 50 ₽ par palier.',
+        ],
+      },
+      {
+        title: 'La difficulté',
+        items: [
+          'Elle suit mieux la taille de ton équipe : plus douce avec un seul Pokémon, elle monte à chaque membre.',
+          'Les Pokémon adverses n’arrivent plus en tas : ils sortent espacés, l’un après l’autre.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-22-fluide',
+    date: '22 décembre 2026',
+    title: 'Plus fluide',
+    sections: [
+      {
+        title: 'En combat',
+        items: [
+          'Les salles pleines d’herbes hautes ne ralentissent plus le jeu.',
+          'Le dash est plus discret : une seule image pâle derrière ton Pokémon.',
+          'Les Pokémon d’une salle se chargent dès que tu y entres.',
+        ],
+      },
+      {
+        title: 'Au Repaire',
+        items: [
+          'Un double-clic ne met plus deux fois le même Pokémon dans l’équipe. Si c’était arrivé à la tienne, elle est réparée.',
+          'Dans l’équipe et au Pokédex, la fiche du Pokémon choisi reste à l’écran quand tu fais défiler la liste.',
+          'Une petite Poké Ball tourne en bas à droite quand quelque chose charge.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-22-vrais-combats',
+    date: '22 décembre 2026',
+    title: 'Ils ne se laissent plus faire',
+    sections: [
+      {
+        title: 'Les ennemis',
+        items: [
+          'Les Pokémon adverses esquivent : un pas de côté quand ton coup part. Frappe-les pendant qu’ils préparent le leur.',
+          'Passé la première salle, les sauvages lancent de vraies attaques, avec leur zone marquée en rouge au sol.',
+          'On ne peut plus les interrompre en boucle, même à plusieurs.',
+          'Plus de sauvages dès la deuxième salle, et des ennemis plus coriaces dès que tu es deux.',
+          'C’est le dresseur devant toi qui lance ses Pokémon.',
+        ],
+      },
+      {
+        title: 'Le reste',
+        items: [
+          'Une esquive parfaite repousse les sauvages tout proches et casse leur attaque.',
+          'Le dash laisse une traînée derrière toi.',
+          'Les ₽ se font plus rares : 100 au plus par gain.',
+          'Plus de barre de vie au-dessus d’un boss, celle du haut suffit. Les titres prennent les couleurs du logo Pokémon.',
+        ],
+      },
+    ],
+  },
+  {
+    id: '2026-12-22-nerveux',
+    date: '22 décembre 2026',
+    title: 'Ça répond, ça enchaîne',
+    sections: [
+      {
+        title: 'Les commandes',
+        items: [
+          'Garde une attaque enfoncée : elle repart toute seule dès qu’elle est prête.',
+          'Une attaque ou un dash pressé un poil trop tôt n’est plus perdu : il part dès qu’il peut.',
+          'En run, le dash marche aussi à l’arrêt, droit devant toi.',
+        ],
+      },
+      {
+        title: 'Les salles',
+        items: [
+          'Quand il ne reste qu’un sauvage debout, la vague suivante arrive. Les dresseurs te rejoignent sans attendre leur tour.',
+          'Le compteur de combo ne s’affiche plus. Trois coups enchaînés frappent toujours plus fort.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-22-piste',
     date: '22 décembre 2026',
     title: 'La piste est à vous, et Drattak se fâche',

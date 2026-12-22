@@ -32,7 +32,7 @@ import { CIRCUITS, drawTrack, lapOf, trackOf } from './run/circuits';
 import { warmRace, type RaceResult } from './run/trials/race';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
-import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
+import { PURSE_STEP, BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
 import { addMon, capacity, exile, grantAlly, grantChampion, isFull, isShiny, level, loadSave, markSeen, onSaveWritten, monName, ownedSpecies, ownsSpecies, recordDefeat, resetSave, roster, shinyRecruit, speciesOf, startLevel, welcomeMon, writeSave } from './meta/save';
 import { baseOf, canBeShiny, rollShiny } from './meta/shiny';
 import { applyTraits, natureText } from './meta/mons';
@@ -47,7 +47,7 @@ import { RunSummary } from './ui/runsummary';
 import { SettingsMenu, type LeaveOffer } from './ui/settingsmenu';
 import { RunStats } from './meta/runstats';
 import { Dialogue, type Speaker } from './ui/dialogue';
-import { Combat, DEATH_TIME, SLOWMO_SCALE } from './combat/combat';
+import { Combat, DEATH_TIME, MOVE_BUFFER, SLOWMO_SCALE } from './combat/combat';
 import { CompanionBrain } from './combat/companion';
 import { EnemyBrain } from './combat/enemy';
 import { BOONS, DONORS, RARITY_COLOR, RARITY_NAME, STAT_BOONS, SUMMON_RANKS, ULT_MAX, type BoonOffer, type DonorId } from './combat/boons';
@@ -61,7 +61,7 @@ import { CAMP_NPCS, ISLAND_NPCS, MERC_POOLS, SWIMMERS, TRIAL_NPCS, type BiomeId 
 import { TRIAL_SHEETS, type HabitatGame } from './data/trials';
 import { evolutionChoices, evolutionOf, regionalEvolution, evolutionsOf, evolvedStart } from './data/evolutions';
 import { Actor, dirFromVector } from './entities/actor';
-import { Input } from './input/input';
+import { Input, moveKeys, onPad, padDash } from './input/input';
 import { actionOf } from './input/bindings';
 import { CombatFx, typeColor } from './render/combatfx';
 import { FieldFx } from './render/fieldfx';
@@ -193,6 +193,7 @@ const BOSS_BOOST = {
   champion: { atk: 1.15, def: 1.1, hp: 1.4 },
   boss: { atk: 1.45, def: 1.3, hp: 1.8 },
 };
+// (22 décembre 2026 : 0,45 et 0,05 d'attaque avant.)
 const BOSS_HP_PER_MEMBER = 0.45;
 /** Attaques d'un Pokémon de champion (hors as) : ses plus fortes, tirées à chaque coup. */
 const CHAMPION_MON_MOVES = 6;
@@ -201,7 +202,7 @@ const CHAMPION_MON_MOVES = 6;
  * membre au lieu de +30 %, +5 % d'attaque par membre au-delà du premier, et une barre de plus aux
  * Pokémon du champion dès quatre membres (main.ts, spawnEnemy).
  */
-const BOSS_ATK_PER_MEMBER = 0.05;
+const BOSS_ATK_PER_MEMBER = 0.1;
 /** Au-delà de trois membres, chaque membre en plus ajoute ceci à l'attaque du champion. */
 const BOSS_ATK_PER_BIG_MEMBER = 0.15;
 /**
@@ -213,8 +214,11 @@ const BOSS_ATK_PER_BIG_MEMBER = 0.15;
  * par membre (+5 % avant : ×1,55 à six au lieu de ×1,25), et les sauvages suivent aussi l'équipe
  * (WILD_BASE_TEAM).
  */
-const WILD_HP_PER_MEMBER = 0.35;
+// (22 décembre 2026 : +35 % et +10 % avant ; « à 2 Pokémon, le jeu devient assez facile ».)
+const WILD_HP_PER_MEMBER = 0.4;
 const WILD_ATK_PER_MEMBER = 0.1;
+/** Attaque des sauvages de la run, à toute taille d'équipe (22 décembre 2026 : « c'est beaucoup plus dur »). */
+const WILD_ATK = 0.85;
 /**
  * À partir de quelle taille d'équipe les sauvages se renforcent : au banc (salle 21, acte 3), seul
  * on perdait une fois sur deux, à trois on finissait à 90 % de PV, à six à 100 %. Dès le
@@ -223,6 +227,22 @@ const WILD_ATK_PER_MEMBER = 0.1;
  * PV ×1,35 et attaque ×1,1, à trois ×1,7, à six ×2,75 et attaque ×1,5 (ENEMY_HP_BY_ACT en plus).
  */
 const WILD_BASE_TEAM = 1;
+/**
+ * Un starter seul au premier acte encaisse moins : les sauvages y attaquent bien plus qu'avant (Actor.fierce),
+ * et il n'a encore ni équipe ni dons. La difficulté monte avec la première recrue.
+ */
+const LONE_START_ATK = 0.75;
+/**
+ * La difficulté suit l'équipe, d'un à six (22 décembre 2026 : « il faut que la difficulté s'adapte si tu as un Pokémon
+ * ou 6, sinon le jeu va devenir impossible quand tu commences »). Seul : PV des sauvages ×LONE_HP, attaque
+ * ×LONE_ATK passé le premier acte. +40 % de PV par membre en plus : ce qu'apporte un compagnon (COMPANION_DAMAGE).
+ * Les ennemis esquivent moins contre une petite équipe (DODGE_BY_PARTY). L'effectif : Run.waves.
+ */
+const LONE_HP = 0.8;
+const LONE_ATK = 0.85;
+const DODGE_BY_PARTY = [0.5, 0.75, 1] as const;
+/** Chance qu'un ennemi esquive un coup, par acte (Combat.foeDodge) ; aucune dans la toute première salle. */
+const FOE_DODGE = [0.22, 0.3, 0.38, 0.42] as const;
 /**
  * PV des ennemis de la run, selon l'acte (12 décembre 2026, « il faudrait que les Pokémon adverses
  * aient plus de vie […] que les combats soient plus longs ») : des combats plus longs, avec moins de
@@ -742,13 +762,13 @@ async function boot(): Promise<void> {
   /** Les membres du Repaire (uid) dans l'équipe : pas les mercenaires, ni les invités en ligne. */
   const homeMembers = () => team.flatMap((m, i) => (!m.remote && !m.runAlly && save.mons[m.baseId] && m.pokemon ? [{ m, i }] : []));
   /** Prix d'un niveau de plus à la Pension, au premier acte (multiplié par l'acte). */
-  const PENSION_LEVEL_PRICE = 90;
+  const PENSION_LEVEL_PRICE = 150;
   const pensionTrain = (done: (levels: number) => void, cancel: () => void) => {
     const members = homeMembers();
     // Autant de niveaux que de membres, plus un, plus un par acte franchi (retour de test : « en fonction
     // de comment on avance dans le jeu, donner plus de niveaux ») ; d'autres s'achètent, de plus en plus chers.
     const points = members.length * PENSION_LEVELS + 1 + run.act;
-    const price = PENSION_LEVEL_PRICE * (run.act + 1);
+    const price = run.price(PENSION_LEVEL_PRICE);
     trainScreen.show(
       members.map(({ m, i }) => ({ key: i, species: m.speciesId, name: m.pokemon!.name, level: m.pokemon!.level, shiny: m.shiny })),
       points,
@@ -1307,9 +1327,12 @@ async function boot(): Promise<void> {
         // Les sauvages (escortes comprises) suivent l'acte (ENEMY_HP_BY_ACT) et l'équipe (WILD_HP_PER_MEMBER).
         const extra = Math.max(0, team.length - WILD_BASE_TEAM);
         const acted = templeRun ? 1 : ENEMY_HP_BY_ACT[Math.min(run.act, ENEMY_HP_BY_ACT.length - 1)];
-        mon.boostMaxHp(acted * (1 + WILD_HP_PER_MEMBER * extra));
-        mon.mult.atk *= 1 + WILD_ATK_PER_MEMBER * extra;
-        mon.mult.spAtk *= 1 + WILD_ATK_PER_MEMBER * extra;
+        const lone = extra === 0 && !templeRun;
+        mon.boostMaxHp(acted * (lone ? LONE_HP : 1 + WILD_HP_PER_MEMBER * extra));
+        const hit = lone ? (run.act === 0 ? LONE_START_ATK : LONE_ATK) : 1 + WILD_ATK_PER_MEMBER * extra;
+        const ease = templeRun ? 1 : WILD_ATK;
+        mon.mult.atk *= hit * ease;
+        mon.mult.spAtk *= hit * ease;
         mon.hp = mon.maxHp;
       }
       // La règle du gardien de la tour (meta/temple.ts, TOWER_RULES), une fois ses bonus de boss posés.
@@ -1321,6 +1344,8 @@ async function boot(): Promise<void> {
         mon.mult.atk *= held;
         mon.mult.spAtk *= held;
       }
+      a.fierce = mode === 'run' && (templeRun || run.room >= 1);
+      if (mode === 'run' && a.role === 'wild') a.fresh = 0.7;
       // L'archétype dépend des capacités : le cerveau naît avec la fiche.
       a.brain = new EnemyBrain(a);
       // L'as d'un champion prend le jeu d'attaques choisi pour lui (data/champions.ts, ACE_MOVES) ;
@@ -1927,7 +1952,13 @@ async function boot(): Promise<void> {
     trainer = null;
     trainerVanishT = 0;
     dialogue.close();
+    run.party = team.length;
     director.start(world, run, opts.wild, first);
+    // Les Pokémon de la salle se chargent dès l'entrée : ils surgissent sans attendre leur planche.
+    for (const id of director.species()) {
+      void loadSheet(id, WILD_ACTIONS);
+      void Pokemon.load(id, run.roomLevel);
+    }
     // Les portes gardées par Surf ont leur mare en tuiles, posée au sol : on recuit le sol.
     if (director.surfPools(world)) renderer.bake(world);
     // Le boss a sa musique (CombatArena.gd:1610) ; les autres salles, boutique comprise, la leur (écart voulu, sounds.ts).
@@ -2174,13 +2205,22 @@ async function boot(): Promise<void> {
     combat.hooks.metaXp = 1 + 0.2 * level(save, 'xp');
     combat.hooks.metaDash = level(save, 'dash');
     combat.hooks.towerRegen = combat.hooks.towerLeech = combat.hooks.towerSitrus = false;
-    run.money = 100 * level(save, 'purse');
+    run.money = PURSE_STEP * level(save, 'purse');
     runNuzlocke = opts.nuzlocke && !net.inRun;
     nuzCaptured.clear();
     if (runNuzlocke) runHud.notify({ title: 'Mode Nuzlocke', text: 'Un Pokémon encore K.O. ou capturé en fin de run sera relâché pour de bon.', icon: 'faint', color: '#e84040' });
     // La visée (Combat.aimed) ne vaut que dans la tour : on le dit en entrant, sinon les coups qui ratent surprennent.
     if (temple) announceRule(0);
     if (temple || aimAll) runHud.notify({ title: 'Ici, on vise', text: 'Tes coups s’accrochent à l’ennemi le plus proche (anneau doré) : marche vers un autre pour changer de cible. La forme au sol montre où ils tombent.', art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
+    // Le coup final, dit une fois (sur cet appareil).
+    try {
+      if (!localStorage.getItem('pokhades-coup-final')) {
+        localStorage.setItem('pokhades-coup-final', '1');
+        runHud.notify({ title: 'Frappe, frappe, finis !', text: `1. Touche deux fois avec ta première attaque${isTouch() ? '' : ` (${moveKeys(0)})`}. 2. Les autres deviennent jaunes : lance celle que tu veux, elle fait très mal.`, art: ISLAND_NPCS.hermits[0], color: '#f2c24f' });
+      }
+    } catch {
+      // Stockage refusé : pas d'annonce.
+    }
     runBaies = 0;
     for (const r of RESOURCE_IDS) runRes[r] = 0;
     stats.reset();
@@ -2451,6 +2491,8 @@ async function boot(): Promise<void> {
     const c = save.candidates[idx];
     if (!c || recruitScreen.open || starterScreen.open || dialogue.open) return;
     const mon = await Pokemon.load(c.species, BASE_TEAM_LEVEL);
+    // Deux appuis de suite : le premier a pu ouvrir sa fiche, ou déjà l'accueillir, pendant ce chargement.
+    if (recruitScreen.open || starterScreen.open || !save.candidates.includes(c)) return;
     if (c.name) mon.rename(c.name);
     /** Retire cette recrue de la file (elle a pu bouger si une autre est partie entre-temps). */
     const dequeue = () => {
@@ -2477,7 +2519,7 @@ async function boot(): Promise<void> {
         },
         (choice, nick) => {
           input.flush();
-          if (!choice) return after?.();
+          if (!choice || !save.candidates.includes(c)) return after?.();
           const named = nick && nick !== mon.name ? nick : c.name;
           const fresh = !ownsSpecies(save, c.species);
           dequeue();
@@ -3539,8 +3581,8 @@ async function boot(): Promise<void> {
         const offer = boonOffer;
         if (!offer) {
           // Aucun donateur n'a plus 3 dons à offrir : la récompense part en ₽.
-          run.money += run.roomGold * 2;
-          runHud.message(`Plus aucun don à offrir : +${run.roomGold * 2} ₽`);
+          run.money += run.gold(2);
+          runHud.message(`Plus aucun don à offrir : +${run.gold(2)} ₽`);
           consume();
           return;
         }
@@ -4165,13 +4207,15 @@ async function boot(): Promise<void> {
             isTouch()
               ? [
                   [['Stick'], 'Se déplacer (à gauche)'],
-                  [['Cartes'], 'Toucher une attaque (en bas de l’écran)'],
+                  [['1re carte'], 'Frapper : touche l’ennemi 2 fois'],
+                  [['Carte jaune'], 'Finir : le gros coup'],
                   [['DASH'], 'Esquiver d’un bond'],
                 ]
               : [
-                  [['←', '↑', '→', '↓'], 'Se déplacer'],
-                  [['1·Q', '2·Z', '3·S', '4·D'], 'Lancer tes attaques (en bas de l’écran)'],
-                  [['Espace'], 'Esquiver d’un bond'],
+                  [onPad() ? ['Stick gauche'] : ['←', '↑', '→', '↓'], 'Se déplacer'],
+                  [[moveKeys(0)], 'Frapper : touche l’ennemi 2 fois'],
+                  [[moveKeys(1), moveKeys(2), moveKeys(3)], 'Finir : le gros coup, quand elles sont jaunes'],
+                  [[onPad() ? padDash() : 'Espace'], 'Esquiver, juste avant le coup'],
                 ],
           );
         return;
@@ -4341,7 +4385,7 @@ async function boot(): Promise<void> {
   /** Hôte : effets visuels joués depuis le dernier instantané, rejoués chez les invités. */
   let fxQueue: [string, unknown[]][] = [];
   /** Hôte : attaques reçues des invités, lancées au pas suivant. */
-  const remoteMoves: { a: Actor; slot: number; mx: number; my: number }[] = [];
+  const remoteMoves: { a: Actor; slot: number; mx: number; my: number; t: number }[] = [];
   /** Invité : les Pokémon de l'hôte, mon Pokémon, le HUD reçu, et le voile de fin de run. */
   const field = new ClientField();
   let me: Actor | null = null;
@@ -4702,7 +4746,7 @@ async function boot(): Promise<void> {
     if (msg.epoch === netEpoch) a.remoteIn = { x: msg.x, y: msg.y, dir: msg.dir, moving: msg.moving, dashT: msg.dashT, swimming: msg.swimming };
     if (msg.interact && mode === 'run') remoteInteract.add(a);
     if (msg.ult && mode === 'run') remoteUlts.add(a);
-    if (msg.move >= 0 && mode === 'run') remoteMoves.push({ a, slot: msg.move, mx: msg.mx, my: msg.my });
+    if (msg.move >= 0 && mode === 'run') remoteMoves.push({ a, slot: msg.move, mx: msg.mx, my: msg.my, t: MOVE_BUFFER });
   };
   // Un invité coupé en pleine run revient : il reprend son Pokémon (ses PV, ses attaques) près de l'hôte,
   // et reçoit la carte en cours ; s'il avait rechargé la page, on lui relance d'abord la run.
@@ -4847,7 +4891,9 @@ async function boot(): Promise<void> {
               ? champ.role === 'boss'
                 ? `Gardien de l’étage ${run.templeFloor + 1}${run.templeRules[run.templeFloor] ? ` · ${towerRule(run.templeRules[run.templeFloor]).name}` : ''}`
                 : 'Mini-boss de la tour'
-              : `${champ.role === 'boss' ? 'As' : 'Équipe'} de ${director.duelName ?? run.champion.name}`,
+              : !run.isBoss() && !director.duelName
+                ? 'Chef de la salle'
+                : `${champ.role === 'boss' ? 'As' : 'Équipe'} de ${director.duelName ?? run.champion.name}`,
           ace: champ.role === 'boss',
           bars: champ.bars,
           barsLeft: champ.barsLeft,
@@ -4862,14 +4908,14 @@ async function boot(): Promise<void> {
   /** Hôte : l'instantané du terrain, à tous les invités. */
   const sendSnap = () => {
     const own: Record<string, number> = {};
-    const cd: Record<string, [number[], number[]]> = {};
+    const cd: Record<string, [number[], number[], number?]> = {};
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const actors = [
       ...team.map((a) => {
         const n = netIds.of(a);
         if (a.remote) {
           own[a.remote] = n;
-          cd[a.remote] = [a.atk.moveCd.map(r2), a.atk.moveCdMax.map(r2)];
+          cd[a.remote] = [a.atk.moveCd.map(r2), a.atk.moveCdMax.map(r2), a.atk.elan];
           // Ses attaques ont changé chez moi (apprise, renforcée, évolution) : il les reçoit.
           const v = a.pokemon?.movesVersion;
           if (v !== undefined && sentMoves.get(a) !== v) {
@@ -4914,7 +4960,7 @@ async function boot(): Promise<void> {
 
   // Hôte : les effets et les annonces de la run partent aussi chez les invités.
   // (La gerbe d'un chromatique aussi, son tintement compris : meta/shiny.ts.)
-  for (const k of ['impact', 'poof', 'ballSend', 'attackAnim', 'number', 'shinySparkle'] as const) {
+  for (const k of ['impact', 'poof', 'ballSend', 'attackAnim', 'number', 'shinySparkle', 'swing'] as const) {
     const orig = fx[k].bind(fx) as (...args: unknown[]) => void;
     (fx as unknown as Record<string, (...args: unknown[]) => void>)[k] = (...args: unknown[]) => {
       if (net.role === 'host' && net.inRun && mode === 'run') fxQueue.push([k, args]);
@@ -4924,13 +4970,13 @@ async function boot(): Promise<void> {
   // Les effets d'attaque suivent leurs acteurs par des fonctions : on envoie les points du lancer.
   {
     const orig = fx.moveCast.bind(fx);
-    fx.moveCast = (api, type, special, from, to, arrive, power) => {
+    fx.moveCast = (api, type, special, from, to, arrive, power, faint) => {
       if (net.role === 'host' && net.inRun && mode === 'run') {
         const f = from();
         const t = to();
-        fxQueue.push(['moveCastAt', [api, type, special, +f.x.toFixed(2), +f.y.toFixed(2), +t.x.toFixed(2), +t.y.toFixed(2), arrive, power]]);
+        fxQueue.push(['moveCastAt', [api, type, special, +f.x.toFixed(2), +f.y.toFixed(2), +t.x.toFixed(2), +t.y.toFixed(2), arrive, power, faint]]);
       }
-      orig(api, type, special, from, to, arrive, power);
+      orig(api, type, special, from, to, arrive, power, faint);
     };
   }
   for (const k of ['message', 'toast', 'announce'] as const) {
@@ -5166,6 +5212,9 @@ async function boot(): Promise<void> {
     if (cd) {
       cd[0].forEach((v, i) => (me!.atk.moveCd[i] = v));
       cd[1].forEach((v, i) => (me!.atk.moveCdMax[i] = v));
+      // L'élan aussi, compté chez l'hôte : mon HUD allume le coup final.
+      me!.atk.elan = cd[2] ?? 0;
+      me!.atk.elanT = 1;
     }
     clientHud = msg.hud;
     // L'ultime de la run (jauge commune), pour mon HUD.
@@ -5188,6 +5237,9 @@ async function boot(): Promise<void> {
       }
       if (sample.move >= 0) pendingMove = sample.move;
       me.atk.tick(dt);
+      // Touche maintenue : l'attaque repart dès qu'elle est prête.
+      const hold = sample.hold ?? -1;
+      if (pendingMove < 0 && netStep % 4 === 0 && combat.repeats(me, hold) && me.atk.ready(hold)) pendingMove = hold;
       combat.focus(me);
       if (++netStep % 2 === 0 || pendingMove >= 0 || pendingInteract || pendingUlt) {
         let mx = sample.mx;
@@ -5367,7 +5419,7 @@ async function boot(): Promise<void> {
     const raw = input.sample();
     // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
     // (Niché dans un nid du vallon, Camp.nesting : il dort, une direction le réveille.)
-    const sample = mode === 'camp' && (camp.riding || railway.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || visit.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active || visit.active ? { ...raw, move: -1, ult: false } : raw;
+    const sample = mode === 'camp' && (camp.riding || railway.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || visit.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, hold: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active || visit.active ? { ...raw, move: -1, hold: -1, ult: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
@@ -5375,6 +5427,7 @@ async function boot(): Promise<void> {
       const i = nextAlive();
       if (i >= 0) switchTo(i);
     }
+    player.restDash = mode === 'run';
     player.updatePlayer(dt, sample, world);
     // Dash stoppé net par un obstacle infranchissable : de la poussière au point d'impact, et l'écran tressaille.
     if (player.bonked) {
@@ -5394,6 +5447,7 @@ async function boot(): Promise<void> {
     }
     for (const a of wild) a.updateWild(dt, world, wildRng);
     combat.aimed = mode === 'run' && (templeRun || aimAll);
+    combat.foeDodge = mode !== 'run' ? 0 : templeRun ? 0.35 : run.room < 1 ? 0 : (FOE_DODGE[run.act] ?? 0.42) * (DODGE_BY_PARTY[team.length - 1] ?? 1);
     // Au Repaire, le dash revient quatre fois plus vite (15 décembre 2026, demande du joueur : « quand on est dans le hub,
     // on peut dash vraiment plus souvent »). On s'y promène, on ne s'y bat pas.
     // (Pas pendant une épreuve : un dash traverse tout, il n'y aurait plus rien à esquiver.)
@@ -5413,7 +5467,12 @@ async function boot(): Promise<void> {
       }
     }
     // Les attaques des invités, reçues depuis le dernier pas.
-    for (const r of remoteMoves.splice(0)) if (team.includes(r.a)) combat.remoteAttack(r.a, r.slot, r.mx, r.my, wild);
+    // Pas prête : elle reste en mémoire un instant, comme chez l'hôte ; la dernière pressée l'emporte.
+    const asked = remoteMoves.splice(0);
+    asked.forEach((r, i) => {
+      if (!team.includes(r.a) || combat.remoteAttack(r.a, r.slot, r.mx, r.my, wild)) return;
+      if ((r.t -= dt) > 0 && !asked.slice(i + 1).some((x) => x.a === r.a)) remoteMoves.push(r);
+    });
     // L'ultime d'un invité : la jauge est commune, n'importe quel joueur la lance (R).
     for (const a of remoteUlts) {
       if (!team.includes(a) || !a.pokemon || a.deathT >= 0 || a.evolve || a.trapped) continue;

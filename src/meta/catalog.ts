@@ -2,6 +2,9 @@
 // (UpgradeShopScreen et ShopScreen « La Réserve »), les CT du tuteur
 // (MoveShopScreen.MOVE_LIST) et les objets tenus (ItemCatalog.ITEMS).
 
+/** ₽ de départ par palier de la Bourse. */
+export const PURSE_STEP = 50;
+
 export type UpgradeId = 'slots' | 'xp' | 'purse' | 'vigor' | 'dash' | 'revives' | 'magnet' | 'weight' | 'mega' | 'charm';
 
 export interface Upgrade {
@@ -47,10 +50,10 @@ export const UPGRADES: readonly Upgrade[] = [
     icon: 'EXPSHARE',
   },
   {
-    // run_purse_level : 100 ₽ par palier (le jeu le payait en poids d'équipe).
+    // run_purse_level : 100 ₽ par palier dans le jeu, 50 ici (« on commence avec trop d'argent », 22 décembre 2026).
     id: 'purse',
     name: 'Bourse de départ',
-    effect: (n) => `${n * 100} ₽ en poche au départ`,
+    effect: (n) => `${n * PURSE_STEP} ₽ en poche au départ`,
     max: 3,
     price: (n) => 150 + 100 * n,
     icon: 'COINCASE',

@@ -44,7 +44,9 @@ body {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
   font-size: 18px;
   color: var(--tan);
 }

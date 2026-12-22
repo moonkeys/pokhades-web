@@ -1147,6 +1147,29 @@ effets animés). Les flèches, ✕ et ✔ restent : ce sont des signes typograph
   2026 : l'équipe du Repaire épuisée, des volontaires de la rébellion
   complètent l'offre.
   Fait le 8 décembre 2026 : la recrue arrive au niveau du meneur.
+- Des commandes qui répondent, des vagues qui s'enchaînent (22 décembre 2026,
+  README) : appui en mémoire, attaque maintenue, dash à l'arrêt, vagues qui
+  se chevauchent. À juger en jeu : la difficulté des salles plus serrées, en
+  solo surtout ; l'essai en ligne ; la visée hors de la tour (`?visee`), et la
+  souris si elle plaît.
+- Des ennemis qui se battent vraiment (22 décembre 2026, README) : esquives,
+  zones des sauvages, difficulté selon l'équipe, ₽ plafonnés à 100. À juger
+  en jeu : la difficulté à deux et à trois, les prix de la boutique face aux
+  gains réduits, la police des titres ; l'essai en ligne.
+- Une base de son type, de la fumée au dash (22 décembre 2026, README). À voir
+  avec un joueur qui découvre : comprend-il « Frappe 2 fois » sans aide ?
+- Une touche pour la base, une portée qu'on voit (22 décembre 2026, README).
+  À essayer : une vraie manette, le contact à portée réduite face aux boss.
+- Moins d'effets, une base à sa spécialité (22 décembre 2026, README). À
+  juger en jeu : les soins de plus en plus chers (gardés à l'essai), la
+  lisibilité à six, le Butin à 100 face aux prix ; l'essai en ligne.
+- Base, base, coup final (22 décembre 2026, README) : élan, prix par acte,
+  difficulté d'un à six, arrivées écartées. À juger en jeu : le rythme du
+  coup final, le solo (peut-être trop doux), les boss avec le coup à ×2,2,
+  les prix de fin de run face aux gains ; l'essai en ligne.
+- Plus fluide, et plus de doublons (22 décembre 2026, README) : herbe peinte
+  d'avance, dash allégé, signe de chargement, fiche de droite fixe. À juger
+  en jeu : la fluidité sur la machine du joueur et sur téléphone.
 - Un combat plus nerveux (8 décembre 2026, README, « Un combat plus
   nerveux ») : gel à l'impact selon la part des PV emportée, statuts par
   séries de coups d'un même type (annoncés en gros), esquive parfaite en

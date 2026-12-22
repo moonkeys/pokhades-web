@@ -1,3 +1,4 @@
+import { moveKeys } from '../input/input';
 import { donorIcon, essIcon, shinyMark } from './essicon';
 import { setArt } from '../assets/pmd';
 import { WEATHERS } from '../world/weather';
@@ -18,7 +19,7 @@ import { hint } from './hints';
 // l'équipe (dès deux Pokémon) : PV et XP de chacun (les Rappels,
 // communs, sont comptés à côté des ₽ : ui/runhud.ts), celui qu'on joue
 // en avant, les K.O. en gris ; Tab ou un clic sur un membre pour le faire
-// jouer. Puis le combo, la vignette rouge sous 25 % de PV, et les étiquettes
+// jouer. Puis la vignette rouge sous 25 % de PV, et les étiquettes
 // de statut des sauvages.
 //
 // Écarts voulus avec le jeu : le voile de recharge est tenu à jour sur les
@@ -35,7 +36,6 @@ export const TYPE_FR: Record<string, string> = {
   rock: 'Roche', ghost: 'Spectre', dragon: 'Dragon', dark: 'Ténèbres', steel: 'Acier', fairy: 'Fée',
 };
 const STATUS_FR: Record<Status, string> = { burn: 'Brûlure', poison: 'Poison', paralysis: 'Paralysie', freeze: 'Gel', sleep: 'Sommeil' };
-const KEYS = ['1 · Q', '2 · Z', '3 · S', '4 · D'];
 /** La barre fantôme des PV rattrape la vraie à 0,67 barre par seconde (HUD.gd:140-148). */
 const GHOST_SPEED = 0.67;
 
@@ -116,7 +116,6 @@ export class Hud {
   private readonly potion: HTMLElement;
   private buffKey = '';
   private readonly moves: HTMLElement;
-  private readonly combo = el('div', 'hud-combo');
   private readonly danger = el('div', 'hud-danger');
   private readonly ko = el('div', 'hud-ko', undefined, 'K.O. !');
   private readonly teamList = el('div', 'hud-team');
@@ -127,12 +126,10 @@ export class Hud {
   private members: { el: HTMLElement; hp: HTMLElement; xp: HTMLElement; lv: HTMLElement }[] = [];
   private readonly tags = new Map<Actor, HTMLElement>();
   private readonly tagLayer = el('div', 'hud-tags');
-  private slots: { el: HTMLElement; veil: HTMLElement; cross: HTMLElement }[] = [];
+  private slots: { info: HTMLElement | null; key: HTMLElement; el: HTMLElement; veil: HTMLElement; cross: HTMLElement }[] = [];
   private mon: Actor['pokemon'] = null;
   private ghost = 1;
   private movesVersion = 0;
-  private lastCombo = 0;
-  private comboAge = 0;
 
   /**
    * `onPick(i)` : un clic sur le i-ème membre de l'équipe, pour le faire
@@ -165,7 +162,7 @@ export class Hud {
     this.potion = el('div', 'hud-potion', card);
     this.potion.hidden = true;
     this.moves = el('div', 'hud-moves', this.root);
-    parent.append(this.danger, this.tagLayer, this.teamList, this.root, this.combo, this.ko);
+    parent.append(this.danger, this.tagLayer, this.teamList, this.root, this.ko);
   }
 
   /** « ready » : la Méga de la salle est à prendre (F) ; « on » : le Pokémon joué est méga-évolué. */
@@ -227,12 +224,13 @@ export class Hud {
       const top = el('div', 'top', slot);
       el('span', 'mname', top, m?.name ?? '—');
       if (m) typePill(m.type, top);
-      el('span', 'key', top, KEYS[i]);
+      let info: HTMLElement | null = null;
+      const key = el('span', 'key', top, moveKeys(i));
       if (m) {
         slot.style.setProperty('--c', typeColor(m.type));
-        el('div', 'minfo', slot, moveInfo(m));
+        info = el('div', 'minfo', slot, moveInfo(m));
       } else slot.classList.add('empty');
-      this.slots.push({ el: slot, veil: el('div', 'veil', slot), cross: el('div', 'cross', slot, '✕') });
+      this.slots.push({ info, key, el: slot, veil: el('div', 'veil', slot), cross: el('div', 'cross', slot, '✕') });
     }
   }
 
@@ -376,28 +374,29 @@ export class Hud {
       (c as HTMLElement).style.setProperty('--f', f.toFixed(3));
     });
 
+    const base = combat.baseSlot(player);
+    const best = combat.bestFinal(player);
     this.slots.forEach((s, i) => {
       s.el.classList.toggle('selected', i === combat.selected);
+      // Les touches réassignées, ou les boutons de la manette dès qu'on la prend.
+      const label = moveKeys(i);
+      if (s.key.textContent !== label) s.key.textContent = label;
       const r = combat.moveCd[i] / combat.moveCdMax[i];
       s.veil.style.height = `${Math.max(0, Math.min(1, r)) * 100}%`;
       s.cross.hidden = !mon.moves[i] || combat.ready(i);
+      // Deux coups de base ont touché : celles qui partiraient en coup final s'allument.
+      const last = combat.finalReady(player, i);
+      s.el.classList.toggle('final', last);
+      s.el.classList.toggle('best', i === best);
+      // Dit en clair ce qu'on fait de chaque attaque : frapper deux fois avec la première, puis finir (22 décembre 2026 :
+      // « il faut voir si c'est compréhensible pour le joueur »). La puissance se lit dans la fiche de l'équipe.
+      const m = mon.moves[i];
+      if (s.info && m) {
+        const said = last ? 'Coup final !' : i === base.slot && !base.lone ? (combat.finalReady(player) ? 'Frappe' : 'Frappe 2 fois') : moveInfo(m);
+        if (s.info.textContent !== said) s.info.textContent = said;
+      }
+      s.el.classList.toggle('base', i === base.slot && !base.lone);
     });
-
-    // Combo : « combo ×n », qui grossit puis revient à sa taille ; le finisher s'efface ensuite.
-    if (combat.comboStep !== this.lastCombo) {
-      this.lastCombo = combat.comboStep;
-      this.comboAge = 0;
-      const step = combat.comboStep;
-      if (step >= 2) {
-        const b = el('b', '', undefined, `×${step}${step === 3 ? ' !' : ''}`);
-        this.combo.replaceChildren(el('span', '', undefined, 'combo'), b);
-      } else this.combo.replaceChildren();
-    }
-    this.comboAge += dt;
-    const fin = combat.comboStep === 3;
-    const pop = Math.max(0, 1 - this.comboAge / 0.18);
-    this.combo.style.transform = `scale(${1 + (fin ? 0.5 : 0.25) * pop})`;
-    this.combo.style.opacity = fin ? String(Math.max(0, 1 - Math.max(0, this.comboAge - 0.35) / 0.25)) : '1';
 
     // Étiquettes au-dessus des sauvages : statut (BRÛ, PSN…) et bonus d'un soutien (« +25% ATT »).
     const seen = new Set<Actor>();

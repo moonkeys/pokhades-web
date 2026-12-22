@@ -10,7 +10,7 @@ import { BIOME_CHAMPIONS } from '../data/champions';
 import { megaInLine, megaText } from '../data/megaline';
 import { sheetOf } from '../data/bestiary';
 import { dexOf } from '../data/forms';
-import { BUILDINGS, BUNKS, BUNK_ROOM, bunkPrice, CANDY, CS_LIST, csPrice, HELD_ITEMS, RESOURCES, RESOURCE_IDS, SHARDS, TMS, UPGRADES, applyHeld, buildingsShown, canAfford, heldBoosts, heldItem, heldText, teamSlots, type Cost, type HeldItem, type ResourceId, type Upgrade } from '../meta/catalog';
+import { PURSE_STEP, BUILDINGS, BUNKS, BUNK_ROOM, bunkPrice, CANDY, CS_LIST, csPrice, HELD_ITEMS, RESOURCES, RESOURCE_IDS, SHARDS, TMS, UPGRADES, applyHeld, buildingsShown, canAfford, heldBoosts, heldItem, heldText, teamSlots, type Cost, type HeldItem, type ResourceId, type Upgrade } from '../meta/catalog';
 import { evolutionsOf, preEvolutionOf } from '../data/evolutions';
 import { BIOME_IDS, CAMP_NPCS, FAUNA, LEGENDARY_SPECIES, MERC_POOLS, QUEST_SPECIES, STARTER_IDS, type BiomeId } from '../data/species';
 import { BIOME_MATERIAL, CRAFTED_TMS, GARDEN, MATERIALS, NECTARS, NECTAR_ROOMS, RECIPES, canCraft, craft, harvest, materialName, pickVisitor, plots, recipeOutput, sow } from '../meta/crafting';
@@ -18,6 +18,7 @@ import { BIOME_GRUNTS, GRUNT_THEMES } from '../data/grunts';
 import { BIOMES } from '../world/biomes';
 import { MISSIONS, available, busy, collect, mission, missionSlots, open as missionOpen, recall, rewardText, send, type Mission, type MissionId } from '../meta/missions';
 import { HABITATS, VALLEY_PLAN, HABITAT_LEVELS, habitatCost, habitatsFor, typesOf } from '../meta/habitats';
+import { track } from './loader';
 import { NICK_MAX, capacity, isBaseForm, isShiny, type Candidate, ownsShiny, recruitThreshold, welcomeMon, level, monName, ownedSpecies, ownsSpecies, roster as rosterIds, speciesOf, startLevel, type Save } from '../meta/save';
 import { oddsText } from '../meta/shiny';
 import { natureText, applyTraits } from '../meta/mons';
@@ -189,8 +190,10 @@ const icon = (name: string, parent: HTMLElement, cls = 'cs-icon') => {
   return img;
 };
 /** L'illustration d'une espèce ; `shiny` : la chromatique, et l'étoile rouge dans le coin de `parent`. */
-const art = (id: number, parent: HTMLElement, cls = '', shiny = false) => {
+/** `lazy` : chargée seulement quand elle approche de l'écran (les centaines de cartes du Pokédex). */
+const art = (id: number, parent: HTMLElement, cls = '', shiny = false, lazy = false) => {
   const img = el('img', cls, parent) as HTMLImageElement;
+  if (lazy) img.loading = 'lazy';
   setArt(img, id, shiny);
   img.alt = '';
   img.draggable = false;
@@ -395,6 +398,18 @@ export class CampScreen {
     const root = el('div', 'camp-screen play', this.parent);
     root.style.setProperty('--tint', TINT[station]);
     this.root = root;
+    this.stale = false;
+    // L'écran d'avant un achat ne répond plus (sauf ✕) : voir `stale`.
+    for (const type of ['click', 'dblclick', 'drop', 'change'])
+      root.addEventListener(
+        type,
+        (e) => {
+          if (!this.stale || (e.target as HTMLElement).closest('.cs-close')) return;
+          e.stopPropagation();
+          e.preventDefault();
+        },
+        true,
+      );
     void this.render();
     // La première image joue l'entrée ; les suivantes (achats, choix) se redessinent sans elle.
     setTimeout(() => root.classList.remove('play'), 900);
@@ -425,11 +440,17 @@ export class CampScreen {
     ctx.depart();
   }
 
-  private async render(): Promise<void> {
+  private render(): Promise<void> {
+    const ticket = ++this.ticket;
+    return track(this.build(ticket)).finally(() => {
+      if (ticket === this.ticket) this.stale = false;
+    });
+  }
+
+  private async build(ticket: number): Promise<void> {
     const root = this.root;
     const ctx = this.ctx;
     if (!root || !ctx) return;
-    const ticket = ++this.ticket;
     const st = STATIONS[this.station];
     const page = document.createElement('div');
     page.className = 'cs-page';
@@ -487,8 +508,13 @@ export class CampScreen {
     if (ticket !== this.ticket || this.root !== root) return;
     // Garde le défilement de la colonne de droite d'un rendu à l'autre.
     const scroll = root.querySelector('.cs-main')?.scrollTop ?? 0;
+    // Celui de la fiche de droite aussi, tant qu'elle montre le même Pokémon.
+    const was = root.querySelector<HTMLElement>('.cs-team-detail');
+    const now = page.querySelector<HTMLElement>('.cs-team-detail');
+    const inner = was && now && was.dataset.uid === now.dataset.uid ? was.scrollTop : 0;
     root.replaceChildren(page);
     main.scrollTop = scroll;
+    if (now) now.scrollTop = inner;
     this.scrollRail(page, main);
     this.showFocus();
   }
@@ -581,6 +607,13 @@ export class CampScreen {
     else el.click();
   }
 
+  /**
+   * Un achat ou un changement d'équipe vient de se faire, et l'écran d'avant est encore affiché le temps que le
+   * nouveau se prépare : ses boutons ne comptent plus (22 décembre 2026 : deux doubles-clics de suite mettaient
+   * le même Pokémon deux fois dans l'équipe, et un prix pouvait se payer deux fois).
+   */
+  private stale = false;
+
   private buy(price: number, then: () => void, cost: Cost = {}, currency?: 'shards'): void {
     const ctx = this.ctx!;
     const purse = currency === 'shards' ? 'shards' : 'baies';
@@ -590,6 +623,7 @@ export class CampScreen {
     for (const r of RESOURCE_IDS) ctx.save.resources[r] -= cost[r] ?? 0;
     then();
     ctx.persist();
+    this.stale = true;
     void this.render();
   }
 
@@ -1028,7 +1062,7 @@ export class CampScreen {
     for (const id of shown) {
       const own = unlocked.has(id);
       const card = el('button', `cs-dex-card${own ? ' own' : ''}${id === this.dexId ? ' sel' : ''}`, grid);
-      art(id, card, own ? '' : 'shadow');
+      art(id, card, own ? '' : 'shadow', false, true);
       // Un chromatique de l'espèce au Repaire : l'étoile rouge dans le coin (meta/shiny.ts).
       if (ownsShiny(save, id)) shinyMark(card);
       if (this.news.has(String(id))) newMark(card);
@@ -1041,74 +1075,84 @@ export class CampScreen {
       if (own && !waiting(id)) state.prepend(essIcon('own'));
       card.addEventListener('click', () => {
         this.dexId = id;
-        void this.render();
+        for (const c of grid.querySelectorAll('.sel')) c.classList.remove('sel');
+        card.classList.add('sel');
+        // La fiche seule se refait : recomposer toute la grille à chaque clic se sentait.
+        void track(detail()).then((fresh) => {
+          if (fresh && this.dexId === id) wrap.querySelector('.cs-dex-detail')?.replaceWith(fresh);
+        });
       });
     }
 
     // ── Fiche : l'espèce choisie, et ce qu'il faut pour l'avoir.
-    const id = this.dexId;
-    if (!id) return;
-    const own = unlocked.has(id);
-    const met = seen.has(id);
-    const data = met ? await species(id) : null;
-    const card = el('div', 'cs-detail cs-dex-detail da-paper', wrap);
-    card.style.setProperty('--c', data ? typeColor(data.types[0]) : 'var(--muted)');
-    art(id, card, `cs-big${own ? '' : ' shadow'}`);
-    const head = el('div', 'cs-head', card);
-    el('b', '', head, data?.name ?? '???');
-    for (const t of data?.types ?? []) typePill(t, head);
-    el('small', 'cs-info', card, `n°${String(dexOf(id)).padStart(3, '0')}${met ? ` · ${wins(id)} victoire${wins(id) > 1 ? 's' : ''}` : ''}`);
-    // Où le trouver, une fois croisé : ses biomes, et les grottes qui le gardent.
-    // Son talent, s'il en a un que le jeu fait jouer, ou celui d'une de ses évolutions.
-    const talent = met || own ? talentInLine(id) : null;
-    if (talent) iconText('small', 'cs-info cs-talent', card, 'talent', ` Talent : ${talent.name} — ${talent.desc}${talent.level ? ` (une fois évolué, dès le niveau ${talent.level})` : ''}.`);
-    // Ses Méga-évolutions, nommées une fois l'espèce croisée (sinon juste annoncées).
-    const megas = megaInLine(id);
-    if (megas.length) {
-      const names = await Promise.all(megas.map((m) => (m.level && met ? species(m.species).then((d) => d.name) : Promise.resolve(undefined))));
-      iconText('small', 'cs-info cs-mega', card, 'mega', met || own ? ` Méga-évolution : ${megas.map((m, i) => megaText(m, names[i])).join(' ou ')}. Avec le Méga-Anneau d’Alakazam, touche F en run.` : ' Une Méga-évolution l’attend dans sa lignée.');
-    }
-    if (met) {
-      const { wild, caves } = habitat(id);
-      const parts = [...(wild.length ? [`Vit en : ${wild.join(', ')}`] : []), ...(caves.length ? [`Grottes : ${caves.join(', ')}`] : [])];
-      el('small', 'cs-info cs-habitat', card, parts.length ? parts.join(' · ') : 'Ne vit dans aucun biome de la Ligue.');
-    }
-    if (own) {
-      // Ses individus au Repaire (plusieurs possibles, chacun sa nature) : le premier arrivé ouvre sa fiche.
-      const mine = rosterIds(save).filter((uid) => speciesOf(save, uid) === id);
-      const inTeam = mine.filter((uid) => save.team.includes(uid)).length;
-      el('p', 'cs-dex-text', card, `${mine.length > 1 ? `${mine.length} au Repaire` : 'Un au Repaire'}${inTeam ? `, dont ${inTeam} dans l’équipe` : ''}.`);
-      // Ses chromatiques : leur illustration, en petit, avec l'étoile rouge.
-      const shiny = mine.filter((uid) => isShiny(save, uid));
-      if (shiny.length) {
-        const row = el('div', 'cs-dex-shiny', card);
-        art(id, row, 'cs-dex-shiny-art', true);
-        el('span', '', row, shiny.length > 1 ? `${shiny.length} chromatiques` : 'Un chromatique');
+    const detail = async (): Promise<HTMLElement | null> => {
+      const id = this.dexId;
+      if (!id) return null;
+      const own = unlocked.has(id);
+      const met = seen.has(id);
+      const data = met ? await species(id) : null;
+      const card = el('div', 'cs-detail cs-dex-detail da-paper');
+      card.style.setProperty('--c', data ? typeColor(data.types[0]) : 'var(--muted)');
+      art(id, card, `cs-big${own ? '' : ' shadow'}`);
+      const head = el('div', 'cs-head', card);
+      el('b', '', head, data?.name ?? '???');
+      for (const t of data?.types ?? []) typePill(t, head);
+      el('small', 'cs-info', card, `n°${String(dexOf(id)).padStart(3, '0')}${met ? ` · ${wins(id)} victoire${wins(id) > 1 ? 's' : ''}` : ''}`);
+      // Où le trouver, une fois croisé : ses biomes, et les grottes qui le gardent.
+      // Son talent, s'il en a un que le jeu fait jouer, ou celui d'une de ses évolutions.
+      const talent = met || own ? talentInLine(id) : null;
+      if (talent) iconText('small', 'cs-info cs-talent', card, 'talent', ` Talent : ${talent.name} — ${talent.desc}${talent.level ? ` (une fois évolué, dès le niveau ${talent.level})` : ''}.`);
+      // Ses Méga-évolutions, nommées une fois l'espèce croisée (sinon juste annoncées).
+      const megas = megaInLine(id);
+      if (megas.length) {
+        const names = await Promise.all(megas.map((m) => (m.level && met ? species(m.species).then((d) => d.name) : Promise.resolve(undefined))));
+        iconText('small', 'cs-info cs-mega', card, 'mega', met || own ? ` Méga-évolution : ${megas.map((m, i) => megaText(m, names[i])).join(' ou ')}. Avec le Méga-Anneau d’Alakazam, touche F en run.` : ' Une Méga-évolution l’attend dans sa lignée.');
       }
-      // Un autre peut venir, avec sa nature à lui : la jauge repart après chaque recrue.
-      this.recruitBar(card, save, id, waiting(id));
-      const go = el('button', 'cs-dex-go', card, 'Voir dans l’équipe');
-      go.addEventListener('click', () => {
-        this.teamTab = 'team';
-        this.selId = mine[0];
-        void this.render();
-      });
-    } else if (questFor(id)) el('p', 'cs-dex-text', card, `Kangourex le promet à qui remplira sa quête « ${questFor(id)!.name} ».`);
-    else if (!met) el('p', 'cs-dex-text', card, 'Pas encore rencontré. Il se cache quelque part dans les biomes de la Ligue.');
-    // Une forme évoluée dont la forme de base n'est pas jouable (Blizzaroi, Tarpaud) : elle reste au
-    // Pokédex (on la croise), mais ses victoires ne font venir personne.
-    else if (!isBaseForm(id)) el('p', 'cs-dex-text', card, 'Une forme évoluée : seules les formes de base rejoignent la rébellion.');
-    else this.recruitBar(card, save, id, waiting(id));
-    if (!own && (MERC_POOLS.champion as readonly number[]).includes(id)) el('p', 'cs-dex-text', card, 'Gardien de grotte : le vaincre le débloque d’office.');
-    // Les chances d'en croiser un chromatique (meta/shiny.ts), Charme Chroma compris : une espèce
-    // croisée dont la lignée se recrute ; les légendaires de la tour, au temple.
-    const floor = TEMPLE_FLOORS.some((f) => f.boss === id);
-    if (met && (isBaseForm(id) || floor)) {
-      const where = floor ? `${oddsText(save, 'temple')} au sommet de la tour, une fois battu` : `${oddsText(save, 'wild')} en run · ${oddsText(save, 'horde')} en Horde`;
-      iconText('small', 'cs-info cs-dex-odds', card, 'shiny', ` Chromatique : ${where}${level(save, 'charm') ? ' (Charme Chroma)' : ''}.`);
-    }
-    if (!own && met && Object.values(FAUNA).some((pool) => pool.includes(id))) el('small', 'cs-info', card, 'Libéré d’une grotte, il serait débloqué aussi.');
-    await this.lineage(card, id, seen, unlocked);
+      if (met) {
+        const { wild, caves } = habitat(id);
+        const parts = [...(wild.length ? [`Vit en : ${wild.join(', ')}`] : []), ...(caves.length ? [`Grottes : ${caves.join(', ')}`] : [])];
+        el('small', 'cs-info cs-habitat', card, parts.length ? parts.join(' · ') : 'Ne vit dans aucun biome de la Ligue.');
+      }
+      if (own) {
+        // Ses individus au Repaire (plusieurs possibles, chacun sa nature) : le premier arrivé ouvre sa fiche.
+        const mine = rosterIds(save).filter((uid) => speciesOf(save, uid) === id);
+        const inTeam = mine.filter((uid) => save.team.includes(uid)).length;
+        el('p', 'cs-dex-text', card, `${mine.length > 1 ? `${mine.length} au Repaire` : 'Un au Repaire'}${inTeam ? `, dont ${inTeam} dans l’équipe` : ''}.`);
+        // Ses chromatiques : leur illustration, en petit, avec l'étoile rouge.
+        const shiny = mine.filter((uid) => isShiny(save, uid));
+        if (shiny.length) {
+          const row = el('div', 'cs-dex-shiny', card);
+          art(id, row, 'cs-dex-shiny-art', true);
+          el('span', '', row, shiny.length > 1 ? `${shiny.length} chromatiques` : 'Un chromatique');
+        }
+        // Un autre peut venir, avec sa nature à lui : la jauge repart après chaque recrue.
+        this.recruitBar(card, save, id, waiting(id));
+        const go = el('button', 'cs-dex-go', card, 'Voir dans l’équipe');
+        go.addEventListener('click', () => {
+          this.teamTab = 'team';
+          this.selId = mine[0];
+          void this.render();
+        });
+      } else if (questFor(id)) el('p', 'cs-dex-text', card, `Kangourex le promet à qui remplira sa quête « ${questFor(id)!.name} ».`);
+      else if (!met) el('p', 'cs-dex-text', card, 'Pas encore rencontré. Il se cache quelque part dans les biomes de la Ligue.');
+      // Une forme évoluée dont la forme de base n'est pas jouable (Blizzaroi, Tarpaud) : elle reste au
+      // Pokédex (on la croise), mais ses victoires ne font venir personne.
+      else if (!isBaseForm(id)) el('p', 'cs-dex-text', card, 'Une forme évoluée : seules les formes de base rejoignent la rébellion.');
+      else this.recruitBar(card, save, id, waiting(id));
+      if (!own && (MERC_POOLS.champion as readonly number[]).includes(id)) el('p', 'cs-dex-text', card, 'Gardien de grotte : le vaincre le débloque d’office.');
+      // Les chances d'en croiser un chromatique (meta/shiny.ts), Charme Chroma compris : une espèce
+      // croisée dont la lignée se recrute ; les légendaires de la tour, au temple.
+      const floor = TEMPLE_FLOORS.some((f) => f.boss === id);
+      if (met && (isBaseForm(id) || floor)) {
+        const where = floor ? `${oddsText(save, 'temple')} au sommet de la tour, une fois battu` : `${oddsText(save, 'wild')} en run · ${oddsText(save, 'horde')} en Horde`;
+        iconText('small', 'cs-info cs-dex-odds', card, 'shiny', ` Chromatique : ${where}${level(save, 'charm') ? ' (Charme Chroma)' : ''}.`);
+      }
+      if (!own && met && Object.values(FAUNA).some((pool) => pool.includes(id))) el('small', 'cs-info', card, 'Libéré d’une grotte, il serait débloqué aussi.');
+      await this.lineage(card, id, seen, unlocked);
+      return card;
+    };
+    const first = await detail();
+    if (first) wrap.append(first);
   }
 
   /**
@@ -1231,7 +1275,7 @@ export class CampScreen {
       chip.addEventListener('click', () => this.select(uid));
       // Double-clic (ou Entrée une seconde fois) : il rejoint l'équipe, s'il reste une place.
       chip.addEventListener('dblclick', () => {
-        if (save.team.length >= slots) return;
+        if (save.team.length >= slots || save.team.includes(uid)) return;
         save.team = [...save.team, uid];
         this.commitTeam(ctx);
       });
@@ -1240,7 +1284,8 @@ export class CampScreen {
 
     // ── Fiche du Pokémon choisi : qui il est, ses statistiques, ses attaques, son objet.
     const inTeam = save.team.includes(id);
-    const card = el('div', 'cs-detail da-paper', wrap);
+    const card = el('div', 'cs-detail cs-team-detail da-paper', wrap);
+    card.dataset.uid = String(id);
     card.style.setProperty('--c', typeColor(data.types[0]));
     // En-tête (retour de test : « l'interface est toujours pas folle ») : le sprite à gauche sur un disque de la
     // couleur du type, et à droite le nom, les types, les pastilles et l'action.
@@ -1310,7 +1355,7 @@ export class CampScreen {
       add.disabled = full || last;
       add.title = full ? 'L’équipe est complète.' : last ? 'Il faut au moins un Pokémon dans l’équipe.' : '';
       add.addEventListener('click', () => {
-        save.team = inTeam ? save.team.filter((x) => x !== id) : [...save.team, id];
+        save.team = inTeam ? save.team.filter((x) => x !== id) : [...new Set([...save.team, id])];
         this.commitTeam(ctx);
       });
     }
@@ -1509,6 +1554,7 @@ export class CampScreen {
   private commitTeam(ctx: CampCtx): void {
     ctx.persist();
     ctx.teamChanged();
+    this.stale = true;
     void this.render();
   }
 
@@ -2455,7 +2501,7 @@ export class CampScreen {
     const vigor = level(save, 'vigor');
     const revives = level(save, 'revives');
     const dash = level(save, 'dash');
-    for (const t of [purse && `${purse * 100} ₽ en poche`, xp && `XP +${xp * 20} %`, vigor && `PV max +${vigor * 8} %`, revives && `${revives} Rappel${revives > 1 ? 's' : ''} pour l’équipe`, dash && `${dash + 1} dash`].filter(Boolean)) {
+    for (const t of [purse && `${purse * PURSE_STEP} ₽ en poche`, xp && `XP +${xp * 20} %`, vigor && `PV max +${vigor * 8} %`, revives && `${revives} Rappel${revives > 1 ? 's' : ''} pour l’équipe`, dash && `${dash + 1} dash`].filter(Boolean)) {
       el('span', 'da-tape', perks, String(t));
     }
     this.keepsakes(main, ctx);

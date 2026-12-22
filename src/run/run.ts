@@ -175,6 +175,17 @@ export interface RunSetup {
   beaten?: readonly string[];
 }
 
+/** Un gain de ₽ ne dépasse jamais ça (salle, boss, butin, grotte). */
+export const GOLD_MAX = 100;
+/** Le Butin d'une porte, lui, vaut toujours ça (22 décembre 2026 : « toujours 200 », puis « un butin va toujours rapporter 100 »). */
+export const LOOT_GOLD = 100;
+/**
+ * Tout coûte plus cher d'acte en acte (22 décembre 2026 : « des trucs qui coûtent à 1000 à la fin, voire 2000, genre
+ * dans Hades »), et chaque soin acheté renchérit les suivants jusqu'à la fin de la run.
+ */
+const ACT_PRICE = [1, 1.7, 2.6, 3.6, 4.5] as const;
+const HEAL_RISE = 1.3;
+
 export class Run {
   /** Index de la salle courante, de 0 à 27 (RunManager.rooms_cleared). */
   room = 0;
@@ -473,11 +484,31 @@ export class Run {
     return `${name} — ${act} · Salle ${(this.room % ROOMS_PER_ACT) + 1}/${COMBATS_PER_ACT}`;
   }
 
-  /** CombatArena.room_reward : ₽ gagnés en libérant la salle. */
+  /**
+   * ₽ gagnés en libérant la salle. Écart voulu avec CombatArena.room_reward (35 + 6 par salle) : « on fait trop
+   * d'argent facilement […] 100, c'est déjà pas mal » (22 décembre 2026).
+   */
   get roomGold(): number {
-    const gold = 35 + this.room * 6;
+    const gold = Math.min(GOLD_MAX, 25 + this.room * 2);
     return this.cursed('purse') ? Math.round(gold / 2) : gold;
   }
+
+  /** Un gain de ₽ : `mult` fois celui de la salle, GOLD_MAX au plus. */
+  gold(mult = 1): number {
+    return Math.min(GOLD_MAX, Math.round(this.roomGold * mult));
+  }
+
+  /** Soins (Potions, Rappels) achetés dans la run. */
+  heals = 0;
+  /** Le prix d'un article dans cet acte. `soft` : la moitié de la hausse (ce qui part au Repaire). `heal` : un soin. */
+  price(base: number, kind?: 'soft' | 'heal'): number {
+    const up = ACT_PRICE[Math.min(this.act, ACT_PRICE.length - 1)];
+    const mult = kind === 'soft' ? 1 + (up - 1) / 2 : kind === 'heal' ? up * HEAL_RISE ** this.heals : up;
+    return Math.round((base * mult) / 10) * 10;
+  }
+
+  /** Membres de l'équipe en entrant dans la salle, recrues comprises (main.ts) ; `teamSize` est celle du départ. */
+  party = 1;
 
   /** La malédiction d'un pacte à l'Autel, et l'acte qu'elle frappe (elle s'efface au suivant). */
   curse: CurseId | null = null;
@@ -667,12 +698,20 @@ export class Run {
 
   waves(): { perWave: number; count: number; level: number; early: boolean } {
     const combatIdx = this.act * COMBATS_PER_ACT + (this.room % ROOMS_PER_ACT);
-    const early = this.room < 2;
-    let perWave = Math.min(5, Math.max(1, 1 + Math.floor(combatIdx * 0.75)));
-    if (early) perWave = Math.max(3, perWave);
-    // Dès le deuxième acte, l'effectif suit l'équipe : un sauvage de plus par paire de membres.
-    if (this.act >= 1) perWave = Math.min(7, perWave + Math.floor((this.teamSize - 1) / 2));
-    const count = Math.min(5, Math.max(2, 2 + Math.floor(combatIdx / 5))) + this.rng.int(2) + (this.onVictoryRoad ? 1 : 0);
+    // La toute première salle seule est une mise en jambes (deux avant, 22 décembre 2026).
+    const early = this.room < 1;
+    // (Trois au plus pour un Pokémon seul, quatre à deux, cinq ensuite.)
+    let perWave = Math.min(5, 2 + this.party, Math.max(1, 1 + Math.floor(combatIdx * 0.75)));
+    // Trois au moins par vague, partout (sans ça, la deuxième salle en avait un seul à la fois) ; deux
+    // pour un starter encore seul, qui tombait en 5 s au banc.
+    perWave = Math.max(!early && this.party < 2 ? 2 : 3, perWave);
+    // L'effectif suit l'équipe : un sauvage de plus par paire de membres.
+    // (22 décembre 2026, « à 2 Pokémon, le jeu devient assez facile » : dès la deuxième salle, dès deux
+    // membres, et d'après l'équipe du moment, recrues comprises.)
+    if (!early) perWave = Math.min(7, perWave + Math.ceil((this.party - 1) / 2));
+    let count = Math.min(5, Math.max(2, 2 + Math.floor(combatIdx / 5))) + this.rng.int(2) + (this.onVictoryRoad ? 1 : 0);
+    // Un Pokémon seul : une vague de moins, deux au moins (au banc, il perdait toutes ses salles du deuxième acte).
+    if (this.party < 2) count = Math.max(2, count - 1);
     return { perWave, count, level: this.roomLevel, early };
   }
 
