@@ -2,7 +2,7 @@ import { hash2 } from '../core/rng';
 import { HABITATS, type Habitat, type PokeType } from '../meta/habitats';
 import { blobTile, CAMP_X, cleanThin, useGrid, type AmbientZone, type WorldMap } from '../world/generate';
 import { GEMINI_ART, GHOST_ARCH, ALTAR_PROPS, BEDS, BLOB, CAMP_PROPS, CAVE, CUSHION_TOP, DARK_ART, DECOR_ART, DOJO_HALL, DOJO_MAT, DRAGON_ART, FENCES, FLOWERS, GRAVES, GREAT_NESTS, GROUND, GYM, LAMP, LANE, LILIES, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, SEA, SNOW_PEAKS, stalagmiteSprite, TALL_GRASS, TILE, TOWN_DECOR, TREES, URNS, VALLEY_ART, STONE_BRIDGE, VOLCANIC, VOLCANO, type Blob, type Nest, type SpriteDef, type Tile } from '../world/tiles';
-import * as HOUSE from '../world/houses';
+import { HOUSE_FRONTS } from '../world/houses';
 import { moat } from '../world/arena';
 import type { Haunt } from './habits';
 import type { Placer, Spot } from './placement';
@@ -173,9 +173,9 @@ const HUT_LOTS: Record<PokeType, readonly (readonly [x: number, y: number])[]> =
   steel: [[72, 64], [78, 64]],
   normal: [[-54, 71.9], [-49, 71.9]],
   grass: [[-20, 56.9], [-4, 56.9]],
-  fairy: [[12, 58.9], [29, 58.9]],
+  fairy: [[13.8, 58.9], [27.6, 58.9]],
   fighting: [[-43, 73.9], [-30, 73.9]],
-  electric: [[25, 80.9], [21, 85.5]],
+  electric: [[25.8, 79.9], [24.2, 84.2]],
   fire: [[51.6, 81.9], [65, 92.4]],
   ground: [[23, 116], [56, 113]],
   dark: [[-44, 93.9], [-57, 93.9]],
@@ -185,8 +185,8 @@ const HUT_LOTS: Record<PokeType, readonly (readonly [x: number, y: number])[]> =
   poison: [[-21.4, 113.5], [-3, 113.5]],
   ice: [[-4, 155.9], [13, 155.9]],
 };
-/** Sa façade ; à défaut, le décor du jeu le plus proche du lieu. */
-const frontOf = (type: PokeType): SpriteDef => (HOUSE as { HOUSE_FRONTS?: Partial<Record<PokeType, SpriteDef>> }).HOUSE_FRONTS?.[type] ?? (type === 'ice' || type === 'ground' || type === 'flying' ? CAMP_PROPS.tepee : type === 'bug' || type === 'grass' ? GEMINI_ART.hut : CAMP_PROPS.thatchHut);
+/** Sa façade (world/houses.ts), peinte pour chaque habitat ; à défaut, la hutte de chaume. */
+const frontOf = (type: PokeType): SpriteDef => HOUSE_FRONTS[type] ?? CAMP_PROPS.thatchHut;
 /** La grande route pavée, du lac à la lave, et celle qui file à la mine entre la Fontaine et la Centrale. */
 const PAVED: readonly (readonly [number, number, number, number])[] = [
   [1, 46, 6, 97],
@@ -1318,7 +1318,8 @@ class Valley {
   private houses(home: ValleyHome): void {
     const { type } = home.habitat;
     const lots = HUT_LOTS[type];
-    for (const [x, y] of lots) this.each(x - 3, y - 4, x + 3, y + 1.4, (_x, _y, k) => this.kept.add(k));
+    // (Jusqu'à quatre cases devant la porte : un sapin planté là la cachait.)
+    for (const [x, y] of lots) this.each(x - 3, y - 4, x + 3, y + 4.2, (_x, _y, k) => this.kept.add(k));
     home.lots = lots.length;
     home.houses = lots.slice(0, this.t.huts?.[type] ?? 0).map(([x, y]) => {
       this.put(frontOf(type), x, y);

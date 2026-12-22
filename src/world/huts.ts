@@ -14,6 +14,11 @@ export interface Hut {
   /** Meuble, x, y ; `flat` : posé à plat ou au mur, on n'y bute pas. */
   things: readonly (readonly [sprite: SpriteDef, x: number, y: number, flat?: boolean])[];
   folk: readonly Folk[];
+  /**
+   * Une salle ronde peinte d'un bloc (sol et mur, world/houses.ts). Les places de ses meubles se comptent alors depuis le
+   * milieu du sol, et non plus depuis le coin nord-ouest d'un plancher.
+   */
+  round?: SpriteDef;
 }
 const A = HUT_ART;
 

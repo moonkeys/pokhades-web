@@ -40,8 +40,9 @@ README, `run/habitattrial.ts`, `run/trials/`).
 
 À juger en jeu, le sixième retour (22 décembre 2026, README « Des huttes à acheter ») : l'élan de la course (`glideOn`), sa difficulté
 (`RIVALS`, `band`) et ses gains (`RACE_PAY`), le prix des huttes (`hutPrice`) et des entrées (`FEE`), la patinoire (8 cristaux en 120 s).
-Manquent encore : une façade par habitat (`HOUSE_FRONTS`, en cours de génération sur Gemini) et une vraie toile de tente pour les murs
-des tipis (pour l'instant, le mur des huttes).
+Manque encore une vraie toile de tente pour les murs des tipis (pour l'instant, le mur des huttes). La salle ronde du Jardin est un essai :
+si elle plaît, en peindre une pour chacun des dix-sept autres habitats. Les huit planches de `ASSETS-GEMINI.md` (Acier, ciel, Centrale,
+course) sont générées (`.cache/gemini/planches/`), à découper et à poser.
 À juger en jeu, le cinquième retour (22 décembre 2026, README « La piste vidée ») : le peloton de la course (`band`), la force des neuf
 objets, le duel de Drattak (110 s, `FALL`, `RAIN`, `FIRE`) sans doute encore facile pour qui a compris, la vitesse du wagonnet et du
 tapis (`PACE`, `PULL`). À poser dès que les images arrivent : les huit planches de `ASSETS-GEMINI.md` (Acier, ciel, Centrale, course).

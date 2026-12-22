@@ -259,6 +259,7 @@ export function skyRoom(): WorldMap {
 const HUT_AMBIANCE: Ambiance = { tint: '#ffdca0', tintAlpha: 0.1, light: '#fff0c8', lightAlpha: 0.06, desat: 0, vignette: 0.35, particles: 'motes', night: 0 };
 /** Une hutte de la forêt, dedans (world/huts.ts) : un plancher, le mur du fond, ses meubles, et le paillasson d'où l'on ressort. */
 export function hutRoom(hut: Hut): WorldMap {
+  if (hut.round) return roundRoom(hut, hut.round);
   const { w, h } = HUT_FLOOR;
   const [W, H, x0, y0] = [w + 18, h + 16, 9, 8];
   const mid = x0 + w / 2;
@@ -268,6 +269,21 @@ export function hutRoom(hut: Hut): WorldMap {
   for (const [sprite, x, y, flat] of hut.things) r.put(sprite, x0 + x, y0 + y, !flat);
   r.put(DOORMAT, mid, y0 + h - 1, false);
   return finish(W, H, r, { hub: { x: mid, y: y0 + h / 2 }, spawn: { x: mid, y: y0 + h - 1.6 }, ambiance: HUT_AMBIANCE, name: hut.title, seed: 4207, bare: true, paving: r.paving(HUT_ART.floor) });
+}
+
+/**
+ * Une salle ronde peinte d'un bloc (world/houses.ts) : l'image posée à plat (son coin haut en son y, tout passe devant),
+ * un sol ovale de huit cases sur quatre de demi-axes, et la porte au sud. Le milieu du sol est à 121 px sous son haut.
+ */
+function roundRoom(hut: Hut, art: SpriteDef): WorldMap {
+  const [W, H] = [34, 28];
+  const mid = { x: 17, y: 13 };
+  const oval = (x: number, y: number) => ((x + 0.5 - mid.x) / 8) ** 2 + ((y + 0.5 - mid.y) / 4.1) ** 2 < 1;
+  const door = (x: number, y: number) => y >= mid.y + 3 && y <= mid.y + 5 && Math.abs(x + 0.5 - mid.x) < 1;
+  const r = indoor(W, H, (x, y) => oval(x, y) || door(x, y));
+  r.put(art, mid.x, mid.y - 121 / TILE, false);
+  for (const [sprite, x, y, flat] of hut.things) r.put(sprite, mid.x + x, mid.y + y, !flat);
+  return finish(W, H, r, { hub: mid, spawn: { x: mid.x, y: mid.y + 3 }, ambiance: HUT_AMBIANCE, name: hut.title, seed: 4207, bare: true, paving: r.paving(GYM.void) });
 }
 
 /** Un tipi, dedans (world/huts.ts, TENTS) : un rond de plancher sous la toile, son foyer au milieu, l'entrée au sud. */

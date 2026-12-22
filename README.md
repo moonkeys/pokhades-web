@@ -2165,8 +2165,9 @@ entrer », « c'est un peu sec, l'accélération », « tout disparaît d'un cou
 
 - **Les huttes** (`HUT_LOTS`, valley.ts) : deux emplacements choisis à la main par habitat, réservés d'avance (le décor semé ne bouge pas
   quand on en achète une). Le référent les vend (`hutOffer`, `buildHut`, main.ts ; `hutPrice`, meta/habitats.ts) ; `Save.huts`. Chacune vaut
-  `HUT_ROOM` places dans `capacity` et autant d'habitants de plus dans `settle`. Façade : `HOUSE_FRONTS` (world/houses.ts) dès qu'elle
-  existe, sinon une hutte du jeu (`frontOf`). Les tipis du décor s'ouvrent (`TENTS`, huts.ts ; `tentRoom`, trialrooms.ts).
+  `HUT_ROOM` places dans `capacity` et autant d'habitants de plus dans `settle`. Une façade par habitat, peinte sur Gemini
+  (`HOUSE_FRONTS`, world/houses.ts ; `scripts/gemini/maisons.mjs`), et huit meubles dedans (`HOUSES`). Le Jardin essaie une salle ronde
+  peinte d'un bloc (`roundRoom`, trialrooms.ts). Les tipis du décor s'ouvrent (`TENTS`, huts.ts ; `tentRoom`, trialrooms.ts).
 - **Les ombres** : `SpriteDef.cast` (la silhouette couchée, cuite avec le sol, `castOf`, renderer.ts) ; `sink` enfonce les glaçons.
 - **La fouille** (`ui/mining.ts`) se range après chaque coup dans `Save.mine.open`, et se reprend, même une run plus tard. La liste de ce que
   le filon peut cacher est sous la paroi.

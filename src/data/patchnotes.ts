@@ -47,12 +47,14 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       {
         title: 'Tes huttes',
         items: [
-          'Le référent de chaque habitat vend deux huttes, contre des Baies, du bois et de la pierre. Chacune ajoute trois places au Repaire et loge trois Pokémon de plus dans l’habitat. On peut y entrer. Celles qui avaient poussé un peu partout, sur les chemins, ont disparu.',
+          'Le référent de chaque habitat vend deux huttes, contre des Baies, du bois et de la pierre. Chacune ajoute trois places au Repaire et loge trois Pokémon de plus dans l’habitat. Celles qui avaient poussé un peu partout, sur les chemins, ont disparu.',
+          'Chaque habitat a sa maison : un igloo sur la Banquise, un coquillage au Lagon, une fleur chez les Fée, un nid au Perchoir… Dedans, un lit, des meubles et des bibelots à son image.',
           'Les tipis de la Banquise et du camp s’ouvrent aussi : il y a du monde autour du feu.',
           'Passe près d’un Pokémon : il arrive qu’il se tourne vers toi, sautille ou grogne dans son sommeil.',
         ],
         images: [
           { src: '/game/patchnotes/huttes-dojo.webp', caption: 'Deux huttes au Tatami', kind: 'shot' },
+          { src: '/game/patchnotes/huttes-jardin.webp', caption: 'Chez les Plante, à l’intérieur', kind: 'shot' },
           { src: '/game/patchnotes/huttes-tipi.webp', caption: 'Dans un tipi de la Banquise', kind: 'shot' },
         ],
       },

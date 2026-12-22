@@ -402,7 +402,7 @@ export const PLANT_ROOM = {
 } as const;
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 124;
+export const ATLAS_ROWS = 144;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -497,6 +497,8 @@ export const PLATES = [
   { url: '/game/assets/valley/gemini.png', x: 0, y: 239 * TILE },
   // Les meubles des maisons d'habitat (scripts/gemini/meubles.mjs, world/houses.ts).
   { url: '/game/assets/valley/meubles.png', x: 0, y: 250 * TILE },
+  // Les façades des maisons et leurs salles rondes (scripts/gemini/maisons.mjs, world/houses.ts).
+  { url: '/game/assets/valley/maisons.png', x: 0, y: 276 * TILE },
 ] as const;
 const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES[n].y, w, h, foot, trunk), ...more });
 /** Les images d'un décor animé, rangées côte à côte sur sa planche, tous les `step` px. */
