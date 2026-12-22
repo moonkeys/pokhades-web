@@ -135,6 +135,24 @@ const DIRT: readonly (readonly (readonly [number, number])[])[] = [
   [[3.5, 96], [3.5, 105], [3.5, 115]],
   [[5, 94.6], [9, 94.6]],
   [[2, 108], [-1.4, 108]],
+  // Le village de la forêt (22 décembre 2026) : la ronde de la place, ses quatre chemins, et le pas de chaque porte (VILLAGE).
+  [[-11.5, 74.6], [-8.2, 76], [-7.6, 78.4], [-9, 80.6], [-11.5, 81.4], [-14.2, 80.4], [-15.4, 78], [-14.6, 75.8], [-11.5, 74.6]],
+  [[-12, 58.8], [-11, 65], [-12.2, 70], [-11.5, 74.6]],
+  [[-7.6, 79.4], [-2, 80], [2, 80]],
+  [[-24.4, 80], [-19, 79.4], [-15.4, 78.6]],
+  [[-11.5, 81.4], [-10, 87], [-10.4, 93], [-8, 99.6]],
+  [[-17, 73.8], [-15.6, 75], [-14.4, 76]],
+  [[-6, 72.6], [-7, 74.4], [-8.4, 76]],
+  [[-17, 85.2], [-13.6, 85.6], [-10.6, 85]],
+  [[-4, 89.2], [-7, 89.8], [-10.2, 89.4]],
+];
+/** Les huttes du village, le pied de leur porte. (world/huts.ts, HUTS : ce qu'il y a dedans, dans le même ordre.) */
+const VILLAGE: readonly (readonly [x: number, y: number])[] = [
+  [-17, 73],
+  [-6, 72],
+  [-3, 79],
+  [-17, 84.5],
+  [-4, 88.5],
 ];
 /** La grande route pavée, du lac à la lave, et celle qui file à la mine entre la Fontaine et la Centrale. */
 const PAVED: readonly (readonly [number, number, number, number])[] = [
@@ -392,6 +410,8 @@ export interface ValleyHome {
   arch?: Spot;
   /** La bouche de la Mine de fer : on y entre pour fouiller la paroi (ui/mining.ts, 21 décembre 2026). */
   dig?: Spot;
+  /** Les portes des huttes de la forêt : on y entre (main.ts, `enterHut`). */
+  huts?: readonly Spot[];
   /** La porte de la Centrale : Élekable l'ouvre, on y entre (main.ts, `gate`). */
   plant?: Spot;
   /** La bouche de la grotte de Grolem : on y entre pour son jeu (21 décembre 2026). */
@@ -596,7 +616,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), plant: h.plant && back(h.plant), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), plant: h.plant && back(h.plant), huts: h.huts?.map(back), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1842,32 +1862,37 @@ class Plot {
 
   /** Sous-bois : des bosquets serrés, l'herbe haute entre eux, deux huttes de mousse, des troncs et une grosse souche. */
   private bug(): void {
-    this.put(CAMP_PROPS.mossHut, -15.4, 69.4);
-    this.put(CAMP_PROPS.mossHut, -6, 66);
-    this.put(CAMP_PROPS.stump, -5, 92.4);
-    this.bed(-7, 74);
-    this.bed(-15, 83);
-    // Un sentier d'herbe rase serpente du nord au sud : on voit par où passer.
-    const trail = smoothLane([[-12, 60], [-10.5, 68], [-11.5, 78], [-9, 87], [-8, 99]]);
-    const onTrail = (x: number, y: number, r: number) => trail.some(([px, py]) => Math.hypot(x + 0.5 - px, y + 0.5 - py) < r);
-    this.api.each(-22, 60, 0, 99, (x, y, k) => {
-      if (onTrail(x, y, 1.2)) this.api.kept.add(k);
-    });
-    // (La grande route pavée longe la forêt à l'est : ni arbre ni herbe dessus, ni sur ses bas-côtés. 21 décembre 2026 : « le
-    // chemin, il est superposé alors que le sol n'est pas le bon ».)
-    this.api.each(-1, 58, 8, 100, (x, y, k) => {
-      if (onPaved(x, y) || onPaved(x - 1, y) || onPaved(x + 1, y)) this.api.kept.add(k);
-    });
-    // Une clairière au milieu du sentier, dans un rond de champignons.
-    this.urnAt(-11.5, 77.9, 3);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.35;
-      this.put(PROPS.mushrooms[i % 2], -11.5 + Math.cos(a) * 2.6, 77.7 + Math.sin(a) * 2.1, false);
+    // Le village (22 décembre 2026, quatrième retour du joueur : « un vrai petit chemin, un vrai petit village de forêt, avec les
+    // huttes », « il faudrait qu'on puisse rentrer dans les petites huttes »). La place au milieu, autour de l'urne ; les chemins
+    // de terre (DIRT) y arrivent des quatre côtés ; cinq huttes, la porte sur le chemin. On y entre : ValleyHome.huts,
+    // world/huts.ts dit ce qu'il y a dedans, dans le même ordre.
+    this.home.huts = VILLAGE.map(([x, y]) => ({ x, y }));
+    for (const [n, [x, y]] of VILLAGE.entries()) {
+      this.put(n % 2 ? CAMP_PROPS.thatchHut : CAMP_PROPS.mossHut, x, y);
+      this.put(LAMP, x + 2.6, y + 0.4);
     }
-    // (Une forêt plus grande, 21 décembre 2026 : elle va jusqu'au pré de l'est ; plus d'arbres, et une seconde clairière.)
-    this.put(CAMP_PROPS.mossHut, -3, 80.4);
-    this.put(CAMP_PROPS.stump, -2.5, 89.4);
-    this.scatter([...TREES.small, TREES.round[2], TREES.round[3], ...TREES.conifer.slice(1)], 62, { gap: 1.9, where: (x, y) => (Math.abs(x + 11) > 4 || !onTrail(x, y, 2.6)) && Math.hypot(x + 3, y - 82) > 3.5 });
+    this.bed(-15, 91);
+    this.bed(-3.4, 94.6);
+    const roads = roadMap();
+    const beside = (x: number, y: number) => roads.get(cellKey(x, y)) ?? 9;
+    // Les chemins, la place et le devant des portes restent nus ; de même la grande route pavée et ses bas-côtés, à l'est
+    // (21 décembre 2026 : « le chemin, il est superposé alors que le sol n'est pas le bon »).
+    this.api.each(-24, 58, 8, 100, (x, y, k) => {
+      if (beside(x, y) < 1.7 || onPaved(x, y) || onPaved(x - 1, y) || onPaved(x + 1, y) || Math.hypot(x + 0.5 + 11.5, y + 0.5 - 78) < 4.4) this.api.kept.add(k);
+    });
+    // L'urne au milieu de la place, dans un rond de champignons ; de quoi s'asseoir autour.
+    this.urnAt(-11.5, 77.9, 3);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + 0.35;
+      this.put(PROPS.mushrooms[i % 2], -11.5 + Math.cos(a) * 1.7, 77.7 + Math.sin(a) * 1.3, false);
+    }
+    this.put(CAMP_PROPS.well, -19.5, 77.4);
+    this.put(CAMP_PROPS.stump, -14.8, 74.9);
+    this.put(CAMP_PROPS.logs, -15, 80.9);
+    this.put(CAMP_PROPS.stump, -5.4, 92.4);
+    this.put(TOWN_DECOR.crates, -5.2, 74.6);
+    this.put(CAMP_PROPS.barrels[1], -19.6, 85.6);
+    this.scatter([...TREES.small, TREES.round[2], TREES.round[3], ...TREES.conifer.slice(1)], 52, { gap: 1.9, where: (x, y) => beside(x, y) > 2.2 && VILLAGE.every(([hx, hy]) => Math.hypot(x - hx, y - hy - 0.5) > 3) });
     this.scatter(TREES.pineSmall, 16, { gap: 1.7 });
     this.scatter(PROPS.log, 5, { gap: 2 });
     this.scatter(PROPS.stump, 5);

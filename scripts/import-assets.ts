@@ -153,6 +153,8 @@ for (const f of ['STICKYBARB', 'AMULETCOIN', 'FRESHWATER', 'SPELLTAG', 'BLACKBEL
   renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);
 for (const f of ['ARTICUNO', 'ZAPDOS', 'MOLTRES', 'MEW', 'HOOH', 'CELEBI', 'GROUDON', 'RAYQUAZA', 'JIRACHI', 'DARKRAI'])
   renamed.push([`${ESSENTIALS}/Pokemon/Icons/${f}.png`, `assets/essentials/icons/${f}.png`]);
+// L'intérieur des huttes du vallon (world/tiles.ts, HUT_ART).
+renamed.push([`${ESSENTIALS}/Tilesets/Interior general.png`, 'assets/essentials/tilesets/Interior general.png']);
 // La fouille de la Mine de fer (ui/mining.ts) : les planches du jeu de fouille d'Essentials, et les icônes de ce qu'on y trouve.
 for (const f of MINING_SHEETS) renamed.push([`${ESSENTIALS}/UI/Mining/${f}.png`, `assets/essentials/mining/${f}.png`]);
 for (const f of MINING_ICONS) renamed.push([`${ESSENTIALS}/Items/${f}.png`, `assets/essentials/items/${f}.png`]);

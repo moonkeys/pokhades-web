@@ -1,5 +1,5 @@
 import { sfx } from '../audio/audio';
-import { BOARD_H, BOARD_W, MINE_IRON, MINE_ITEMS } from '../data/mining';
+import { BOARD_H, BOARD_W, MINE_IRON, MINE_ITEMS, SEAMS, type SeamKind } from '../data/mining';
 import { hint } from './hints';
 
 // La fouille (21 décembre 2026, demande du joueur : « débloquer des Pokémon fossiles… tu as tout ce qu'il faut pour le
@@ -99,8 +99,8 @@ export class MiningScreen {
     return !this.root.hidden;
   }
 
-  /** Une paroi neuve ; `done` reçoit ce qu'on a dégagé en entier. */
-  show(done: (found: string[]) => void): void {
+  /** Une paroi neuve ; `done` reçoit ce qu'on a dégagé en entier. `kind` : le filon, qui dit ce qu'on y trouve le plus. */
+  show(done: (found: string[]) => void, kind: SeamKind): void {
     this.done = done;
     this.layers = Array.from({ length: BOARD_W * BOARD_H }, () => {
       const r = Math.random() * 100;
@@ -108,7 +108,7 @@ export class MiningScreen {
     });
     this.items = [];
     this.irons = [];
-    this.spread();
+    this.spread(kind);
     this.cursor = 58;
     this.mode = 0;
     this.hits = 0;
@@ -134,12 +134,13 @@ export class MiningScreen {
 
   // ── La paroi (pbDistributeItems, pbDistributeIron, pbCheckOverlaps) ──
 
-  private spread(): void {
-    const total = MINE_ITEMS.reduce((n, i) => n + i[1], 0);
+  private spread(kind: SeamKind): void {
+    const weight = (i: (typeof MINE_ITEMS)[number]) => i[1] * SEAMS[kind].rich(i[0]);
+    const total = MINE_ITEMS.reduce((n, i) => n + weight(i), 0);
     let want = 2 + Math.floor(Math.random() * 3);
     for (let tries = 0; want > 0 && tries < 500; tries++) {
       let r = Math.random() * total;
-      const i = MINE_ITEMS.findIndex((it) => (r -= it[1]) < 0);
+      const i = MINE_ITEMS.findIndex((it) => (r -= weight(it)) < 0);
       if (i < 0 || !this.unique(MINE_ITEMS[i][0])) continue;
       const [, , , , w, h, pat] = MINE_ITEMS[i];
       for (let k = 0; k < 200; k++) {

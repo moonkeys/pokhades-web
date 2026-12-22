@@ -126,7 +126,7 @@ export interface Save {
    */
   trials: Partial<Record<PokeType, { best: number; wins: number; paid: number }>>;
   /** La Mine de fer (ui/mining.ts) : les parois fouillées pendant cette run (`run` : Save.runs alors). */
-  mine?: { run: number; walls: number };
+  mine?: { run: number; walls: number; /** Lesquels des filons de la grotte (mineRoom). */ seams?: number[] };
   /** Niveaux de départ gagnés aux Super Bonbons (et à l'entraînement), par individu (start_level_bonus). */
   levels: Record<number, number>;
   /** Super Bonbons achetés (candies_bought) : leur prix en dépend. */

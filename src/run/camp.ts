@@ -584,6 +584,8 @@ export class Camp {
   cave: Spot | null = null;
   /** La porte de la Centrale : Élekable l'ouvre, on y entre (main.ts, `gate`). */
   plant: Spot | null = null;
+  /** Les portes des huttes de la forêt : on y entre (main.ts, `enterHut`). */
+  huts: readonly Spot[] = [];
   /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts). */
   pen: { x: number; y: number; w: number; h: number; gate: Spot } | null = null;
   /** Les arbres à baies du potager de la ferme (valley.ts, berryPatch), et leurs planches d'Essentials. */
@@ -693,6 +695,7 @@ export class Camp {
     this.arch = null;
     this.dig = null;
     this.plant = null;
+    this.huts = [];
     this.cave = null;
     this.pen = null;
     this.orchard = [];
@@ -1513,6 +1516,7 @@ export class Camp {
     this.dig = valleyHomes.find((h) => h.dig)?.dig ?? null;
     this.cave = valleyHomes.find((h) => h.cave)?.cave ?? null;
     this.plant = valleyHomes.find((h) => h.plant)?.plant ?? null;
+    this.huts = valleyHomes.find((h) => h.huts)?.huts ?? [];
     this.pen = valleyHomes.find((h) => h.pen)?.pen ?? null;
     this.orchard = (valleyHomes.find((h) => h.orchard)?.orchard ?? []).map((t, i) => ({ ...t, phase: (i * 0.37) % 1 }));
     for (const { berry } of this.orchard)
@@ -2518,6 +2522,7 @@ export class Camp {
     if (!this.active) return [];
     const out: { x: number; y: number }[] = [];
     if (this.dig) out.push({ x: this.dig.x, y: this.dig.y - 2.2 });
+    for (const h of this.huts) out.push({ x: h.x, y: h.y - 1.4 });
     return out;
   }
 

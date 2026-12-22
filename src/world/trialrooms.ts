@@ -1,7 +1,8 @@
 import type { BiomeId } from '../data/species';
 import { BIOMES, GROTTE, type Ambiance } from './biomes';
 import { blobTile, cleanThin, generate, useGrid, type WorldMap, type WorldObject } from './generate';
-import { ALTAR_PROPS, BLOB, GREAT_NESTS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, GYM, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, TILE, VALLEY_ART, type Blob, type SpriteDef } from './tiles';
+import { ALTAR_PROPS, BLOB, GREAT_NESTS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, GYM, HUT_ART, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, TILE, TOWN_DECOR, VALLEY_ART, type Blob, type SpriteDef, type Tile } from './tiles';
+import { HUT_FLOOR, type Hut } from './huts';
 
 // Les deux salles des jeux d'habitat qui en ont une (18 décembre 2026, run/trials/minds.ts) : la tombe sous le Sanctuaire
 // (« un trou qui descend, et tu tombes sur une tombe ») et la grotte aux rochers de l'Éboulis. Taillées dans la roche
@@ -125,6 +126,38 @@ export const plantDeck = (i: number) => ({ x: PLANT.x + (i % PLANT.cols) * (PLAN
 
 /** Le paillasson des salles d'intérieur, au bout du couloir (GYM.mat) ; à plat : on marche dessus. */
 const DOORMAT: SpriteDef = { rect: [GYM.mat[0][0][0] * TILE, GYM.mat[0][0][1] * TILE, 3 * TILE, 2 * TILE], foot: 0, trunk: 0 };
+/**
+ * Une salle d'intérieur : son plancher se dessine case par case (`lay`), dans l'ordre où on le pose, et le noir l'entoure.
+ * (Sans `carve` : son nettoyage arrondirait les coins.) Sous les tuiles posées, le plancher et le noir : c'est entre eux deux
+ * que le dallage trace son joint (Renderer.drawPaving), qui borde la salle.
+ */
+function indoor(W: number, H: number, open: (x: number, y: number) => boolean) {
+  const N = W * H;
+  const idx = (x: number, y: number) => y * W + x;
+  const floor = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (open(x, y)) floor[idx(x, y)] = 1;
+  const rock = floor.map((v) => (v ? 0 : 1));
+  const blocked = rock.slice();
+  const objects: WorldObject[] = [];
+  const put = (sprite: SpriteDef, x: number, y: number, block = sprite.trunk > 0) => {
+    objects.push({ sprite, x: Math.round(x * TILE), y: Math.round(y * TILE), fades: false });
+    if (!block) return;
+    const half = Math.max(1, sprite.trunk) / 2;
+    const deep = Math.max(1, Math.round((sprite.depth ?? 0) / TILE));
+    for (let cx = Math.floor(x - half + 0.25); cx <= Math.floor(x + half - 0.25); cx++) for (let r = 0; r < deep; r++) blocked[idx(cx, Math.floor(y - 0.1) - r)] = 1;
+  };
+  const layers = new Map<string, { mask: Uint8Array; tile: Tile }>();
+  const lay = (x: number, y: number, tile: Tile) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const key = tile.join();
+    let p = layers.get(key);
+    if (!p) layers.set(key, (p = { mask: new Uint8Array(N), tile }));
+    p.mask[idx(x, y)] = 1;
+  };
+  const paving = (base: Tile): WorldMap['paving'] => [{ mask: floor, tile: base }, { mask: rock, tile: GYM.void }, ...layers.values()];
+  return { floor, rock, blocked, objects, put, idx, lay, paving };
+}
+
 const PLANT_AMBIANCE: Ambiance = { tint: '#3a5a8a', tintAlpha: 0.12, light: '#ffe89a', lightAlpha: 0.05, desat: 0.05, vignette: 0.4, particles: 'motes', night: 0.25 };
 
 /**
@@ -143,29 +176,8 @@ export function plantRoom(): WorldMap {
   const hall = { x: home.x + DW / 2 - 2, y: home.y + DH, w: 4, h: 7 };
   const deckAt = (x: number, y: number) => decks.find((d) => x >= d.x && x < d.x + DW && y >= d.y && y < d.y + DH);
   const inHall = (x: number, y: number) => x >= hall.x && x < hall.x + hall.w && y >= hall.y && y < hall.y + hall.h;
-  // (Sans `carve` : son nettoyage arrondirait les coins des tôles.)
-  const N = W * H;
-  const idx = (x: number, y: number) => y * W + x;
-  const floor = new Uint8Array(N);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (deckAt(x, y) || inHall(x, y)) floor[idx(x, y)] = 1;
-  const rock = floor.map((v) => (v ? 0 : 1));
-  const blocked = rock.slice();
-  const objects: WorldObject[] = [];
-  const put = (sprite: SpriteDef, x: number, y: number, block = sprite.trunk > 0) => {
-    objects.push({ sprite, x: Math.round(x * TILE), y: Math.round(y * TILE), fades: false });
-    if (!block) return;
-    const half = Math.max(1, sprite.trunk) / 2;
-    for (let cx = Math.floor(x - half + 0.25); cx <= Math.floor(x + half - 0.25); cx++) blocked[idx(cx, Math.floor(y - 0.1))] = 1;
-  };
-  // Le sol en couches : les tôles et le noir d'abord (le joint du dallage borde les passerelles), puis les tuiles posées.
-  const layers = new Map<string, { mask: Uint8Array; tile: (typeof PLANT_ROOM.plate)[number][number] }>();
-  const lay = (x: number, y: number, tile: (typeof PLANT_ROOM.plate)[number][number]) => {
-    if (x < 0 || y < 0 || x >= W || y >= H) return;
-    const key = tile.join();
-    let p = layers.get(key);
-    if (!p) layers.set(key, (p = { mask: new Uint8Array(N), tile }));
-    p.mask[idx(x, y)] = 1;
-  };
+  const r = indoor(W, H, (x, y) => Boolean(deckAt(x, y)) || inHall(x, y));
+  const { lay, put } = r;
   for (const d of decks) {
     for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) lay(d.x + x, d.y + y, PLANT_ROOM.plate[y % 3][x % 3]);
     for (let x = 0; x < DW; x++) for (const r of [1, 2]) if (!inHall(d.x + x, d.y + DH + r - 1)) lay(d.x + x, d.y + DH + r - 1, PLANT_ROOM.wall[r][x % 3]);
@@ -180,10 +192,75 @@ export function plantRoom(): WorldMap {
   const hub = { x: home.x + DW / 2, y: home.y + 3.4 };
   const spawn = { x: home.x + DW / 2, y: hall.y + 2.6 };
   put(DOORMAT, spawn.x, hall.y + hall.h - 2, false);
-  return finish(W, H, { floor, rock, blocked, objects, put, idx }, {
-    hub, spawn, ambiance: PLANT_AMBIANCE, name: 'La Centrale', seed: 4206, bare: true,
-    paving: [{ mask: floor, tile: PLANT_ROOM.plate[1][1] }, { mask: rock, tile: GYM.void }, ...layers.values()],
+  return finish(W, H, r, { hub, spawn, ambiance: PLANT_AMBIANCE, name: 'La Centrale', seed: 4206, bare: true, paving: r.paving(PLANT_ROOM.plate[1][1]) });
+}
+
+const HUT_AMBIANCE: Ambiance = { tint: '#ffdca0', tintAlpha: 0.1, light: '#fff0c8', lightAlpha: 0.06, desat: 0, vignette: 0.35, particles: 'motes', night: 0 };
+/** Une hutte de la forêt, dedans (world/huts.ts) : un plancher, le mur du fond, ses meubles, et le paillasson d'où l'on ressort. */
+export function hutRoom(hut: Hut): WorldMap {
+  const { w, h } = HUT_FLOOR;
+  const [W, H, x0, y0] = [w + 18, h + 16, 9, 8];
+  const mid = x0 + w / 2;
+  const mat = (x: number, y: number) => y === y0 + h && Math.abs(x + 0.5 - mid) < 1.5;
+  const r = indoor(W, H, (x, y) => (x >= x0 && x < x0 + w && y >= y0 && y < y0 + h) || mat(x, y));
+  for (let x = x0; x < x0 + w; x++) for (const k of [0, 1]) r.lay(x, y0 - 2 + k, HUT_ART.wall[k]);
+  for (const [sprite, x, y, flat] of hut.things) r.put(sprite, x0 + x, y0 + y, !flat);
+  r.put(DOORMAT, mid, y0 + h - 1, false);
+  return finish(W, H, r, { hub: { x: mid, y: y0 + h / 2 }, spawn: { x: mid, y: y0 + h - 1.6 }, ambiance: HUT_AMBIANCE, name: hut.title, seed: 4207, bare: true, paving: r.paving(HUT_ART.floor) });
+}
+
+/** Un filon de la mine : son mur, et ce qu'on y trouve le plus (ui/mining.ts, `kind`). */
+export interface Seam {
+  x: number;
+  y: number;
+  kind: 'fossil' | 'shard' | 'star';
+}
+const MINE_AMBIANCE: Ambiance = { tint: '#4a5468', tintAlpha: 0.3, light: '#ffd8a0', lightAlpha: 0.06, desat: 0.1, vignette: 0.45, particles: 'motes', night: 0.55 };
+/**
+ * La Mine de fer, dedans (22 décembre 2026, quatrième retour du joueur : « tu rentres dans la grotte et après t'as plein
+ * d'endroits où tu choisis un peu où tu peux du coup faire la fouille ») : une grande salle, cinq galeries autour, un filon au
+ * fond de chacune ; les rails partent de l'entrée et y mènent.
+ */
+export function mineRoom(): { world: WorldMap; seams: Seam[]; exit: { x: number; y: number } } {
+  const [W, H] = [58, 44];
+  const hub = { x: 29, y: 22 };
+  const halls: readonly (readonly [x: number, y: number, rx: number, ry: number, kind: Seam['kind']])[] = [
+    [29, 21, 8, 5.5, 'star'], [29, 9, 6, 3.6, 'fossil'], [12.5, 13, 6.4, 4.2, 'shard'], [45.5, 13, 6.4, 4.2, 'shard'], [11.5, 29, 6.4, 4.2, 'fossil'], [46.5, 29, 6.4, 4.2, 'star'],
+  ];
+  const near = (x: number, y: number, ax: number, ay: number, bx: number, by: number) => {
+    const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+    return Math.hypot(x - ax - u * (bx - ax), y - ay - u * (by - ay));
+  };
+  const tunnels = halls.slice(1);
+  const r = carve(W, H, (x, y) => {
+    const [px, py] = [x + 0.5, y + 0.5];
+    return halls.some(([cx, cy, rx, ry]) => Math.abs((px - cx) / rx) ** 2.4 + Math.abs((py - cy) / ry) ** 2.4 < 1) || tunnels.some(([cx, cy]) => near(px, py, hub.x, hub.y, cx, cy) < 1.9) || (Math.abs(px - hub.x) < 2 && py > hub.y && py < 38);
   });
+  // Chaque filon : au fond de sa salle, contre le mur du nord. Celui de la grande salle, à côté de la galerie qui en part.
+  const seams = halls.map(([cx, cy, , , kind], n): Seam => {
+    const x = Math.floor(cx) + (n === 0 ? -5 : 0);
+    let y = Math.floor(cy);
+    while (r.floor[r.idx(x, y - 1)]) y--;
+    return { x: x + 0.5, y: y + 0.95, kind };
+  });
+  for (const s of seams) for (const dx of [-0.5, 0.5]) r.blocked[r.idx(Math.floor(s.x + dx), Math.floor(s.y - 0.1))] = 1;
+  for (const [cx, cy, rx] of tunnels) for (const s of [-1, 1]) r.put(CAMP_PROPS.torch, Math.floor(cx + s * (rx - 2.2)) + 0.5, cy - 0.6);
+  for (const s of [-1, 1]) r.put(CAMP_PROPS.torch, hub.x + s * 3.5, hub.y + 4.4);
+  r.put(TOWN_DECOR.crates, 34.5, 20.6);
+  r.put(CAMP_PROPS.barrels[0], 35.7, 21.4);
+  r.put(CAMP_PROPS.barrels[1], 22.6, 24);
+  r.put(TOWN_DECOR.crates, 8.5, 31.4);
+  r.put(CAVE.rocks[1], 50.5, 31.4);
+  r.put(CAVE.rocks[1], 7.6, 14.8);
+  r.put(CAVE.shards[1], 16.6, 15.2);
+  r.put(CAVE.shards[2], 41.6, 15.4);
+  r.put(PROPS.mushrooms[0], 49.4, 15);
+  const spawn = { x: hub.x, y: 33.6 };
+  r.put(CAVE.exit, hub.x, 37.9, false);
+  const world = finish(W, H, r, { hub, spawn, ambiance: MINE_AMBIANCE, name: 'La Mine de fer', seed: 4208, paving: [] });
+  // Les rails, de l'entrée au milieu de la grande salle.
+  for (let y = 21; y < 36; y++) for (const dx of [0, 1]) world.decals.push({ tile: VALLEY_ART.rails.v[dx], x: hub.x - 1 + dx, y });
+  return { world, seams, exit: { x: hub.x, y: spawn.y + 2.8 } };
 }
 
 /**

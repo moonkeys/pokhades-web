@@ -275,12 +275,14 @@ export const ESSENTIALS_SHEETS = {
   caves: '/game/assets/essentials/tilesets/Caves.png',
   /** Les machines de l'usine : la Centrale du vallon (POWER_PLANT). */
   factory: '/game/assets/essentials/tilesets/Factory interior.png',
+  /** Les meubles, les murs et le plancher des maisons : les huttes de la forêt (HUT_ART). */
+  interior: '/game/assets/essentials/tilesets/Interior general.png',
   /** Autotile animé du jet de la fontaine : 5 images de 96 px de large côte à côte. */
   fountain: '/game/assets/essentials/autotiles/Fountain1.png',
 } as const;
 
 /** Blocs recopiés : coin haut-gauche dans la planche (cases de 32 px), taille en cases, destination dans l'atlas. */
-export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'factory'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
+export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 'caves' | 'factory' | 'interior'; from: Tile; size: readonly [w: number, h: number]; to: Tile }[] = [
   // Bassin rond de la fontaine (Outside.png, colonnes 5-7, rangées 140-142).
   { sheet: 'outside', from: t(5, 140), size: [3, 3], to: t(112, 0) },
   // Jeu d'arène « terrain jaune » (Gyms interior.png, colonnes 0-7, rangées 74-85) : murs de
@@ -324,6 +326,16 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   // centrale »). Factory interior.png, colonnes 0-7, rangées 4-6 : la grande tôle rivetée du sol (3 × 3 cases, colonnes 1-3)
   // et le mur de l'usine, sa corniche de tôle et sa façade à bandeau crème (colonnes 5-7). PLANT_ROOM.
   { sheet: 'factory', from: t(0, 4), size: [8, 3], to: t(16, 157) },
+  // Les huttes de la forêt (22 décembre 2026, « comme si c'était des maisons ») : Interior general.png, par bandes de huit
+  // colonnes. HUT_ART dit d'où vient chaque meuble.
+  { sheet: 'interior', from: t(0, 138), size: [8, 17], to: t(24, 157) },
+  { sheet: 'interior', from: t(0, 157), size: [8, 6], to: t(32, 157) },
+  { sheet: 'interior', from: t(0, 173), size: [8, 2], to: t(32, 163) },
+  { sheet: 'interior', from: t(0, 132), size: [8, 2], to: t(32, 165) },
+  { sheet: 'interior', from: t(0, 212), size: [8, 6], to: t(40, 157) },
+  { sheet: 'interior', from: t(0, 14), size: [8, 2], to: t(40, 163) },
+  { sheet: 'interior', from: t(0, 59), size: [8, 2], to: t(40, 165) },
+  { sheet: 'interior', from: t(0, 95), size: [8, 9], to: t(48, 157) },
   // Le vallon dessiné par le joueur (14 décembre 2026, run/valley.ts) : la centrale à quatre cheminées
   // d'Outside.png et ses cuves, la haie taillée, le bac fleuri. Dans les rangées ajoutées sous l'atlas
   // (ATLAS_ROWS) : les cases vides du tileset commençaient à manquer. VALLEY_ART.
@@ -335,6 +347,43 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   { sheet: 'outside', from: t(5, 85), size: [3, 1], to: t(14, 152) },
   { sheet: 'outside', from: t(5, 137), size: [3, 2], to: t(18, 150) },
 ];
+
+/**
+ * Un meuble d'Interior general.png, d'après son rectangle sur la planche (px, à l'échelle double d'Essentials) : `row`, la
+ * première rangée de sa bande, et `to`, où ESSENTIALS_BLOCKS l'a posée.
+ */
+const inside = (row: number, to: Tile) => (x: number, y: number, w: number, h: number, trunk = 0, depth?: number): SpriteDef => ({ rect: [to[0] * TILE + x / 2, to[1] * TILE + (y - row * 32) / 2, w / 2, h / 2], foot: h / 2 - 1, trunk, depth });
+const homeA = inside(138, t(24, 157));
+const homeC = inside(157, t(32, 157));
+const homeP = inside(173, t(32, 163));
+const homeW = inside(132, t(32, 165));
+const homeT = inside(212, t(40, 157));
+const homeR = inside(95, t(48, 157));
+/** À plat, le coin haut en son y : on marche dessus. */
+const flatRug = (s: SpriteDef): SpriteDef => ({ ...s, foot: 0, trunk: 0 });
+/** L'intérieur des huttes (world/trialrooms.ts, hutRoom). */
+export const HUT_ART = {
+  floor: t(40, 165),
+  wall: [t(43, 163), t(43, 164)] as readonly Tile[],
+  shelves: [homeA(2, 4504, 60, 56, 2), homeA(98, 4504, 62, 56, 2)] as readonly SpriteDef[],
+  cupboard: homeA(66, 4600, 46, 56, 1),
+  dresser: homeA(128, 4674, 64, 56, 2),
+  sink: homeA(34, 4740, 62, 50, 2),
+  stove: homeA(160, 4740, 64, 50, 2),
+  bed: homeA(24, 4828, 50, 68, 1, 28),
+  bigBed: homeA(120, 4828, 80, 68, 3, 28),
+  whiteBed: homeA(24, 4896, 50, 64, 1, 26),
+  sofa: homeC(66, 5042, 94, 46, 3),
+  redSofa: homeC(162, 5042, 94, 46, 3),
+  armchair: homeC(128, 5104, 64, 48, 2),
+  stool: homeC(194, 5124, 30, 30),
+  plants: [homeP(66, 5540, 30, 60, 1), homeP(96, 5540, 32, 60, 1), homeP(129, 5538, 32, 62, 1)] as readonly SpriteDef[],
+  pictures: [homeW(2, 4242, 28, 28), homeW(42, 4242, 44, 28), homeW(136, 4248, 46, 24)] as readonly SpriteDef[],
+  window: homeA(112, 4432, 48, 32),
+  tables: [homeT(2, 6786, 92, 60, 3, 16), homeT(98, 6786, 92, 62, 3, 16), homeT(34, 6850, 92, 62, 3, 16)] as readonly SpriteDef[],
+  roundTable: homeT(194, 6786, 60, 62, 2, 14),
+  rugs: [flatRug(homeR(6, 3046, 84, 84)), flatRug(homeR(6, 3142, 84, 84)), flatRug(homeR(0, 3232, 96, 96)), flatRug(homeR(96, 3232, 96, 96))] as readonly SpriteDef[],
+} as const;
 
 /** La salle de la Centrale (world/trialrooms.ts, plantRoom) : ses tôles et son mur, recopiés par ESSENTIALS_BLOCKS. */
 export const PLANT_ROOM = {

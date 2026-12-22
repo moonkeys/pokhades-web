@@ -22,7 +22,7 @@ import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { drawGate } from './run/ghosttrial';
 import { drawPointer, drawTalk } from './render/marker';
 import { MiningScreen } from './ui/mining';
-import { DIGS, FOSSILS, TREASURES } from './data/mining';
+import { DIGS, FOSSILS, SEAMS, TREASURES, type SeamKind } from './data/mining';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
 import { HabitatTrial, inRoom } from './run/habitattrial';
@@ -137,8 +137,11 @@ import { generate, landReachable, type WorldMap, type WorldObject } from './worl
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
 import { decorateArena, decorateTemple, craterRoom, dojoRoom, underRoom } from './world/arena';
-import { DARK_SIDE, fieldRoom, plantRoom, rockRoom, tombRoom } from './world/trialrooms';
-import { CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
+import { DARK_SIDE, fieldRoom, hutRoom, mineRoom, plantRoom, rockRoom, tombRoom } from './world/trialrooms';
+import { HUTS, HUT_FLOOR } from './world/huts';
+import { Visit } from './run/visit';
+import { blit, drawIcon } from './run/trials/kit';
+import { CAVE, CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
 import { net, type HostMsg, type Loadout, type RemotePick, type RemoteUi, type WorldKey } from './net/net';
 import { ClientField, NetIds, snapActor } from './net/sync';
 import { DrawRecorder, ImageBank, replay, type Cmd } from './net/drawrec';
@@ -2726,7 +2729,7 @@ async function boot(): Promise<void> {
     audio.playMusic('camp');
   };
   /** Une épreuve est en cours. (La salle n'existe que chez soi : les invités du Repaire resteraient devant une carte vide.) */
-  const onTrial = () => eruption.active || dojoTrial.active || ghostTrial.active || habitatTrial.active;
+  const onTrial = () => eruption.active || dojoTrial.active || ghostTrial.active || habitatTrial.active || visit.active;
   const trialAlone = (title: string, art: number) => {
     if (!net.guests.length) return true;
     runHud.notify({ title, text: 'On y entre seul : reviens quand tes invités seront partis.', art, color: 'var(--ink)' });
@@ -2996,7 +2999,7 @@ async function boot(): Promise<void> {
   let ghostArmed = true;
   /**
    * La Mine de fer (21 décembre 2026, « une bonne manière de débloquer des Pokémon fossiles ») : on entre dans sa bouche, et
-   * l'on fouille une paroi (ui/mining.ts, le jeu de fouille d'Essentials). Deux parois par run ; un fossile ramène son
+   * l'on fouille une paroi (ui/mining.ts, le jeu de fouille d'Essentials). Trois filons par run ; un fossile ramène son
    * Pokémon la première fois, ensuite des Baies.
    */
   let digArmed = true;
@@ -3009,33 +3012,100 @@ async function boot(): Promise<void> {
       {
         species: 306,
         who: 'Galeking',
-        says: left > 0 ? 'Grrr… La paroi est pleine de trésors. Comme dans les souterrains de Sinnoh : tu casses, et ça apparaît.' : 'Grrr… J’ai plus de paroi à te prêter. Il en tombera d’autres pendant ta prochaine run.',
+        says: left > 0 ? 'Grrr… Six filons dans ma grotte. Au-dessus de chacun, tu vois ce qu’il donne le plus. À toi de choisir.' : 'Grrr… Assez pioché. Mes filons se rempliront pendant ta prochaine run.',
         title: 'La fouille de la Mine de fer',
         color: typeColor('steel'),
-        goal: 'Dégage les trésors de la paroi.',
+        goal: 'Choisis un filon, et dégage ses trésors.',
         steps: ['La pioche creuse une case ; le marteau tape plus large, mais fissure la paroi deux fois plus.', 'Un trésor ne compte que dégagé en entier. Le fer gris ne se casse pas.', 'Au bout de 49 coups, la paroi s’effondre : tu gardes ce qui est sorti.'],
         time: 0,
-        limit: ['PAROIS', `${Math.max(0, left)} / ${DIGS}`],
+        limit: ['FILONS', `${Math.max(0, left)} / ${DIGS}`],
         hearts: 0,
         record: `Fossiles réveillés : ${owned} / ${Object.keys(FOSSILS).length}`,
         rewards: left > 0 ? [
           { icon: 'HELIXFOSSIL', label: 'Des fossiles', desc: 'Le premier de chaque sorte réveille son Pokémon au Repaire.' },
           { icon: 'HEARTSCALE', label: 'Des pierres et des écailles', desc: 'Revendues en Baies.' },
         ] : [],
-        start: left > 0 ? 'Fouiller la paroi' : 'D’accord',
+        start: visit.active || left <= 0 ? 'D’accord' : 'Entrer dans la mine',
       },
-      () => (left > 0 ? openWall() : input.flush()),
+      () => (visit.active || left <= 0 ? input.flush() : enterMine()),
       () => input.flush(),
     );
   };
-  const openWall = () => {
+  /**
+   * La grotte de la mine (22 décembre 2026, quatrième retour du joueur : « t'as l'impression de rentrer dans un truc et ça te
+   * lance le jeu direct », « tu rentres dans la grotte et après t'as plein d'endroits où tu choisis ») : six filons, l'icône de
+   * ce qu'on y trouve au-dessus ; trois à fouiller par run. Galeking et les siens y piochent.
+   */
+  const mined = () => (save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0, seams: [] }));
+  const enterMine = () => {
+    if (onTrial() || duel || hostCamp || mode !== 'camp' || !trialAlone('La Mine de fer', 306)) return;
     input.flush();
-    const m = save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0 });
-    if (m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Les parois sont à nu. Il en tombera d’autres pendant ta prochaine run.', art: 306, color: 'var(--ink)' });
+    visit.start(() => {
+      const { world: room, seams, exit } = mineRoom();
+      const spent = (n: number) => mined().seams?.includes(n) ?? false;
+      return {
+        title: 'La Mine de fer',
+        room,
+        music: 'grotte',
+        exit,
+        folk: [
+          { id: 306, x: room.hub.x + 3.6, y: room.hub.y + 1.2, name: 'Galeking', says: 'digger' },
+          { id: 74, x: 14.8, y: 13.4, name: 'Racaillou', says: 'Les tessons, c’est par là. Rouges, bleus, verts. Moi je mange les gris.' },
+          { id: 50, x: 31.6, y: 10.4, name: 'Taupiqueur', says: 'J’ai touché un os ! Un gros ! Il y en a plein, derrière cette paroi.' },
+          { id: 304, x: 44.2, y: 29.6, name: 'Galekid', says: 'Quand je serai grand, j’aurai un marteau aussi gros que la paroi.' },
+        ],
+        spots: () => seams.flatMap((s, n) => (spent(n) ? [] : [{ x: s.x, y: s.y + 0.6, r: 1.7, label: `Fouiller : ${SEAMS[s.kind].name.toLowerCase()}`, act: () => openWall(n, s.kind) }])),
+        things: (t) =>
+          seams.map((s, n) => ({
+            y: s.y,
+            draw: (v) => {
+              if (spent(n)) return blit(v, atlas, CAVE.pebbles[0], s.x, s.y);
+              blit(v, atlas, CAVE.rocks[0], s.x, s.y);
+              drawIcon(v, SEAMS[s.kind].icon, s.x, s.y, 2 + Math.sin(t * 3 + n) * 0.12, 0.9);
+            },
+          })),
+      };
+    });
+  };
+  const openWall = (n: number, kind: SeamKind) => {
+    input.flush();
+    const m = mined();
+    if (m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Assez pioché pour cette fois. Les filons se rempliront pendant ta prochaine run.', art: 306, color: 'var(--ink)' });
     m.walls++;
+    (m.seams ??= []).push(n);
     writeSave(save);
-    refreshNews();
-    mining.show(dug);
+    mining.show(dug, kind);
+  };
+  /** Une hutte de la forêt (world/huts.ts) : on y entre par sa porte. */
+  const enterHut = (n: number) => {
+    if (onTrial() || duel || hostCamp || mode !== 'camp' || !trialAlone(HUTS[n].title, 12)) return;
+    input.flush();
+    visit.start(() => {
+      const room = hutRoom(HUTS[n]);
+      const [ox, oy] = [room.hub.x - HUT_FLOOR.w / 2, room.hub.y - HUT_FLOOR.h / 2];
+      return { title: HUTS[n].title, room, music: 'camp', exit: { x: room.spawn.x, y: room.spawn.y + 2.1 }, folk: HUTS[n].folk.map((f) => ({ ...f, x: f.x + ox, y: f.y + oy })) };
+    });
+  };
+  const visit = new Visit(document.body, {
+    enter: (plan) => void enterRoom(plan.room, plan.music, plan.room.spawn, 4),
+    exit: () => leaveRoom(),
+    talk: (f) => {
+      if (f.says === 'digger') return meetDigger();
+      if (!f.says) return runHud.toast(`${f.name} dort à poings fermés`, 'ZZZ');
+      input.flush();
+      talkScreen.show(f.id, f.name, f.says, [{ label: 'Bonne journée', pick: () => input.flush() }], () => input.flush());
+    },
+  });
+  /** On passe une porte en marchant vers elle : longer la hutte ne fait pas entrer. */
+  let hutLast = -1;
+  const hutUpdate = () => {
+    const n = camp.huts.findIndex((h) => Math.hypot(player.x - h.x, player.y - h.y) < 1.7);
+    if (n < 0) return void (hutLast = -1);
+    const h = camp.huts[n];
+    const up = player.dir >= 3 && player.dir <= 5 && player.moving;
+    if (n === hutLast || !up || Math.abs(player.x - h.x) > 0.7 || player.y > h.y + 1.25) return;
+    hutLast = n;
+    enterHut(n);
   };
   const digUpdate = () => {
     const at = camp.dig;
@@ -3046,7 +3116,7 @@ async function boot(): Promise<void> {
     // (On l'annonce en approchant : rien d'autre ne dit qu'on y entre.)
     if (far < 5 && !digHinted) {
       digHinted = true;
-      runHud.toast('La Mine de fer : Galeking y fait fouiller la paroi', 'FOSSILES');
+      runHud.toast('La Mine de fer : entre, et choisis ton filon', 'FOSSILES');
     } else if (far > 9) digHinted = false;
     if (!inside) {
       if (far > 2.2) digArmed = true;
@@ -3054,13 +3124,11 @@ async function boot(): Promise<void> {
     }
     if (!digArmed) return;
     digArmed = false;
-    // (Entrer dans la bouche, c'est comme parler à Galeking : sa fiche, puis la paroi.)
-    meetDigger();
+    enterMine();
   };
   const dug = (found: string[]) => {
     input.flush();
     if (!found.length) return runHud.notify({ title: 'La fouille', text: 'Rien de dégagé en entier, cette fois. La paroi d’à côté, peut-être…', art: 306, color: 'var(--ink)' });
-    let joined = false;
     let baies = 0;
     for (const id of found) {
       const fossil = FOSSILS[id];
@@ -3069,7 +3137,6 @@ async function boot(): Promise<void> {
           welcomeMon(save, fossil.species, 'Fossile');
           runHud.notifyAll([{ title: fossil.name, text: 'Un fossile ! Il se réveille au Repaire.', item: id, qty: '+1', color: 'var(--yel)' }]);
           welcome(fossil.species, false, 'Réveillé');
-          joined = true;
         } else {
           baies += 30;
           runHud.notifyAll([{ title: fossil.name, text: 'Celui-là est déjà réveillé : on le revend 30 Baies.', item: id, qty: '+30', color: 'var(--yel)' }]);
@@ -3084,12 +3151,13 @@ async function boot(): Promise<void> {
     }
     save.baies += baies;
     writeSave(save);
-    if (joined) backToCamp({ x: player.x, y: player.y + 1, dir: 0 });
+    // (Un fossile réveillé se promène au Repaire dès qu'on ressort de la mine : le camp se recompose alors.)
   };
   const gateUpdate = (dt: number) => {
     if (mode !== 'camp' || !camp.active) return void (gate = null);
     if (onTrial() || paused()) return;
     digUpdate();
+    hutUpdate();
     // (Ses pieds et le fond barrent : on bute contre la porte, et c'est là qu'on passe.)
     const portal = camp.portal;
     if (portal && save.trials.ghost) {
@@ -5238,7 +5306,7 @@ async function boot(): Promise<void> {
     const raw = input.sample();
     // À dos de Lokhlass (Camp.riding) : la traversée porte le Pokémon, les touches attendent la rive.
     // (Niché dans un nid du vallon, Camp.nesting : il dort, une direction le réveille.)
-    const sample = mode === 'camp' && (camp.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active ? { ...raw, move: -1, ult: false } : raw;
+    const sample = mode === 'camp' && (camp.riding || eruption.frozen || dojoTrial.frozen || ghostTrial.frozen || habitatTrial.frozen || visit.frozen || camp.nesting(player, raw)) ? { ...raw, mx: 0, my: 0, dash: false, move: -1, interact: false, ult: false, swap: false } : ghostTrial.inside || habitatTrial.active || visit.active ? { ...raw, move: -1, ult: false } : raw;
     // La potion et l'évolution (ou la Méga) à la manette : au clavier, X et F (écouteurs plus haut).
     if (sample.potion && !dialogue.open) drinkPotion();
     if (sample.mega && !dialogue.open && !towerEvolve(player)) megaEvolve();
@@ -5269,7 +5337,7 @@ async function boot(): Promise<void> {
     // on peut dash vraiment plus souvent »). On s'y promène, on ne s'y bat pas.
     // (Pas pendant une épreuve : un dash traverse tout, il n'y aurait plus rien à esquiver.)
     // (Dans l'Envers et au volcan, on ne frappe rien : le cercle de portée n'y a pas sa place non plus.)
-    player.reachCap = dojoTrial.inside || ghostTrial.inside || eruption.inside || habitatTrial.active ? DOJO_REACH : Infinity;
+    player.reachCap = dojoTrial.inside || ghostTrial.inside || eruption.inside || habitatTrial.active || visit.active ? DOJO_REACH : Infinity;
     // (Pendant les jeux du vallon, deux fois et demie plus vite qu'en run, 21 décembre 2026 : « j'aimerais bien que les dashs
     // se rechargent encore plus vite ».)
     player.dashRate = mode !== 'camp' || eruption.active || dojoTrial.active || ghostTrial.inside ? 1 : habitatTrial.active ? TRIAL_DASH_RATE : HUB_DASH_RATE;
@@ -5422,6 +5490,10 @@ async function boot(): Promise<void> {
       document.body.classList.toggle('trial-on', habitatTrial.active);
       if (!habitatTrial.active) combat.givesXp = true;
     } else if (habitatTrial.fade > 0) habitatTrial.fade = Math.max(0, habitatTrial.fade - dt * 2);
+    if (visit.active) {
+      if (mode === 'camp') visit.update(dt, raw, player, world);
+      else visit.stop();
+    } else if (visit.fade > 0) visit.fade = Math.max(0, visit.fade - dt * 2);
     if (trainer?.gone) trainer = null;
     // K.O. : retirés après leur fondu.
     wild = wild.filter((a) => a.deathT < DEATH_TIME);
@@ -5521,7 +5593,7 @@ async function boot(): Promise<void> {
 
   const drawFrame = startLoop(update, (alpha, frameDt) => {
     if (net.role === 'client' && mode === 'run' && me) return drawClient(alpha, frameDt, me);
-    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...gateExtras(time), ...hintExtras(time)];
+    const extras = [...runExtras(), ...camp.extras(time), ...eruption.extras(), ...dojoTrial.extras(), ...ghostTrial.extras(camp.portal && { ...camp.portal, open: !!save.trials.ghost && !hostCamp }, time), ...habitatTrial.extras(), ...visit.extras(player, time), ...gateExtras(time), ...hintExtras(time)];
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
@@ -5529,7 +5601,7 @@ async function boot(): Promise<void> {
     renderer.lift = eruption.lift;
     renderer.dawn = habitatTrial.light;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;
-    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
+    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs, ...visit.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
     document.body.classList.toggle('modal', paused());
@@ -5570,7 +5642,7 @@ async function boot(): Promise<void> {
     runHud.setRevives(mode === 'run' && level(save, 'revives') > 0 ? revives : null);
     // Au Repaire, les places : combien de Pokémon il loge sur combien, et ceux qui attendent qu'on
     // leur parle (retour de test : « avoir un moyen de voir combien t'as de place dans ton hub »).
-    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : campPlaces(), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
+    if (mode === 'camp') runHud.update(frameDt, hostCamp ? REPAIRE.name : eruption.inside ? 'L’Éruption' : dojoTrial.inside ? 'Le dojo' : ghostTrial.inside ? 'L’Envers' : habitatTrial.inside && habitatTrial.playing ? TRIAL_SHEETS[habitatTrial.playing].title : (visit.inside ?? campPlaces()), save.baies, Math.max(eruption.fade, dojoTrial.fade, ghostTrial.fade, habitatTrial.fade, visit.fade, departing ? Math.max(0, Math.min(1, (departing.t - 0.55 * DEPART_TIME) / (0.45 * DEPART_TIME))) : 0), 'Baies');
     else runHud.update(frameDt, placeName(), run.money, Math.max(director.fade, cave.fade, camp.fade));
     if (frameDt > 0) fps += (1 / frameDt - fps) * 0.05;
     const name = player.info?.name ?? '…';
@@ -5615,6 +5687,7 @@ async function boot(): Promise<void> {
         dojoTrial,
         ghostTrial,
         habitatTrial,
+        visit,
         mining,
         dug: (found: string[]) => dug(found),
         /** Jeu en ligne : la scène reçue (invité), le décor de la salle (hôte), la session. */

@@ -84,5 +84,16 @@ export const MINING_SHEETS = ['bg', 'cracks', 'cursor', 'hits', 'irons', 'items'
 /** Les icônes des objets qu'on en rapporte (Graphics/Items). */
 export const MINING_ICONS: readonly string[] = [...new Set(MINE_ITEMS.map((i) => i[0]))];
 
-/** Les parois à fouiller par run, à la Mine de fer (main.ts, Galeking). */
-export const DIGS = 2;
+/**
+ * Les filons à fouiller par run, à la Mine de fer (main.ts, Galeking) : il y en a six dans la grotte, on choisit (22 décembre
+ * 2026, « t'as plein d'endroits où tu choisis un peu »).
+ */
+export const DIGS = 3;
+export type SeamKind = 'fossil' | 'shard' | 'star';
+const isFossil = (id: string) => id in FOSSILS;
+/** Ce qu'un filon donne le plus : le poids de ses trésors, multiplié. */
+export const SEAMS: Readonly<Record<SeamKind, { name: string; icon: string; rich: (id: string) => number }>> = {
+  fossil: { name: 'Un filon de fossiles', icon: 'SKULLFOSSIL', rich: (id) => (isFossil(id) ? 2.5 : 0.7) },
+  shard: { name: 'Un filon de tessons', icon: 'BLUESHARD', rich: (id) => (id.endsWith('SHARD') ? 4 : isFossil(id) ? 0.4 : 1) },
+  star: { name: 'Un filon de pierres rares', icon: 'STARPIECE', rich: (id) => (['STARPIECE', 'EVERSTONE', 'HARDSTONE', 'HEARTSCALE'].includes(id) ? 3 : isFossil(id) ? 0.4 : 1) },
+};
