@@ -6,7 +6,7 @@ import { Actor } from '../entities/actor';
 import type { InputSample } from '../input/input';
 import type { CombatFx } from '../render/combatfx';
 import { drawGate } from './ghosttrial';
-import { drawPointer } from '../render/marker';
+import { drawDaylight, drawPointer } from '../render/marker';
 import type { WorldMap } from '../world/generate';
 import { SKY_DECK } from '../world/trialrooms';
 import { Field, clamp, dist, type Extra, type Game, type Pt, type Stage } from './trials/kit';
@@ -39,6 +39,8 @@ import { trialHud, type TrialHud } from './trialhud';
 
 const READY = 1.7;
 const OVER = 1.3;
+/** La course : le temps de voir les autres arriver, avant le fondu (« tout disparaît d'un coup, c'est un peu dommage »). */
+const OVER_TOUR = 3;
 const FADE = 0.45;
 /** La sortie d'une salle : au bout du couloir, à tant de cases sous l'arrivée ; et à quelle distance on la prend. */
 const EXIT_DROP = 2.6;
@@ -157,7 +159,8 @@ export class HabitatTrial {
   }
   /** On court par tout le Repaire : la caméra garde son recul, même au camp. */
   get touring(): boolean {
-    return this.active && !!GAMES[this.type].tour;
+    // (Pas encore pendant le fondu du départ : les habitants quittent la piste une fois l'écran noir.)
+    return this.active && this.phase !== 'door' && !!GAMES[this.type].tour;
   }
   get playing(): HabitatGame | null {
     return this.active ? this.type : null;
@@ -206,6 +209,10 @@ export class HabitatTrial {
     }
     const keeper = this.hooks.keeper(type);
     if (!keeper) return;
+    if (GAMES[type].tour) {
+      this.phase = 'door';
+      return;
+    }
     this.open(world, keeper, player);
   }
 
@@ -343,6 +350,10 @@ export class HabitatTrial {
     if (this.phase === 'door' || this.phase === 'leave') {
       this.fade = clamp(this.t / FADE, 0, 1);
       if (this.t < FADE) return;
+      if (this.phase === 'door' && GAMES[this.type].tour) {
+        const keeper = this.hooks.keeper(this.type);
+        return keeper ? this.open(world, keeper, player) : this.stop();
+      }
       if (this.phase === 'door') return this.arrive(player);
       return this.finish();
     }
@@ -382,8 +393,9 @@ export class HabitatTrial {
     }
     if (this.phase === 'over') {
       game.drift(dt);
-      if (this.t < OVER) return;
-      if (!GAMES[this.type].room) return this.finish();
+      const { tour, room } = GAMES[this.type];
+      if (this.t < (tour && !this.gone ? OVER_TOUR : OVER)) return;
+      if (!room && !tour) return this.finish();
       this.phase = 'leave';
       this.t = 0;
       return;
@@ -441,8 +453,17 @@ export class HabitatTrial {
     const race = this.game instanceof Course ? this.game.result : null;
     // (Une course paie à la place : tout en tête, un peu moins au deuxième et au troisième rang.)
     if (race) [r.race, r.quality, r.time] = [race, [1, 0.6, 0.3][race.place - 1] ?? 0, race.time];
-    const room = !!GAMES[this.type].room;
+    const { room, tour } = GAMES[this.type];
+    const { player } = s;
     this.stop();
+    if (tour) {
+      // On rouvre les yeux au bord de la ligne, à côté de Libégon, tourné vers lui.
+      if (race) {
+        [player.x, player.y] = [this.home.x - 1.5, this.home.y + 0.5];
+        [player.prevX, player.prevY, player.dir] = [player.x, player.y, 2];
+      }
+      this.fade = 1;
+    }
     if (room) {
       this.hooks.exit();
       this.fade = 1;
@@ -489,6 +510,7 @@ export class HabitatTrial {
     const time = performance.now() / 1000;
     return [
       ...(ex && this.type === 'dark' ? [{ y: ex.y * 16 - 4, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawGate(b, camX, camY, k, { x: ex.x, y: ex.y + 0.4 }, 1, 0, time, ['#f6e4ff', '#c08aff', '#6a3ac8', '#2e1658', '#1a0c34']) }] : []),
+      ...(ex && (this.type === 'psychic' || this.type === 'rock') ? [{ y: -Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawDaylight(b, camX, camY, k, ex.x, Math.ceil(ex.y), this.type === 'rock' ? 2.5 : 2) }] : []),
       ...(ex ? [{ y: Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawPointer(b, camX, camY, k, ex.x, ex.y - 1.4, time, '#ffe27a') }] : []),
       { y: -Infinity, draw: (b, camX, camY, k) => g.floor({ b, camX, camY, k }) },
       ...g.things().map((t) => ({ y: t.y * 16, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => t.draw({ b, camX, camY, k }) })),

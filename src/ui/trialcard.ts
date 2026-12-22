@@ -30,6 +30,10 @@ export interface TrialCardInfo {
   start: string;
   /** Plusieurs parcours (les circuits de la course, 22 décembre 2026) : on en choisit un, le temps et le record suivent. */
   choices?: readonly TrialChoice[];
+  /** Ce que valent les objets de la règle, icône à l'appui (la course, 22 décembre 2026 : « tu peux mettre tous les icônes, à quoi servent tous ces objets »). */
+  legend?: readonly { icon: string; name: string; desc: string }[];
+  /** Ce que le référent vend à côté (une hutte de plus dans son habitat) ; `no` : pourquoi on ne peut pas. */
+  extra?: { label: string; desc: string; no?: string; act: () => void };
   /** Un second bouton (remonter d'une salle, 21 décembre 2026 : « pour pouvoir sortir aussi »). */
   leave?: { label: string; act: () => void };
 }
@@ -99,6 +103,21 @@ export class TrialCard {
     img.alt = '';
     el('span', 'da-tape', who, c.who.toUpperCase());
     el('p', 'tc-says', who, c.says);
+    // (Sous le référent : à droite, la fiche dépassait l'écran et cachait son bouton.)
+    if (c.legend?.length) {
+      card.classList.add('tc-long');
+      const list = el('div', 'tc-legend da-paper', who);
+      el('span', 'tc-label', list, 'LES OBJETS DE LA PISTE');
+      for (const i of c.legend) {
+        const row = el('div', '', list);
+        const ico = el('img', '', row) as HTMLImageElement;
+        ico.src = `/game/assets/essentials/items/${i.icon}.png`;
+        ico.alt = '';
+        const txt = el('p', '', row);
+        el('b', '', txt, i.name);
+        txt.append(` ${i.desc}`);
+      }
+    }
     const right = el('div', 'tc-right', card);
     // Ce qu'il faut faire, sur sa feuille.
     const mission = el('div', 'tc-mission da-paper', right);
@@ -152,6 +171,19 @@ export class TrialCard {
       const txt = el('div', '', row);
       el('b', '', txt, r.label);
       if (r.desc) el('small', '', txt, r.desc);
+    }
+    if (c.extra) {
+      const { act, no } = c.extra;
+      const row = el('div', 'tc-extra da-paper', right);
+      const txt = el('div', '', row);
+      el('b', '', txt, c.extra.label);
+      el('small', '', txt, no ?? c.extra.desc);
+      const b = el('button', '', row, 'Bâtir') as HTMLButtonElement;
+      b.disabled = !!no;
+      b.addEventListener('click', () => {
+        this.hide();
+        act();
+      });
     }
     const acts = el('div', 'tc-acts', right);
     const play = el('button', 'tc-play', acts, c.start) as HTMLButtonElement;

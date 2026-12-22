@@ -2,7 +2,7 @@ import type { BiomeId } from '../data/species';
 import { BIOMES, GROTTE, type Ambiance } from './biomes';
 import { blobTile, cleanThin, generate, useGrid, type WorldMap, type WorldObject } from './generate';
 import { ALTAR_PROPS, BLOB, CAMP_PROPS, CAVE, DARK_ART, DRAGON_ART, GRAVES, GYM, HUT_ART, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, SKY, TILE, TOWN_DECOR, VALLEY_ART, type Blob, type SpriteDef, type Tile } from './tiles';
-import { HUT_FLOOR, type Hut } from './huts';
+import { HUT_FLOOR, type Hut, type Tent } from './huts';
 
 // Les deux salles des jeux d'habitat qui en ont une (18 décembre 2026, run/trials/minds.ts) : la tombe sous le Sanctuaire
 // (« un trou qui descend, et tu tombes sur une tombe ») et la grotte aux rochers de l'Éboulis. Taillées dans la roche
@@ -22,6 +22,9 @@ export const ROCK_ROOM = { cols: 9, rows: 6, x: -4.5, y: -13.6 } as const;
 
 const TOMB_AMBIANCE: Ambiance = { tint: '#5a3a9a', tintAlpha: 0.42, light: '#c8a0ff', lightAlpha: 0.05, desat: 0.1, vignette: 0.5, particles: 'motes', night: 0.72 };
 const ROCK_AMBIANCE: Ambiance = { tint: '#6a5038', tintAlpha: 0.3, light: '#ffd8a0', lightAlpha: 0.05, desat: 0.05, vignette: 0.45, particles: 'motes', night: 0.5 };
+
+/** Le jour au bout d'un couloir : rien que sa lueur ; la nappe de lumière est peinte par le jeu (render/marker.ts, drawDaylight). */
+const DAY: SpriteDef = { rect: [0, 0, 1, 1], foot: 1, trunk: 0, glow: '255,240,200', glowAt: [0, -10, 74] };
 
 /** Une salle creusée : `open` dit où est le sol ; `put` y pose un objet (pied en cases). */
 function carve(W: number, H: number, open: (x: number, y: number) => boolean) {
@@ -90,7 +93,7 @@ export function tombRoom(): WorldMap {
   }
   // Le jour qui tombe du trou, là où l'on atterrit.
   const spawn = { x: hub.x, y: mid.y + 8.4 };
-  r.put(CAVE.exit, hub.x, mid.y + 11, false);
+  r.put(DAY, hub.x, mid.y + 11, false);
   const paved = r.floor.map((v, i) => (v && Math.hypot(((i % W) + 0.5 - mid.x) / 9, (Math.floor(i / W) + 0.5 - mid.y) / 7) < 1 ? 1 : 0));
   return finish(W, H, r, {
     hub, spawn, ambiance: TOMB_AMBIANCE, name: 'La tombe du Sanctuaire', seed: 4204,
@@ -111,7 +114,7 @@ export function rockRoom(): WorldMap {
   r.put(CAVE.shards[1], gx + 1.5, gy + h + 3.9);
   r.put(CAVE.shards[2], gx + w - 1.5, gy + h + 3.9);
   r.put(PROPS.mushrooms[0], gx + w - 3.5, gy + h + 3.9);
-  r.put(CAVE.exit, gx + 9.5, gy + h + 8.9, false);
+  r.put(DAY, gx + 9.5, gy + h + 8.9, false);
   // (On arrive en haut du couloir ; la sortie est à son bout, deux pas et demi plus bas : HabitatTrial, EXIT_DROP.)
   return finish(W, H, r, { hub, spawn: { x: gx + 9.5, y: gy + h + 5.6 }, ambiance: ROCK_AMBIANCE, name: 'La grotte aux rochers', seed: 4205, paving: [] });
 }
@@ -267,6 +270,28 @@ export function hutRoom(hut: Hut): WorldMap {
   return finish(W, H, r, { hub: { x: mid, y: y0 + h / 2 }, spawn: { x: mid, y: y0 + h - 1.6 }, ambiance: HUT_AMBIANCE, name: hut.title, seed: 4207, bare: true, paving: r.paving(HUT_ART.floor) });
 }
 
+/** Un tipi, dedans (world/huts.ts, TENTS) : un rond de plancher sous la toile, son foyer au milieu, l'entrée au sud. */
+export function tentRoom(tent: Tent): WorldMap {
+  const [W, H] = [34, 28];
+  const mid = { x: 17, y: 13 };
+  const round = (x: number, y: number) => Math.abs((x + 0.5 - mid.x) / 6.2) ** 2.3 + Math.abs((y + 0.5 - mid.y) / 4.8) ** 2.3 < 1;
+  const foot = mid.y + 5;
+  const mat = (x: number, y: number) => y >= mid.y + 3 && y <= foot && Math.abs(x + 0.5 - mid.x) < 1.5;
+  const open = (x: number, y: number) => round(x, y) || mat(x, y);
+  const r = indoor(W, H, open);
+  // La toile monte derrière chaque colonne du rond.
+  for (let x = 0; x < W; x++) for (let y = 0; y < mid.y; y++) if (round(x, y) && !round(x, y - 1)) for (const k of [0, 1]) r.lay(x, y - 2 + k, HUT_ART.wall[k]);
+  for (const [sprite, x, y, flat] of tent.things) r.put(sprite, mid.x + x, mid.y + y, !flat);
+  // Le foyer : un cercle de pierres, et sa flamme.
+  for (let a = 0; a < 8; a++) r.put(CAMP_PROPS.hearth[a % 3], mid.x + Math.cos((a / 4) * Math.PI) * 1.05, mid.y + 0.5 + Math.sin((a / 4) * Math.PI) * 0.7, false);
+  r.put(CAMP_PROPS.torch, mid.x, mid.y + 0.6);
+  r.put(DOORMAT, mid.x, foot - 1, false);
+  const world = finish(W, H, r, { hub: mid, spawn: { x: mid.x, y: foot - 1.4 }, ambiance: HUT_AMBIANCE, name: tent.title, seed: 4210, bare: true, paving: r.paving(HUT_ART.floor) });
+  const { col, row, size } = CAMP_PROPS.hay;
+  for (const [x, y] of tent.mats) for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) world.flat.push({ tile: [col + dx, row + dy], x: mid.x + x + dx, y: mid.y + y + dy });
+  return world;
+}
+
 /** Un filon de la mine : son mur, et ce qu'on y trouve le plus (ui/mining.ts, `kind`). */
 export interface Seam {
   x: number;
@@ -314,7 +339,7 @@ export function mineRoom(): { world: WorldMap; seams: Seam[]; exit: { x: number;
   r.put(CAVE.shards[2], 41.6, 15.4);
   r.put(PROPS.mushrooms[0], 49.4, 15);
   const spawn = { x: hub.x, y: 33.6 };
-  r.put(CAVE.exit, hub.x, 37.9, false);
+  r.put(DAY, hub.x, 37.9, false);
   const world = finish(W, H, r, { hub, spawn, ambiance: MINE_AMBIANCE, name: 'La Mine de fer', seed: 4208, paving: [] });
   // Les rails, de l'entrée au milieu de la grande salle.
   for (let y = 21; y < 36; y++) for (const dx of [0, 1]) world.decals.push({ tile: VALLEY_ART.rails.v[dx], x: hub.x - 1 + dx, y });

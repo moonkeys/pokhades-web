@@ -2,7 +2,7 @@ import { loadSheet } from '../assets/pmd';
 import { sfx } from '../audio/audio';
 import { Actor } from '../entities/actor';
 import type { InputSample } from '../input/input';
-import { drawPointer, drawTalk } from '../render/marker';
+import { drawDaylight, drawPointer, drawTalk } from '../render/marker';
 import type { WorldMap } from '../world/generate';
 import { clamp, dist, type Extra, type Pt, type View } from './trials/kit';
 
@@ -37,6 +37,8 @@ export interface VisitPlan {
   room: WorldMap;
   music: 'grotte' | 'camp';
   exit: Pt;
+  /** Une grotte : le bout du couloir, et sa demi-largeur, où entre le jour. */
+  day?: Pt & { half: number };
   folk: readonly Folk[];
   /** Relu à chaque pas : un filon fouillé n'en est plus un. */
   spots?(): readonly VisitSpot[];
@@ -166,6 +168,7 @@ export class Visit {
     if (!p || this.phase === 'off') return [];
     return [
       ...(p.things?.(time) ?? []).map((t) => ({ y: t.y * 16, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => t.draw({ b, camX, camY, k }) })),
+      ...(p.day ? [{ y: -Infinity, draw: (b: CanvasRenderingContext2D, camX: number, camY: number, k: number) => drawDaylight(b, camX, camY, k, p.day!.x, p.day!.y, p.day!.half) }] : []),
       { y: Infinity, draw: (b, camX, camY, k) => drawPointer(b, camX, camY, k, p.exit.x, p.exit.y - 0.9, time, '#ffe27a') },
       // Une bulle sur qui a quelque chose à dire (« on sait pas à qui parler »).
       ...this.folk

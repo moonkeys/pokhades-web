@@ -176,6 +176,8 @@ export interface WorldMap {
    * l'Autel) : des cases de l'atlas, posées par les salles spéciales après la génération.
    */
   decals: FlatDecor[];
+  /** Les virages de voie ferrée : le centre du tournant (un coin de case) et le quart où il se couche, 3 × 3 cases (renderer.ts, `paintBend`). */
+  bends?: { x: number; y: number; sx: 1 | -1; sy: 1 | -1 }[];
   /** Arène d'un champion (world/arena.ts) : le rocher où il se tient, hors d'atteinte. */
   podium?: { x: number; y: number };
   /** Ambiance propre à la salle (salles calmes, main.ts : SPECIAL_AMBIANCE), à la place de celle du biome. */

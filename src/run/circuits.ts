@@ -25,13 +25,15 @@ export interface Circuit {
 
 /** La ligne : au milieu de l'axe nu, entre les marches et le chemin de glace. */
 export const LINE = [4.5, 124] as const;
+/** Son milieu, sur la carte : où se dressent le portique et le damier, course ou pas. */
+export const START = { x: LINE[0] + HUB.x, y: LINE[1] + 0.75 + HUB.y } as const;
 const HOME = [4.5, 130.5] as const;
 
 export const CIRCUITS: readonly Circuit[] = [
   {
     id: 'ouest',
     name: 'La boucle de l’ouest',
-    via: 'La forêt et son village, le cimetière, le lagon',
+    via: 'La forêt, le cimetière, le lagon',
     laps: 2,
     time: 150,
     stops: [LINE, [3, 100], [3, 62], [-11, 60], [-12, 76], [-24, 79], [-22, 94], [-38, 99], [-50, 104], [-50, 121], [-32, 126], [-14, 130], HOME],
@@ -39,7 +41,7 @@ export const CIRCUITS: readonly Circuit[] = [
   {
     id: 'volcan',
     name: 'La boucle du volcan',
-    via: 'La grande allée, le pied des falaises, la plage de l’est, les dunes',
+    via: 'La grande allée, les falaises, la plage, les dunes',
     laps: 2,
     time: 200,
     stops: [LINE, [3, 100], [3, 62], [30, 62], [50, 64], [68, 64], [78, 73], [72, 88], [75, 108], [64, 119], [44, 123], [20, 130], HOME],
@@ -47,9 +49,9 @@ export const CIRCUITS: readonly Circuit[] = [
   {
     id: 'grand',
     name: 'Le grand tour du Repaire',
-    via: 'Tout : la forêt, la ferme, le lac, le camp du nord, le Sanctuaire, le volcan',
-    laps: 2,
-    time: 280,
+    via: 'La ferme, le lac, le camp, le Sanctuaire, le volcan',
+    laps: 1,
+    time: 200,
     stops: [
       LINE, [3, 100], [3, 80], [-12, 79], [-24, 79], [-26, 62], [-30, 47], [-38, 38], [-34, 24], [-14, 2], [-9, -4], [-2, -9], [8, -2], [24, 18], [34, 28], [37, 46], [38, 60],
       [50, 64], [68, 64], [78, 73], [72, 88], [75, 108], [64, 119], [44, 123], [20, 130], HOME,

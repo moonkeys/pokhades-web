@@ -259,6 +259,13 @@ export class Actor {
   perch = 0;
   /** Il vole ou lévite (run/habits.ts) : `perch` le soulève, mais son ombre reste au sol. */
   aloft = false;
+  /**
+   * L'élan d'un coureur (run/trials/race.ts, 22 décembre 2026, retour du joueur : « c'est un peu sec l'accélération […] le niveau
+   * d'inertie, je pense qu'on peut améliorer beaucoup ») : l'allure monte et retombe au lieu de sauter, et l'on tourne en courbe.
+   * (vx, vy) : la vitesse du moment, en cases par seconde ; (ax, ay) : le sens de la piste, qui redresse un peu qui la suit
+   * déjà. null : partout ailleurs, on part et l'on s'arrête net.
+   */
+  glide: { vx: number; vy: number; ax: number; ay: number } | null = null;
   /** 0 à 1 : un Spectre qui se dissipe puis reparaît (run/habits.ts). */
   veil = 1;
   /** Point de départ du dash et prolongement déjà consommé (fin de dash dans un obstacle). */
@@ -577,7 +584,8 @@ export class Actor {
     } else {
       this.slideDx = this.slideDy = this.slideT = 0;
       this.moving = wantsMove;
-      if (wantsMove) {
+      if (this.glide) this.glideOn(this.glide, dt, input, world);
+      else if (wantsMove) {
         this.face(dirFromVector(input.mx, input.my), dt);
         const speed = PLAYER_SPEED * this.gear * (this.onStairs ? STAIRS_SPEED : 1) * (this.pokemon?.speedMult ?? 1) * this.terrainMult(world);
         this.move(world, input.mx * speed * dt, input.my * speed * dt);
@@ -593,6 +601,43 @@ export class Actor {
     this.animT += dt;
     this.updateSwim(world, dt);
     this.updateHeight(world, dt);
+  }
+
+  /** Un pas de course, avec son élan (`glide`). */
+  private glideOn(g: NonNullable<Actor['glide']>, dt: number, input: InputSample, world: WorldMap): void {
+    const push = Math.min(1, Math.hypot(input.mx, input.my));
+    let sp = Math.hypot(g.vx, g.vy);
+    let [hx, hy] = sp > 0.05 ? [g.vx / sp, g.vy / sp] : [0, 0];
+    const top = PLAYER_SPEED * this.gear * (this.onStairs ? STAIRS_SPEED : 1) * (this.pokemon?.speedMult ?? 1) * this.terrainMult(world) * push;
+    if (push > 0.01) {
+      let [ix, iy] = [input.mx / push, input.my / push];
+      // (Au clavier, huit directions seulement : qui suit la piste est redressé vers elle, d'un quart.)
+      if (ix * g.ax + iy * g.ay > 0.6) {
+        [ix, iy] = [ix * 0.74 + g.ax * 0.26, iy * 0.74 + g.ay * 0.26];
+        const l = Math.hypot(ix, iy);
+        [ix, iy] = [ix / l, iy / l];
+      }
+      if (!hx && !hy) [hx, hy] = [ix, iy];
+      const dot = hx * ix + hy * iy;
+      // Un demi-tour casse l'élan ; un virage ne lui prend presque rien.
+      if (dot < 0) sp *= Math.exp(-7 * dt);
+      const turn = 1 - Math.exp(-dt * (dot < -0.3 ? 16 : 10));
+      [hx, hy] = [hx + (ix - hx) * turn, hy + (iy - hy) * turn];
+      const l = Math.hypot(hx, hy);
+      if (l > 0.01) [hx, hy] = [hx / l, hy / l];
+      else [hx, hy] = [ix, iy];
+      this.face(dirFromVector(ix, iy), dt);
+    }
+    // On prend de la vitesse en une demi-seconde, on la rend plus lentement (un élan se garde), on freine en lâchant tout.
+    sp += (top - sp) * (1 - Math.exp(-dt * (push < 0.01 ? 6 : top > sp ? 4.6 : 2.4)));
+    if (sp < 0.15 && push < 0.01) sp = 0;
+    const [x, y] = [this.x, this.y];
+    [g.vx, g.vy] = [hx * sp, hy * sp];
+    this.move(world, g.vx * dt, g.vy * dt);
+    this.moving = sp > 0.6;
+    // Contre un mur : l'axe barré perd son élan, l'autre le garde (on longe au lieu de coller).
+    if (dt > 0 && Math.abs(this.x - x) < Math.abs(g.vx * dt) * 0.3) g.vx *= 0.2;
+    if (dt > 0 && Math.abs(this.y - y) < Math.abs(g.vy * dt) * 0.3) g.vy *= 0.2;
   }
 
   /** Change d'orientation, sauf diagonale → axe voisin pendant DIAG_GRACE (touches en cours de relâche). */

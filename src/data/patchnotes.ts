@@ -40,6 +40,57 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-22-huttes',
+    date: '22 décembre 2026',
+    title: 'Des huttes à bâtir, et une course qui se pilote',
+    sections: [
+      {
+        title: 'Tes huttes',
+        items: [
+          'Le référent de chaque habitat vend deux huttes, contre des Baies, du bois et de la pierre. Chacune ajoute trois places au Repaire et loge trois Pokémon de plus dans l’habitat. On peut y entrer. Celles qui avaient poussé un peu partout, sur les chemins, ont disparu.',
+          'Les tipis de la Banquise et du camp s’ouvrent aussi : il y a du monde autour du feu.',
+          'Passe près d’un Pokémon : il arrive qu’il se tourne vers toi, sautille ou grogne dans son sommeil.',
+        ],
+        images: [
+          { src: '/game/patchnotes/huttes-dojo.webp', caption: 'Deux huttes au Tatami', kind: 'shot' },
+          { src: '/game/patchnotes/huttes-tipi.webp', caption: 'Dans un tipi de la Banquise', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'La course',
+        items: [
+          'Une vraie ligne de départ, toujours là, avec les cinq coureurs à l’échauffement. Place-toi dessus et appuie sur E.',
+          'On court avec de l’élan : la vitesse monte, retombe, et l’on tourne en courbe. Les boosts enchaînés s’ajoutent, et un Pokémon rapide va plus vite que les autres.',
+          'Les rivaux frappent moins et sont un peu moins vifs. Le grand tour ne fait plus qu’un tour. Un raccourci ne compte pas : il faut reprendre la piste là où on l’a quittée.',
+          'Chaque circuit paie une fois par run : Baies, Vieux Sous, et des Éclats de Champion à ta première victoire. Des Baies attendent aussi sur la piste. La fiche de Libégon explique chaque objet, carton rouge compris.',
+        ],
+        images: [{ src: '/game/patchnotes/huttes-ligne.webp', caption: 'La ligne de départ', kind: 'shot' }],
+      },
+      {
+        title: 'La mine, les grottes et la patinoire',
+        items: [
+          'Refermer une fouille ne la perd plus : la paroi t’attend, même après une run. La liste de ce que le filon peut cacher s’affiche dessous.',
+          'Descendre dans la mine coûte 10 Baies pour toute la run. La tombe, la grotte, l’arche, la Centrale et l’Envers coûtent 10 Baies à chaque entrée, une fois que tu y as gagné une première fois.',
+          'La patinoire devient un casse-tête : des blocs de glace arrêtent ta glissade. Pousse-les pour briser la gangue de quatre cristaux.',
+          'On voit enfin le jour au bout des grottes.',
+        ],
+        images: [
+          { src: '/game/patchnotes/huttes-patinoire.webp', caption: 'Pousse le bloc sur le cristal', kind: 'shot' },
+          { src: '/game/patchnotes/huttes-mine.webp', caption: 'Le jour, au bout de la mine', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'L’Acier et le Sanctuaire',
+        items: [
+          'Les rails ont des courbes, la forge s’installe à droite de la mine, et plus rien ne barre la route entre le dépôt et le pont de lave.',
+          'Le tapis roulant va d’une machine à l’autre. Frappe ce qui passe dessus : ça vole en éclats. Ça ne sert à rien.',
+          'Le Sanctuaire est plus grand, et l’on descend dans la tombe par les côtés aussi. La Centrale est un peu plus bas, les glaçons flottent dans l’eau, et les huttes ont leur ombre.',
+        ],
+        images: [{ src: '/game/patchnotes/huttes-tapis.webp', caption: 'Le tapis, pour se défouler', kind: 'shot' }],
+      },
+    ],
+  },
+  {
     id: '2026-12-22-piste',
     date: '22 décembre 2026',
     title: 'La piste est à vous, et Drattak se fâche',

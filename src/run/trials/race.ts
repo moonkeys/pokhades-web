@@ -5,7 +5,7 @@ import { dirFromVector } from '../../entities/actor';
 import type { InputSample } from '../../input/input';
 import { ESSENTIALS_SHEETS, TILE, VALLEY_ART } from '../../world/tiles';
 import { pixelMon } from '../../ui/rewardicons';
-import { CIRCUITS, drawTrack, trackOf, type Circuit, type Track } from '../circuits';
+import { CIRCUITS, drawTrack, START, trackOf, type Circuit, type Track } from '../circuits';
 import { blit, clamp, dist, drawIcon, Game, pick, rand, ring, type Pt, type View } from './kit';
 
 // La course de Libégon (22 décembre 2026, demande du joueur : « j'aimerais bien avoir un jeu de course […] tu vas faire le tour
@@ -22,14 +22,18 @@ import { blit, clamp, dist, drawIcon, Game, pick, rand, ring, type Pt, type View
 // (main.ts, campers), et ceux qui la traversaient n'existent plus ; chaque rival a sa couleur, au sol, sur sa tête, sur le
 // plan, au classement, et au bord de l'écran quand il en sort ; le peloton reste groupé jusqu'au dernier tiers ; les plaques
 // sont les panneaux à flèches des arènes d'Essentials ; neuf objets au lieu de cinq, l'aspiration et le départ lancé.
+//
+// Troisième passe, le même jour (« c'est trop dur », « l'inertie, on peut améliorer beaucoup », « tout disparaît d'un coup »,
+// « qu'est-ce qu'on gagne ? », « il faudrait une ligne de départ ») : on court avec de l'élan (Actor.glide) ; les rivaux sont
+// moins vifs et frappent moins ; les boosts s'enchaînent ; des Baies à ramasser ; le portique reste dressé, course ou pas.
 
 /** Les rivaux : l'espèce, son nom, son allure (part de la nôtre), son humeur (0 sage, 1 bagarreur), sa couleur. */
 const RIVALS = [
-  { id: 78, name: 'Galopa', pace: 1.14, temper: 0.15, color: '#ff8a3a' },
-  { id: 59, name: 'Arcanin', pace: 1.11, temper: 0.45, color: '#ff4a4a' },
-  { id: 310, name: 'Élecsprint', pace: 1.09, temper: 0.55, color: '#4ac8ff' },
-  { id: 128, name: 'Tauros', pace: 1.05, temper: 1, color: '#c98a52' },
-  { id: 111, name: 'Rhinocorne', pace: 1.02, temper: 0.7, color: '#b48aff' },
+  { id: 78, name: 'Galopa', pace: 1.07, temper: 0.15, color: '#ff8a3a' },
+  { id: 59, name: 'Arcanin', pace: 1.045, temper: 0.45, color: '#ff4a4a' },
+  { id: 310, name: 'Élecsprint', pace: 1.02, temper: 0.55, color: '#4ac8ff' },
+  { id: 128, name: 'Tauros', pace: 0.985, temper: 1, color: '#c98a52' },
+  { id: 111, name: 'Rhinocorne', pace: 0.95, temper: 0.7, color: '#b48aff' },
 ] as const;
 /** Leurs planches, chargées dès la fiche : sans ça, la grille de départ était vide le temps des trois tops. */
 export const warmRace = (): void => {
@@ -38,12 +42,16 @@ export const warmRace = (): void => {
 /** La couleur du nôtre. */
 const GOLD = '#ffd23a';
 /** Un coup, un piège, un choc : à l'arrêt un instant, puis à petite allure ; ensuite, un répit. */
-const STUN = 0.5;
-const SLOW = 1.4;
-const SLOWED = 0.52;
-const SAFE = 2.6;
+const STUN = 0.35;
+const SLOW = 1;
+const SLOWED = 0.62;
+const SAFE = 3.6;
 const HIT = 1.75;
 const PAD = { gear: 1.7, t: 1 } as const;
+/** Deux boosts coup sur coup s'ajoutent : le temps qu'a le suivant pour compter (s), ce que chacun ajoute, et combien au plus. */
+const CHAIN = { t: 2.6, gear: 0.09, max: 4 } as const;
+/** Un piège finit par s'enfoncer dans le sable (s). */
+const TRAP_LIFE = 25;
 const TURBO = { gear: 1.75, t: 1.9 } as const;
 const STAR = { gear: 1.35, t: 3.5 } as const;
 const SHIELD = 9;
@@ -63,17 +71,19 @@ const LOST = 7.5;
 const GONE = 12;
 
 type Item = 'turbo' | 'bouclier' | 'piege' | 'onde' | 'etoile' | 'boule' | 'ballon' | 'tempete' | 'echange';
-const ITEMS: Record<Item, { icon: string; label: string }> = {
-  turbo: { icon: 'XSPEED', label: 'Turbo' },
-  bouclier: { icon: 'XDEFENSE', label: 'Bouclier' },
-  piege: { icon: 'STICKYBARB', label: 'Pièges, trois derrière toi' },
-  onde: { icon: 'MAGNET', label: 'Onde, sur celui de devant' },
-  etoile: { icon: 'STARPIECE', label: 'Étoile, rien ne t’arrête' },
-  boule: { icon: 'IRONBALL', label: 'Boule de fer, droit devant' },
-  ballon: { icon: 'AIRBALLOON', label: 'Ballon, au-dessus de tout' },
-  tempete: { icon: 'SMOOTHROCK', label: 'Tempête, sur tous ceux de devant' },
-  echange: { icon: 'REDCARD', label: 'Échange de place avec celui de devant' },
+const ITEMS: Record<Item, { icon: string; label: string; does: string }> = {
+  turbo: { icon: 'XSPEED', label: 'Turbo', does: 'une grosse accélération' },
+  bouclier: { icon: 'XDEFENSE', label: 'Bouclier', does: 'arrête le prochain coup' },
+  piege: { icon: 'STICKYBARB', label: 'Pièges', does: 'trois derrière toi : qui marche dessus ralentit' },
+  onde: { icon: 'MAGNET', label: 'Onde', does: 'part ralentir celui de devant' },
+  etoile: { icon: 'STARPIECE', label: 'Étoile', does: 'plus vite, et rien ne t’arrête' },
+  boule: { icon: 'IRONBALL', label: 'Boule de fer', does: 'roule droit devant et renverse' },
+  ballon: { icon: 'AIRBALLOON', label: 'Ballon', does: 'tu passes au-dessus de tout' },
+  tempete: { icon: 'SMOOTHROCK', label: 'Tempête', does: 'ralentit tous ceux de devant' },
+  echange: { icon: 'REDCARD', label: 'Carton rouge', does: 'échange ta place avec celui de devant' },
 };
+/** La légende de la fiche (ui/trialcard.ts) : « t'as mis un carton rouge, je sais pas à quoi ça sert ». */
+export const RACE_ITEMS: readonly { icon: string; name: string; desc: string }[] = Object.values(ITEMS).map((i) => ({ icon: i.icon, name: i.label, desc: i.does }));
 
 interface Runner {
   a: Actor;
@@ -92,6 +102,9 @@ interface Runner {
   safe: number;
   boost: number;
   gear: number;
+  /** Combien de boosts à la suite, et ce qu'il reste pour enchaîner. */
+  chain: number;
+  chainT: number;
   shield: number;
   star: number;
   float: number;
@@ -115,6 +128,8 @@ export interface RaceResult {
   circuit: string;
   place: number;
   time: number;
+  /** Les Baies ramassées sur la piste. */
+  coins: number;
 }
 
 export class Course extends Game {
@@ -125,6 +140,8 @@ export class Course extends Game {
   private runners: Runner[] = [];
   private pads: { i: number; x: number; y: number; way: Pt; hot: number }[] = [];
   private boxes: (Pt & { off: number })[] = [];
+  private coins: (Pt & { got: boolean })[] = [];
+  private purse = 0;
   private traps: (Pt & { by: Runner; age: number })[] = [];
   private waves: { i: number; by: Runner; to: Runner }[] = [];
   private balls: { i: number; from: number; by: Runner; lane: number }[] = [];
@@ -178,6 +195,7 @@ export class Course extends Game {
     this.track = track;
     this.swam = player.canSwim;
     player.canSwim = false;
+    player.glide = { vx: 0, vy: 0, ax: 0, ay: 0 };
     // La grille : trois rangs de deux, derrière la ligne ; nous au dernier rang (il y a du monde à doubler).
     const slots = [[2, -1.1], [2, 1.1], [4, -1.1], [4, 1.1], [6, -1.1], [6, 1.1]] as const;
     const runner = (a: Actor, me: boolean, slot: number, o: { id: number; name: string; pace: number; temper: number; color: string }): Runner => {
@@ -187,7 +205,7 @@ export class Course extends Game {
       const from = me ? { x: a.x, y: a.y } : at;
       if (!me) [a.x, a.y, a.prevX, a.prevY] = [at.x, at.y, at.x, at.y];
       a.dir = 4;
-      return { a, me, id: o.id, name: o.name, color: o.color, pace: o.pace, temper: o.temper, at: -back, lane, laneT: 1, stun: 0, slow: 0, safe: 0, boost: 0, gear: 1, shield: 0, star: 0, float: 0, dust: 0, draft: 0, item: null, heldT: 0, swing: 0, windup: null, stuck: 0, done: 0, from };
+      return { a, me, id: o.id, name: o.name, color: o.color, pace: o.pace, temper: o.temper, at: -back, lane, laneT: 1, stun: 0, slow: 0, safe: 0, boost: 0, gear: 1, chain: 0, chainT: 0, shield: 0, star: 0, float: 0, dust: 0, draft: 0, item: null, heldT: 0, swing: 0, windup: null, stuck: 0, done: 0, from };
     };
     RIVALS.forEach((r, i) => {
       const a = this.cast(r.id, this.pt(0), 4, ['Walk', 'Sleep']);
@@ -201,7 +219,7 @@ export class Course extends Game {
   }
   /** Les panneaux à flèches et les Poké Balls à bonus. */
   private furnish(): void {
-    let [pad, box] = [14, 22];
+    let [pad, box, coin] = [14, 22, 30];
     for (let i = 10; i < this.n - 8; i++) {
       const [a, b] = [this.along(i), this.along(i + 6)];
       const straight = a.x * b.x + a.y * b.y > 0.86;
@@ -215,6 +233,11 @@ export class Course extends Game {
       } else if (i >= box && room >= 2) {
         for (const lane of [-1.6, 0, 1.6]) this.boxes.push({ ...this.side(i, lane), off: 0 });
         box = i + 30;
+      } else if (i >= coin && straight) {
+        // Un rang de quatre Baies, sur une file : de quoi choisir sa ligne.
+        const lane = room > 1 ? pick([-1.2, 0, 1.2]) : 0;
+        for (const k of [0, 2, 4, 6]) this.coins.push({ ...this.side(i + k, lane), got: false });
+        coin = i + Math.max(26, Math.round(this.n / 9));
       }
     }
     // (Deux Poké Balls au même endroit, quand le chemin est étroit : une seule.)
@@ -245,7 +268,18 @@ export class Course extends Game {
       if (u >= 1) [me.a.prevX, me.a.prevY, me.a.dir] = [to.x, to.y, 4];
       return;
     }
-    if (this.result) for (const r of this.runners) if (!r.me) this.run(r, dt);
+    // (On a fini, pas eux : ils arrivent l'un après l'autre, le classement suit.)
+    if (!this.result) return;
+    this.clock += dt;
+    for (const r of this.runners) {
+      if (r.me) {
+        r.a.gear = 1;
+        continue;
+      }
+      this.feel(r, dt);
+      this.run(r, dt);
+      this.follow(r);
+    }
   }
 
   step(dt: number, raw: InputSample): void {
@@ -253,6 +287,7 @@ export class Course extends Game {
     for (const p of this.pads) p.hot = Math.max(0, p.hot - dt * 2);
     for (const b of this.boxes) b.off = Math.max(0, b.off - dt);
     for (const t of this.traps) t.age += dt;
+    if (this.traps[0]?.age > TRAP_LIFE) this.traps.shift();
     for (const r of this.runners) {
       this.feel(r, dt);
       if (r.me) this.mine(r, dt, raw);
@@ -267,7 +302,7 @@ export class Course extends Game {
 
   /** Les états qui passent, et l'allure qu'ils donnent. */
   private feel(r: Runner, dt: number): void {
-    for (const k of ['stun', 'slow', 'safe', 'boost', 'shield', 'star', 'swing', 'float', 'dust'] as const) r[k] = Math.max(0, r[k] - dt);
+    for (const k of ['stun', 'slow', 'safe', 'boost', 'shield', 'star', 'swing', 'float', 'dust', 'chainT'] as const) r[k] = Math.max(0, r[k] - dt);
     if (r.stun > 0) r.a.gear = 0;
     else {
       let g = r.pace;
@@ -275,8 +310,9 @@ export class Course extends Game {
       else if (r.star > 0) g *= STAR.gear;
       else if (r.slow > 0) g *= SLOWED;
       else if (r.dust > 0) g *= 0.72;
-      // (Un Ronflex doit pouvoir gagner, et un Pikachu ne pas s'ennuyer : les rivaux suivent en partie la vitesse du nôtre.)
-      if (!r.me) g *= this.band(r) * (1 + ((this.me.pokemon?.speedMult ?? 1) - 1) * 0.7);
+      // (Un Ronflex doit pouvoir gagner ; mais un Pokémon rapide, ça se sent : « faire en sorte que la vitesse du Pokémon » compte.
+      // Les rivaux n'en suivent plus qu'un tiers.)
+      if (!r.me) g *= this.band(r) * (1 + ((this.me.pokemon?.speedMult ?? 1) - 1) * 0.35);
       r.a.gear = g;
     }
     // Le ballon l'emporte à une demi-case du sol, et le repose à la fin.
@@ -296,7 +332,7 @@ export class Course extends Game {
     // (Groupés : « on voit pas les autres Pokémon », ils filaient hors de l'écran dès le premier virage. Le dernier tiers est
     // à qui court le mieux.)
     const late = me.at > this.n * (this.circuit.laps - 0.35);
-    return late ? clamp(1 - (r.at - me.at) * 0.006, 0.88, 1.16) : clamp(1 - (r.at - me.at - 3) * 0.014, 0.76, 1.24);
+    return late ? clamp(1 - (r.at - me.at) * 0.007, 0.84, 1.1) : clamp(1 - (r.at - me.at - 2) * 0.015, 0.74, 1.18);
   }
 
   /** L'aspiration : à courir dans le dos d'un autre, on prend son élan pour le doubler. */
@@ -313,24 +349,39 @@ export class Course extends Game {
     }
     if ((r.draft += dt * (r.me ? 1 : 0.5)) < DRAFT.t) return;
     r.draft = 0;
-    [r.boost, r.gear] = [DRAFT.last, DRAFT.gear];
+    this.kick(r, DRAFT.last, DRAFT.gear);
     if (!r.me) return;
     this.say(r.a, 'Aspiration !', '#8ae0ff');
     moveSfx('flying', 'gust');
   }
 
+  /** Un boost ; coup sur coup, ils s'ajoutent (« faire en sorte que la vitesse se stack »). */
+  private kick(r: Runner, t: number, gear: number): void {
+    r.chain = r.chainT > 0 ? Math.min(CHAIN.max, r.chain + 1) : 0;
+    [r.boost, r.gear, r.chainT] = [t, gear + r.chain * CHAIN.gear, t + CHAIN.t];
+    if (r.me && r.chain) this.say(r.a, `Élan ×${r.chain + 1}`, '#ffd23a');
+  }
+
   private mine(r: Runner, dt: number, raw: InputSample): void {
+    // Le sens de la piste redresse un peu notre course, tant qu'on y est.
+    const g = r.a.glide;
+    if (g) {
+      const to = this.pt(r.at + 4);
+      const d = Math.max(0.01, dist(r.a, to));
+      const on = dist(r.a, this.pt(r.at)) < 3;
+      [g.ax, g.ay] = on ? [(to.x - r.a.x) / d, (to.y - r.a.y) / d] : [0, 0];
+    }
     // Le départ lancé : une touche juste au top.
     if (this.clock < JUMP && (raw.move >= 0 || raw.interact || raw.dash) && r.boost <= 0) {
-      [r.boost, r.gear] = [TURBO.t * 0.7, TURBO.gear];
+      this.kick(r, TURBO.t * 0.7, TURBO.gear);
       this.say(r.a, 'Départ lancé !', '#ffe27a');
       moveSfx('fire', 'flame-charge');
       return;
     }
     if (r.item) r.heldT += dt;
     if (r.stun > 0) this.ask = '';
-    else if (this.lost > 0.4) this.ask = 'Hors piste : suis la flèche, reprends où tu l’as quittée';
-    else this.ask = r.item ? `[E] ${ITEMS[r.item].label} · attaque : frapper` : 'Attaque ou dash : bouscule un rival · colle-toi derrière lui : aspiration';
+    else if (this.lost > 0.4) this.ask = 'Un raccourci ne compte pas : reprends la piste là où tu l’as quittée, suis la flèche';
+    else this.ask = r.item ? `[E] ${ITEMS[r.item].label} : ${ITEMS[r.item].does}` : 'Attaque ou dash : bouscule un rival · colle-toi derrière lui : aspiration';
     if (r.stun > 0) return;
     if (raw.interact && r.item) this.use(r);
     else if ((raw.move >= 0 || raw.interact) && r.swing <= 0) {
@@ -370,6 +421,7 @@ export class Course extends Game {
     r.boost = 0;
     r.windup = null;
     r.a.dashT = 0;
+    if (r.a.glide) [r.a.glide.vx, r.a.glide.vy] = [r.a.glide.vx * 0.25, r.a.glide.vy * 0.25];
     r.a.playAction(['Hurt'], 0);
     r.a.flash = { color: '#ffffff', t: 0.2, dur: 0.2, alpha: 0.9 };
     this.burst(r.a, ['#ffffff', '#ffd24a', '#ff8a3a'], 16, 1.2);
@@ -389,7 +441,7 @@ export class Course extends Game {
     r.heldT = 0;
     if (!r.me) return;
     sfx('loot');
-    this.say(r.a, ITEMS[r.item].label.split(',')[0], '#ffe27a');
+    this.say(r.a, ITEMS[r.item].label, '#ffe27a');
   }
   /** Celui qui le précède. */
   private ahead(r: Runner): Runner | undefined {
@@ -399,7 +451,7 @@ export class Course extends Game {
     const it = r.item!;
     r.item = null;
     if (it === 'turbo') {
-      [r.boost, r.gear] = [TURBO.t, TURBO.gear];
+      this.kick(r, TURBO.t, TURBO.gear);
       r.slow = 0;
       if (r.me) moveSfx('fire', 'flame-charge');
     } else if (it === 'bouclier') r.shield = SHIELD;
@@ -411,12 +463,13 @@ export class Course extends Game {
       const d = this.along(r.at);
       const p = { x: r.a.x - d.x * 1.3, y: r.a.y - d.y * 1.3 };
       // Trois en travers de la piste, là où il y a la place.
-      for (const k of [0, -1.5, 1.5]) {
+      // (Un rival n'en pose qu'un : « il y a des obstacles partout ».)
+      for (const k of r.me ? [0, -1.5, 1.5] : [0]) {
         const q = { x: p.x - d.y * k, y: p.y + d.x * k };
         if (this.open(q)) this.traps.push({ ...q, by: r, age: 0 });
         else if (!k) this.traps.push({ x: r.a.x, y: r.a.y, by: r, age: 0 });
       }
-      while (this.traps.length > 24) this.traps.shift();
+      while (this.traps.length > 10) this.traps.shift();
     } else if (it === 'ballon') {
       r.float = FLOAT;
       [r.boost, r.gear] = [FLOAT * 0.6, 1.25];
@@ -501,10 +554,10 @@ export class Course extends Game {
     }
     if (r.swing > 0 || this.clock < 3) return;
     const foe = this.reach(r);
-    if (!foe || foe.safe > 0 || Math.random() > dt * (0.5 + r.temper * 1.6)) return;
+    if (!foe || foe.safe > 0 || Math.random() > dt * (0.3 + r.temper) * (foe.me ? 0.6 : 1)) return;
     // (Il l'annonce : un « ! », le temps de s'écarter ou de frapper le premier.)
-    r.windup = { t: 0.42, on: foe };
-    r.swing = 5 - r.temper * 2;
+    r.windup = { t: 0.55, on: foe };
+    r.swing = 7 - r.temper * 2;
     a.dir = dirFromVector(foe.a.x - a.x, foe.a.y - a.y);
     if (!foe.me) return;
     this.say(a, '!', '#ff6a4a');
@@ -524,7 +577,7 @@ export class Course extends Game {
     r.done = this.clock;
     if (!r.me) return;
     const place = this.runners.filter((q) => q.done && q !== r).length + 1;
-    this.result = { circuit: this.circuit.id, place, time: this.clock };
+    this.result = { circuit: this.circuit.id, place, time: this.clock, coins: this.purse };
     this.verdict = place === 1 ? 'Victoire !' : `${place}e place`;
     if (place <= 3) this.s.score = this.s.sheet.goal;
     this.over = true;
@@ -535,7 +588,7 @@ export class Course extends Game {
     if (r.done) return;
     for (const p of this.pads) {
       if (Math.abs(p.x - r.a.x) > (p.way.x ? 2 : 1.5) || Math.abs(p.y - 0.2 - r.a.y) > (p.way.y ? 2 : 1.5) || r.boost > PAD.t * 0.7 || r.float > 0) continue;
-      [r.boost, r.gear] = [PAD.t, PAD.gear];
+      this.kick(r, PAD.t, PAD.gear);
       r.slow = 0;
       p.hot = 1;
       if (r.me) moveSfx('flying', 'gust');
@@ -547,6 +600,14 @@ export class Course extends Game {
         this.burst(b, ['#ff5a4a', '#ffffff'], 10);
         this.grant(r);
         break;
+      }
+    if (r.me)
+      for (const c of this.coins) {
+        if (c.got || dist(c, r.a) > 0.95) continue;
+        c.got = true;
+        this.purse++;
+        this.burst(c, ['#7ab8ff', '#ffffff'], 5, 0.7);
+        sfx('coin');
       }
     if (r.float > 0) return;
     const trap = this.traps.find((t) => (t.by !== r || t.age > 1.5) && dist(t, r.a) < 0.75);
@@ -600,6 +661,7 @@ export class Course extends Game {
   end(): void {
     const { player } = this.s;
     player.gear = 1;
+    player.glide = null;
     player.perch = 0;
     player.canSwim = this.swam;
     player.aloft = false;
@@ -616,15 +678,7 @@ export class Course extends Game {
     const px = (p: Pt) => [(p.x * TILE - camX) * k, (p.y * TILE - camY) * k] as const;
     const me = this.runners.find((r) => r.me);
     if (!me) return;
-    // La ligne : deux rangs de damier.
-    const line = this.pt(0);
-    const [lx, ly] = px({ x: line.x - 3, y: line.y - 0.25 });
-    const c = (TILE / 2) * k;
-    for (let i = 0; i < 12; i++)
-      for (const j of [0, 1]) {
-        b.fillStyle = (i + j) % 2 ? 'rgba(24,20,32,0.8)' : 'rgba(255,255,255,0.88)';
-        b.fillRect(Math.round(lx + i * c), Math.round(ly + j * c), Math.ceil(c), Math.ceil(c));
-      }
+    startLine(v);
     // Des chevrons disent où va la piste, devant nous.
     const chevron = (p: Pt, a: number, size: number, color: string) => {
       const [x, y] = px(p);
@@ -654,17 +708,15 @@ export class Course extends Game {
       // Chacun son disque de couleur : on sait qui est qui d'un coup d'œil.
       disc(v, r.a, r.color, r.me ? 0.72 : 0.64);
       if (r.draft > 0.15 && r.me) ring(v, r.a.x, r.a.y, 0.95, '#8ae0ff', 1, clamp(r.draft / DRAFT.t, 0, 1));
-      if (r.windup?.on.me) ring(v, r.a.x, r.a.y, HIT, 'rgba(255,80,60,0.85)', 1, 1 - r.windup.t / 0.42);
+      if (r.windup?.on.me) ring(v, r.a.x, r.a.y, HIT, 'rgba(255,80,60,0.85)', 1, 1 - r.windup.t / 0.55);
     }
   }
   things(): { y: number; draw(v: View): void }[] {
     if (!this.n) return [];
-    const line = this.pt(0);
-    // Le portique de bois du jeu, sur la ligne : on passe dessous.
-    const gate = VALLEY_ART.gate;
     const shown = (p: Pt) => dist(p, this.me) < 30;
     return [
-      { y: line.y + 0.4, draw: (v) => blit(v, this.s.atlas, gate, line.x, line.y + 0.4, 0, 1.5) },
+      { y: START.y + 0.4, draw: (v) => startGate(v, this.s.atlas, this.me) },
+      ...this.coins.filter((p) => !p.got && shown(p)).map((p) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'ORANBERRY', p.x, p.y, 0.1 + 0.08 * Math.sin(this.t * 4 + p.y), 0.75) })),
       ...this.boxes.filter((p) => p.off <= 0 && shown(p)).map((p) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'POKEBALL', p.x, p.y, 0.18 + 0.1 * Math.sin(this.t * 4 + p.x), 0.9) })),
       ...this.traps.filter(shown).map((p) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'STICKYBARB', p.x, p.y, 0, 0.85) })),
       ...this.balls.map((o) => ({ p: this.pt(o.i), o })).filter(({ p }) => shown(p)).map(({ p }) => ({ y: p.y, draw: (v: View) => drawIcon(v, 'IRONBALL', p.x, p.y, 0.1 + 0.18 * Math.abs(Math.sin(this.t * 16)), 1.2) })),
@@ -820,6 +872,23 @@ export class Course extends Game {
       g.stroke();
     }
   }
+}
+
+/** La ligne de départ : trois rangs de damier, bordés de blanc. Elle est là même quand on ne court pas. */
+export function startLine({ b, camX, camY, k }: View): void {
+  const [x, y] = [Math.round(((START.x - 3) * TILE - camX) * k), Math.round(((START.y - 0.5) * TILE - camY) * k)];
+  const c = (TILE / 2) * k;
+  b.fillStyle = 'rgba(255,255,255,0.88)';
+  b.fillRect(x, y - 2 * k, 12 * c, 3 * c + 4 * k);
+  b.fillStyle = 'rgba(24,20,32,0.88)';
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) b.fillRect(x + i * c, y + j * c, c, c);
+}
+/** Le portique, dessus ; il s'efface quand on est derrière lui (« là, le portail, il gêne »). */
+export function startGate(v: View, atlas: CanvasImageSource, me: Pt): void {
+  const behind = Math.abs(me.x - START.x) < 3.4 && me.y < START.y + 0.6 && me.y > START.y - 3.8;
+  v.b.globalAlpha = behind ? 0.35 : 1;
+  blit(v, atlas, VALLEY_ART.gate, START.x, START.y + 0.4, 0, 1.5);
+  v.b.globalAlpha = 1;
 }
 
 /** Un disque de couleur sous les pieds, cerclé de sombre. */

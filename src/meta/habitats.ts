@@ -84,6 +84,17 @@ export const HABITAT_LEVELS = 2;
 /** Ce que coûte le prochain habitat, quand `built` le sont déjà : un peu plus à chaque fois. */
 export const habitatCost = (built: number): Cost => ({ wood: 8 + 2 * built, stone: 6 + 2 * built, food: 4 + 2 * built });
 
+/**
+ * Les huttes (22 décembre 2026, demande du joueur : « il faudrait faire en sorte que tu puisses acheter des huttes au Pokémon, et
+ * ça ajoute le nombre de places […] tu ajoutes des huttes dans un biome, et ça permet d'avoir plus de place tout simplement ») :
+ * le référent d'un habitat en vend deux. Chacune loge HUT_ROOM libérés de plus, dans l'habitat comme au Repaire, et l'on y
+ * entre. Le prix monte avec le nombre de huttes du Repaire entier.
+ */
+export const HUTS_MAX = 2;
+export const HUT_ROOM = 3;
+export const hutCount = (huts: Partial<Record<PokeType, number>> = {}): number => Object.values(huts).reduce((n, v) => n + (v ?? 0), 0);
+export const hutPrice = (owned: number): { baies: number; cost: Cost } => ({ baies: 40 + 5 * owned, cost: { wood: 4 + Math.floor(owned / 3), stone: 2 + Math.floor(owned / 4) } });
+
 const TYPE_TABLE: Record<string, readonly string[]> = TYPES;
 
 /** Les types d'une espèce (ou d'une forme), d'après sa fiche ; vide si le projet ne l'a pas. */

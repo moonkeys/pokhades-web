@@ -1,5 +1,5 @@
 import { sfx } from '../audio/audio';
-import { BOARD_H, BOARD_W, MINE_IRON, MINE_ITEMS, SEAMS, type SeamKind } from '../data/mining';
+import { BOARD_H, BOARD_W, FOSSILS, MINE_IRON, MINE_ITEMS, SEAMS, TREASURES, type MinePlaced as Placed, type MineWall, type SeamKind } from '../data/mining';
 import { hint } from './hints';
 
 // La fouille (21 décembre 2026, demande du joueur : « débloquer des Pokémon fossiles… tu as tout ce qu'il faut pour le
@@ -9,21 +9,20 @@ import { hint } from './hints';
 // Au bout de 49 coups, elle s'effondre : on garde ce qui est entièrement dégagé. Le fer ne se casse pas.
 //
 // Clavier : flèches (ou ZQSD) pour viser, Entrée, Espace ou E pour frapper, Maj ou F pour changer d'outil, Échap pour
-// partir. Souris : on vise en survolant, on frappe en cliquant, on change d'outil en cliquant dessus.
+// refermer. Souris : on vise en survolant, on frappe en cliquant, on change d'outil en cliquant dessus.
 
 const SHEETS = ['bg', 'cracks', 'cursor', 'hits', 'irons', 'items', 'tiles', 'toolicons', 'tools'] as const;
 type Sheet = (typeof SHEETS)[number];
 const HIT_FRAME = 0.05;
 /** L'outil à l'image : planche, décalage ([1, 0] : levé ; [0, 2] : frappé). */
 const TOOL_POSITIONS = [[1, 0], [1, 1], [1, 1], [0, 0], [0, 0], [0, 2], [0, 2], [0, 0], [0, 0], [0, 2], [0, 2]] as const;
-const COLLAPSE = 49;
+export const COLLAPSE = 49;
 
-interface Placed {
-  i: number;
-  x: number;
-  y: number;
-  found?: boolean;
-  flash?: number;
+/** Ce qui entoure une fouille : la paroi à reprendre, où la ranger après chaque coup, et quoi faire quand on referme avant la fin. */
+export interface Dig {
+  wall?: MineWall;
+  keep(wall: MineWall): void;
+  later(): void;
 }
 
 export class MiningScreen {
@@ -31,6 +30,9 @@ export class MiningScreen {
   private readonly canvas: HTMLCanvasElement;
   private readonly g: CanvasRenderingContext2D;
   private readonly note: HTMLElement;
+  private readonly loot: HTMLElement;
+  private dig: Dig | null = null;
+  private kind: SeamKind = 'fossil';
   private readonly img = new Map<Sheet, HTMLImageElement>();
   private layers: number[] = [];
   private items: Placed[] = [];
@@ -65,8 +67,13 @@ export class MiningScreen {
     this.g.imageSmoothingEnabled = false;
     const foot = document.createElement('small');
     foot.className = 'talk-hint';
-    foot.textContent = hint('Flèches : viser · Entrée ou E : frapper · Maj ou F : pioche ou marteau · Échap : partir', 'Touche une case pour frapper, un outil pour le prendre');
-    card.append(head, this.canvas, foot);
+    foot.textContent = hint('Flèches : viser · Entrée ou E : frapper · Maj ou F : pioche ou marteau · Échap : refermer, la paroi t’attend', 'Touche une case pour frapper, un outil pour le prendre, à côté pour refermer');
+    this.loot = document.createElement('div');
+    this.loot.className = 'mining-loot';
+    card.append(head, this.canvas, this.loot, foot);
+    this.root.addEventListener('mousedown', (e) => {
+      if (e.target === this.root) this.pause();
+    });
     this.root.append(card);
     parent.append(this.root);
     for (const s of SHEETS) {
@@ -99,22 +106,32 @@ export class MiningScreen {
     return !this.root.hidden;
   }
 
-  /** Une paroi neuve ; `done` reçoit ce qu'on a dégagé en entier. `kind` : le filon, qui dit ce qu'on y trouve le plus. */
-  show(done: (found: string[]) => void, kind: SeamKind): void {
+  /**
+   * Une paroi, neuve ou reprise (`dig.wall`) ; `done` reçoit ce qu'on a dégagé en entier. `kind` : le filon, qui dit ce qu'on y
+   * trouve le plus. (Refermer la perdait : « tu fermes le truc de fossile et […] ça casse tout, il faudrait pas », 22 décembre
+   * 2026. Elle se range maintenant après chaque coup.)
+   */
+  show(done: (found: string[]) => void, kind: SeamKind, dig: Dig): void {
     this.done = done;
-    this.layers = Array.from({ length: BOARD_W * BOARD_H }, () => {
-      const r = Math.random() * 100;
-      return r < 10 ? 2 : r < 25 ? 3 : r < 60 ? 4 : r < 85 ? 5 : 6;
-    });
-    this.items = [];
-    this.irons = [];
-    this.spread(kind);
+    this.dig = dig;
+    this.kind = kind;
+    const was = dig.wall;
+    if (was) {
+      this.layers = [...was.layers];
+      this.items = was.items.map((p) => ({ ...p }));
+      this.irons = was.irons.map((p) => ({ ...p }));
+    } else {
+      this.carve(kind);
+    }
     this.cursor = 58;
     this.mode = 0;
-    this.hits = 0;
+    this.hits = was?.hits ?? 0;
     this.anim = this.end = null;
     this.root.hidden = false;
-    this.say(`Quelque chose brille dans la paroi ! ${this.items.length} objets repérés.`);
+    const left = this.items.filter((p) => !p.found).length;
+    this.say(was ? `Tu reprends la paroi : ${left} objet${left > 1 ? 's' : ''} encore cachés, ${Math.max(0, COLLAPSE - this.hits)} coups avant qu’elle cède.` : `Quelque chose brille dans la paroi ! ${left} objets repérés.`);
+    this.list();
+    this.save();
     sfx('minePing');
     this.last = performance.now();
     cancelAnimationFrame(this.raf);
@@ -126,6 +143,42 @@ export class MiningScreen {
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+  private carve(kind: SeamKind): void {
+    this.layers = Array.from({ length: BOARD_W * BOARD_H }, () => {
+      const r = Math.random() * 100;
+      return r < 10 ? 2 : r < 25 ? 3 : r < 60 ? 4 : r < 85 ? 5 : 6;
+    });
+    this.items = [];
+    this.irons = [];
+    this.spread(kind);
+  }
+  private save(): void {
+    this.dig?.keep({ layers: [...this.layers], items: this.items.map(({ i, x, y, found }) => ({ i, x, y, ...(found && { found }) })), irons: this.irons.map(({ i, x, y }) => ({ i, x, y })), hits: this.hits });
+  }
+  /**
+   * Ce que ce filon peut cacher, du plus courant au plus rare (« est-ce qu'on est censé voir ce qu'on peut avoir ? », 22 décembre
+   * 2026) ; ce qu'on y a dégagé se coche.
+   */
+  private list(): void {
+    const odds = new Map<string, number>();
+    for (const i of MINE_ITEMS) odds.set(i[0], (odds.get(i[0]) ?? 0) + i[1] * SEAMS[this.kind].rich(i[0]));
+    const got = new Set(this.items.filter((p) => p.found).map((p) => MINE_ITEMS[p.i][0]));
+    const label = document.createElement('span');
+    label.className = 'tc-label';
+    label.textContent = 'CE FILON PEUT CACHER';
+    this.loot.replaceChildren(
+      label,
+      ...[...odds].sort((a, b) => b[1] - a[1]).map(([id]) => {
+        const chip = document.createElement('span');
+        chip.className = got.has(id) ? 'got' : '';
+        const img = document.createElement('img');
+        img.src = `/game/assets/essentials/items/${id}.png`;
+        img.alt = '';
+        chip.append(img, FOSSILS[id]?.name ?? TREASURES[id]?.name ?? id);
+        return chip;
+      }),
+    );
   }
 
   private say(text: string): void {
@@ -227,7 +280,9 @@ export class MiningScreen {
     if (fresh.length) {
       sfx('mineRevealFull');
       this.say(`${fresh.length > 1 ? 'Deux objets dégagés' : 'Un objet dégagé'} ! ${this.items.filter((p) => !p.found).length || 'Plus rien'} à trouver.`);
+      this.list();
     } else if (onItem) sfx('mineReveal');
+    this.save();
   }
   private bare(p: Placed): boolean {
     const [, , , , w, , pat] = MINE_ITEMS[p.i];
@@ -269,7 +324,16 @@ export class MiningScreen {
     this.close();
     cb?.(found);
   }
+  /** On referme sans finir : la paroi reste là, on la reprendra. (Déjà en train de céder : elle va au bout.) */
+  private pause(): void {
+    if (this.root.hidden || this.end) return;
+    const { dig } = this;
+    this.close();
+    sfx('menuClose');
+    dig?.later();
+  }
   private close(): void {
+    this.dig = null;
     this.root.hidden = true;
     cancelAnimationFrame(this.raf);
     this.done = null;
@@ -281,7 +345,7 @@ export class MiningScreen {
     e.preventDefault();
     if (this.end) return;
     const c = e.code;
-    if (c === 'Escape') return this.finish();
+    if (c === 'Escape') return this.pause();
     if (this.anim) return;
     if (c === 'ArrowUp' || c === 'KeyW') this.move(0, -1);
     else if (c === 'ArrowDown' || c === 'KeyS') this.move(0, 1);

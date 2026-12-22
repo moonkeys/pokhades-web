@@ -79,6 +79,22 @@ export const TREASURES: Readonly<Record<string, { name: string; baies: number; m
   BLUESHARD: { name: 'Tesson Bleu', baies: 15 },
 };
 
+/** Un objet ou un fer dans la paroi : son rang dans sa table, son coin. */
+export interface MinePlaced {
+  i: number;
+  x: number;
+  y: number;
+  found?: boolean;
+  flash?: number;
+}
+/** Une paroi entamée, telle qu'on la retrouve (Save.mine.open). */
+export interface MineWall {
+  layers: number[];
+  items: MinePlaced[];
+  irons: MinePlaced[];
+  hits: number;
+}
+
 /** Les planches d'Essentials (Graphics/UI/Mining), servies sous assets/essentials/mining/. */
 export const MINING_SHEETS = ['bg', 'cracks', 'cursor', 'hits', 'irons', 'items', 'tiles', 'toolicons', 'tools'] as const;
 /** Les icônes des objets qu'on en rapporte (Graphics/Items). */

@@ -2157,6 +2157,31 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
 
+## Des huttes à acheter, la fouille gardée, la course avec de l'élan (22 décembre 2026, sixième retour)
+
+Retour du joueur : « les huttes, tu les as mises à des endroits random », « il faudrait que tu puisses acheter des huttes au Pokémon, et ça
+ajoute le nombre de places », « tu fermes le truc de fossile, ça casse tout », « la sortie des grottes est chelou », « payer des Baies pour
+entrer », « c'est un peu sec, l'accélération », « tout disparaît d'un coup », « qu'est-ce qu'on gagne ? ».
+
+- **Les huttes** (`HUT_LOTS`, valley.ts) : deux emplacements choisis à la main par habitat, réservés d'avance (le décor semé ne bouge pas
+  quand on en achète une). Le référent les vend (`hutOffer`, `buildHut`, main.ts ; `hutPrice`, meta/habitats.ts) ; `Save.huts`. Chacune vaut
+  `HUT_ROOM` places dans `capacity` et autant d'habitants de plus dans `settle`. Façade : `HOUSE_FRONTS` (world/houses.ts) dès qu'elle
+  existe, sinon une hutte du jeu (`frontOf`). Les tipis du décor s'ouvrent (`TENTS`, huts.ts ; `tentRoom`, trialrooms.ts).
+- **Les ombres** : `SpriteDef.cast` (la silhouette couchée, cuite avec le sol, `castOf`, renderer.ts) ; `sink` enfonce les glaçons.
+- **La fouille** (`ui/mining.ts`) se range après chaque coup dans `Save.mine.open`, et se reprend, même une run plus tard. La liste de ce que
+  le filon peut cacher est sous la paroi.
+- **Les entrées** : `FEE` Baies, à chaque fois pour les salles et l'Envers une fois la première victoire acquise, une fois par run pour la mine.
+- **Les sorties de grotte** : plus d'arche au bout du couloir, le jour y entre (`drawDaylight`, render/marker.ts).
+- **La course** : `Actor.glide` (l'élan, les virages en courbe, la piste qui redresse un peu) ; boosts qui s'enchaînent (`CHAIN`) ; rivaux
+  moins vifs ; le grand tour en un tour ; la ligne et le portique restent (`startLine`, `startGate`), les coureurs s'échauffent
+  (`ValleyHome.crew`) ; fondu au départ et à l'arrivée, puis la fiche de Libégon avec les gains (`raceDone`, `RACE_PAY`) ; légende des objets.
+- **La patinoire** (`Glace`, works.ts) : des blocs à pousser, quatre cristaux pris dans une gangue, un bloc en face de chacun.
+- **L'Acier** : courbes des rails (`WorldMap.bends`, `paintBend`), forge à droite de la mine, bric-à-brac à casser sur le tapis (`JUNK`,
+  railway.ts), passage libre jusqu'au pont. **Le Psy** gagne deux terrasses, et l'on entre dans la tombe par les côtés.
+- **Les réactions** : `Camp.greet`, quand on passe près d'un habitant.
+- Essayé sous `?debug` avec des robots : celui qui ne fait que suivre la piste finit 1er, 2e et 3e (6e, 2e et 3e avant) ; les gangues se
+  brisent toutes ; `unreached` et `traps` vides avec les 36 huttes bâties.
+
 ## La piste vidée, la Centrale sur la barrière, le wagonnet et le duel en trois temps (22 décembre 2026, cinquième retour)
 
 Retour du joueur après la course : « on voit pas les autres Pokémon », « le truc de boost, c'est pas top le design », « plus

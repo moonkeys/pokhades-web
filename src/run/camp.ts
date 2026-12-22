@@ -12,7 +12,7 @@ import type { BuildingId } from '../meta/catalog';
 import { GARDEN, GARDEN_PLOTS, MATERIALS, NECTARS, nectarFor } from '../meta/crafting';
 import type { Save } from '../meta/save';
 import type { Projector } from '../render/combatfx';
-import { HABITATS, homeType, typesOf, type PokeType } from '../meta/habitats';
+import { HABITATS, homeType, HUT_ROOM, typesOf, type PokeType } from '../meta/habitats';
 import { CAMP_ATELIER_GLADE, CAMP_EAST_GLADE, CAMP_GLADE, CAMP_LAKE, CAMP_X, cleanThin, clearAreas, heightAt, useGrid, type Pocket, type WorldMap } from '../world/generate';
 import { BAR, CAMP_PROPS, CAMPFIRE, EXTRA, FENCES, LAMP, LANE, PLAZA_TILES, PROPS, TILE, TOWN_DECOR, TREES, URN_GLOW, URNS, type SpriteDef, type Tile } from '../world/tiles';
 import { Gossip, type Chatty } from './gossip';
@@ -20,6 +20,7 @@ import { live, newHabit, newTrip, walkTo, type Habit, type Trip } from './habits
 import { Placer, type Spot } from './placement';
 import { drawDummy } from './shop';
 import { LEAGUE_GATE } from './run';
+import { START } from './circuits';
 import { buildValley, smoothLane, VALLEY_LANDING, valleyZone, type Bed as Nest, type ValleyHome } from './valley';
 import { MH as PLAN_H, MW as PLAN_W, paintPlan, type Region } from '../ui/worldplan';
 
@@ -265,6 +266,8 @@ const FOUND = ['!!', 'Oh non. Tu m’as vu.', 'Comment tu as su ?', 'J’étais 
 /** Portée d'un poste (on parle à son gardien ou on s'approche de l'arche) et d'un Pokémon à qui parler. */
 const POST_REACH = 2.4;
 const TALK_REACH = 2;
+/** D'où un habitant remarque notre passage : plus loin que d'où l'on lui parle. */
+const GREET_REACH = 3.2;
 /** Portée de l'urne d'un habitat (depuis le devant de l'urne). */
 const URN_REACH = 1.3;
 /** À cette distance (cases) d'un nid libre, on peut s'y nicher. */
@@ -480,6 +483,8 @@ interface Talker extends Chatty {
   talk: number;
   bubble: HTMLElement;
   bubbleT: number;
+  /** Dans combien de temps il pourra de nouveau réagir à notre passage (`greet`). */
+  greetT?: number;
   /** S'entraîne sur ce mannequin (ou, `rock`, taille ce rocher à la carrière). */
   dummy?: { x: number; y: number; hitT: number; trainT: number; rock?: boolean };
   /** Porteur d'eau : du puits (arrêt 0) à une maison et retour, le seau plein à l'aller. */
@@ -595,6 +600,10 @@ export class Camp {
   plant: Spot | null = null;
   /** Les portes des huttes de la forêt : on y entre (main.ts, `enterHut`). */
   huts: readonly Spot[] = [];
+  /** Les portes des maisons d'habitat (run/valley.ts, `houses`). */
+  houses: readonly (Spot & { type: PokeType })[] = [];
+  /** Les tipis du décor, où l'on entre aussi (world/huts.ts, TENTS) ; `cold` : à la Banquise. */
+  tents: (Spot & { cold: boolean })[] = [];
   /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts). */
   pen: { x: number; y: number; w: number; h: number; gate: Spot } | null = null;
   /** Les arbres à baies du potager de la ferme (valley.ts, berryPatch), et leurs planches d'Essentials. */
@@ -708,6 +717,8 @@ export class Camp {
     this.belt = null;
     this.wires = [];
     this.huts = [];
+    this.houses = [];
+    this.tents = [];
     this.cave = null;
     this.pen = null;
     this.orchard = [];
@@ -747,7 +758,7 @@ export class Camp {
     world: WorldMap,
     built: readonly BuildingId[],
     unlocked: readonly number[] = [],
-    craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten' | 'habitats' | 'habitatLures' | 'materials'>> = { garden: [], nectar: null, candidates: [] },
+    craft: Pick<Save, 'garden' | 'nectar' | 'candidates'> & Partial<Pick<Save, 'visited' | 'beaten' | 'habitats' | 'huts' | 'habitatLures' | 'materials'>> = { garden: [], nectar: null, candidates: [] },
     shiny: readonly number[] = [],
   ): void {
     this.clear();
@@ -772,6 +783,7 @@ export class Camp {
     world.objects = world.objects.filter((o) => !isWater(Math.floor(o.x / TILE), Math.floor((o.y - 1) / TILE)));
     /** Pose un décor dont le pied est en (x, y) (en cases) ; sa base bloque `trunk` cases, sur `depth` px de haut. */
     const put = (sp: SpriteDef, x: number, y: number, blocks = true) => {
+      if (sp === CAMP_PROPS.tepee) this.tents.push({ x, y, cold: valleyZone(x, y) === 'ice' });
       world.objects.push({ sprite: sp, x: Math.round(x * TILE), y: Math.round(y * TILE), fades: false });
       place.take({ x, y });
       if (!blocks || sp.trunk <= 0) return;
@@ -968,7 +980,7 @@ export class Camp {
     // ── Le vallon des habitats (8 décembre 2026, meta/habitats.ts) ──
     // Ses sentiers et sa promenade sont un chemin de terre ; chaque habitat bâti y a sa parcelle et le
     // décor de son type, pris au tileset et à Essentials. Les libérés du type s'y installent (plus bas).
-    const valleyHomes = buildValley(world, craft.habitats ?? [], { put, place });
+    const valleyHomes = buildValley(world, craft.habitats ?? [], { put, place, huts: craft.huts });
     this.valleySpots = valleyHomes.map((h) => ({ x: h.floor.x, y: h.floor.y, name: h.habitat.name, type: h.habitat.type }));
     for (const h of valleyHomes) {
       if (!h.urn) continue;
@@ -1532,6 +1544,11 @@ export class Camp {
     this.belt = valleyHomes.find((h) => h.belt)?.belt ?? null;
     this.wires = valleyHomes.flatMap((h) => h.wires ?? []);
     this.huts = valleyHomes.find((h) => h.huts)?.huts ?? [];
+    this.houses = valleyHomes.flatMap((h) => (h.houses ?? []).map((at) => ({ ...at, type: h.habitat.type })));
+    // (Un tipi vendu comme hutte ouvre sur la maison de son habitat.)
+    this.tents = this.tents.filter((t) => !this.houses.some((h) => Math.hypot(h.x - t.x, h.y - t.y) < 1));
+    // Les coureurs, à l'échauffement de part et d'autre de la ligne (22 décembre 2026 : « une ligne de départ, pour donner envie »).
+    for (const c of valleyHomes.flatMap((h) => h.crew ?? [])) this.talk(c.id, c, c.dir, ['Idle'], [c.says]);
     this.pen = valleyHomes.find((h) => h.pen)?.pen ?? null;
     this.orchard = (valleyHomes.find((h) => h.orchard)?.orchard ?? []).map((t, i) => ({ ...t, phase: (i * 0.37) % 1 }));
     for (const { berry } of this.orchard)
@@ -1585,7 +1602,8 @@ export class Camp {
     const fits = (k: number, home: ValleyHome) => !housed.has(k) && !isFerryman(k) && (!AQUATIC.has(unlocked[k]) || Boolean(home.pond));
     const settle = (home: ValleyHome, yes: (id: number) => boolean) => {
       let n = 0;
-      for (let k = unlocked.length - 1; k >= 0 && n < HABITAT_DWELLERS; k--) {
+      const most = HABITAT_DWELLERS + HUT_ROOM * (craft.huts?.[home.habitat.type] ?? 0);
+      for (let k = unlocked.length - 1; k >= 0 && n < most; k--) {
         if (!fits(k, home) || !yes(unlocked[k])) continue;
         housed.set(k, home);
         n++;
@@ -1908,7 +1926,9 @@ export class Camp {
     // Celui à qui l'on parle déjà garde la main un peu plus loin : le repère ne saute pas
     // d'un voisin à l'autre au bord de la portée.
     const dist = (n: Post | Talker) => {
-      const d = Math.hypot(player.x - n.actor.x, player.y - n.actor.y);
+      let d = Math.hypot(player.x - n.actor.x, player.y - n.actor.y);
+      // (Se tenir sur la ligne suffit pour qu'il propose la course.)
+      if ('station' in n && n.station === 'trial' && trialType(n.arg) === 'ground' && Math.abs(player.x - START.x) < 2.8) d = Math.min(d, Math.abs(player.y - START.y) + 0.8);
       // (L'arche ne compte plus pour Dracolosse : on part en la passant, sans lui parler.)
       return d;
     };
@@ -2006,6 +2026,7 @@ export class Camp {
           f.wash.scrubT = 1 + Math.random();
         }
       }
+      this.greet(f, dt, player, near);
       f.bubbleT -= dt;
       f.bubble.classList.toggle('open', f.bubbleT > 0);
       const m = f.dummy;
@@ -2055,6 +2076,27 @@ export class Camp {
       near.bubbleT = 3.5;
       if (!near.dummy) near.actor.playAction(['Hop'], 0);
     }
+  }
+
+  /**
+   * Quand on passe tout près, certains réagissent (22 décembre 2026, demande du joueur : « certains Pokémon, quand tu te rapproches
+   * d'eux, ils ont une petite interaction, ça pourrait être cool ») : ils se tournent, sautillent, et une petite humeur leur monte
+   * au-dessus de la tête. Un dormeur grogne sans se réveiller. Une fois, puis il nous a assez vus un moment.
+   */
+  private greet(f: Talker, dt: number, player: Actor, near: Post | Talker | null): void {
+    f.greetT = (f.greetT ?? Math.random() * 2) - dt;
+    if (f.greetT > 0 || f === near || f.bubbleT > 0 || f.dummy || f.actor.hidden || f.actor.veil < 0.5 || this.quiet) return;
+    if (Math.hypot(player.x - f.actor.x, player.y - f.actor.y) > GREET_REACH) return;
+    f.greetT = 18 + Math.random() * 20;
+    if (Math.random() < 0.35) return;
+    const asleep = Boolean(f.bed);
+    const mood = asleep ? ['Zzz…', 'Mmh…'] : player.dashT > 0 ? ['!', '!?'] : ['♪', '♥', '!', '☺', '?'];
+    f.bubble.textContent = mood[Math.floor(Math.random() * mood.length)];
+    f.bubble.classList.add('aside');
+    f.bubbleT = 1.5;
+    if (asleep) return;
+    f.actor.dir = dirFromVector(player.x - f.actor.x, player.y - f.actor.y);
+    f.actor.playAction(['Hop'], 0);
   }
 
   private fill(line: string): string {
@@ -2537,7 +2579,7 @@ export class Camp {
     if (!this.active) return [];
     const out: { x: number; y: number }[] = [];
     if (this.dig) out.push({ x: this.dig.x, y: this.dig.y - 2.2 });
-    for (const h of this.huts) out.push({ x: h.x, y: h.y - 1.4 });
+    for (const h of [...this.huts, ...this.houses, ...this.tents]) out.push({ x: h.x, y: h.y - 1.4 });
     return out;
   }
 

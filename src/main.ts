@@ -28,11 +28,11 @@ import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
 import { Flock } from './run/flock';
 import { Railway } from './run/railway';
 import { HabitatTrial, inRoom } from './run/habitattrial';
-import { CIRCUITS, drawTrack, lapOf, trackOf } from './run/circuits';
-import { warmRace, type RaceResult } from './run/trials/race';
+import { CIRCUITS, drawTrack, START, lapOf, trackOf } from './run/circuits';
+import { RACE_ITEMS, startGate, startLine, warmRace, type RaceResult } from './run/trials/race';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
-import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
+import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, canAfford, heldItem, teamSlots, type ResourceId } from './meta/catalog';
 import { addMon, capacity, exile, grantAlly, grantChampion, isFull, isShiny, level, loadSave, markSeen, onSaveWritten, monName, ownedSpecies, ownsSpecies, recordDefeat, resetSave, roster, shinyRecruit, speciesOf, startLevel, welcomeMon, writeSave } from './meta/save';
 import { baseOf, canBeShiny, rollShiny } from './meta/shiny';
 import { applyTraits, natureText } from './meta/mons';
@@ -40,7 +40,7 @@ import { quest, questEvent, type QuestEvent, contractEvent, contractText } from 
 import { leagueOpen, noteBoon, readyFeats } from './meta/feats';
 import { busy, mission, rewardText, tick as tickMissions } from './meta/missions';
 import { MATERIALS, NECTARS, NECTAR_ROOMS, materialName, nectarFor, tickCraft } from './meta/crafting';
-import { HABITATS, isHabitat, typesOf, type PokeType } from './meta/habitats';
+import { HABITATS, HUTS_MAX, HUT_ROOM, hutCount, hutPrice, isHabitat, typesOf, type PokeType } from './meta/habitats';
 import { campNews, fresh as freshNews, markSeen as markNewsSeen } from './meta/news';
 import { BossPreview } from './ui/bosspreview';
 import { RunSummary } from './ui/runsummary';
@@ -141,8 +141,9 @@ import { generate, landReachable, type WorldMap, type WorldObject } from './worl
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
 import { decorateArena, decorateTemple, craterRoom, dojoRoom, underRoom } from './world/arena';
-import { DARK_SIDE, fieldRoom, hutRoom, mineRoom, plantRoom, rockRoom, skyRoom, tombRoom } from './world/trialrooms';
-import { HUTS, HUT_FLOOR } from './world/huts';
+import { DARK_SIDE, fieldRoom, hutRoom, mineRoom, plantRoom, rockRoom, skyRoom, tentRoom, tombRoom } from './world/trialrooms';
+import { HUTS, HUT_FLOOR, TENTS } from './world/huts';
+import { HOUSES } from './world/houses';
 import { Visit } from './run/visit';
 import { blit, drawIcon } from './run/trials/kit';
 import { CAVE, CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
@@ -2839,7 +2840,7 @@ async function boot(): Promise<void> {
         // portail et tu rentres dedans ». La porte est ouverte : on y marche, gateUpdate.)
         t
           ? {
-              label: 'J’y vais',
+              label: feeOf('ghost') ? `J’y vais (${FEE} Baies l’entrée)` : 'J’y vais',
               pick: () => {
                 input.flush();
                 ghostArmed = true;
@@ -2847,6 +2848,7 @@ async function boot(): Promise<void> {
               },
             }
           : { label: 'Rattraper les feux follets', pick: startWisps },
+        ...hutOption('ghost'),
         { label: 'Pas maintenant', pick: () => input.flush() },
       ],
       () => input.flush(),
@@ -2857,6 +2859,56 @@ async function boot(): Promise<void> {
             ...(t.wins ? [] : [{ icon: NECTARS['nectar-odd'].icon, label: 'Un Nectar Étrange', desc: 'Au premier retour.' }]),
           ],
     );
+  };
+  /**
+   * Une hutte de plus dans un habitat (22 décembre 2026, demande du joueur : « tu puisses acheter des huttes au Pokémon, et ça
+   * ajoute le nombre de places ») : son référent la vend (meta/habitats.ts, hutPrice), elle se pose sur son terrain à elle
+   * (run/valley.ts, HUT_LOTS), et loge HUT_ROOM libérés de plus.
+   */
+  const hutOffer = (type: PokeType) => {
+    const had = save.huts[type] ?? 0;
+    if (hostCamp || had >= HUTS_MAX || !save.habitats.includes(type)) return null;
+    const { baies, cost } = hutPrice(hutCount(save.huts));
+    const price = [`${baies} Baies`, ...RESOURCE_IDS.flatMap((r) => (cost[r] ? [`${cost[r]} ${RESOURCES[r].name}`] : []))].join(', ');
+    return { had, baies, cost, price, ok: save.baies >= baies && canAfford(save.resources, cost) };
+  };
+  const buildHut = (type: PokeType) => {
+    input.flush();
+    const o = hutOffer(type);
+    if (!o?.ok || onTrial() || mode !== 'camp') return sfx('buzzer');
+    save.baies -= o.baies;
+    for (const r of RESOURCE_IDS) save.resources[r] -= o.cost[r] ?? 0;
+    save.huts[type] = o.had + 1;
+    writeSave(save);
+    sfx('buy');
+    backToCamp({ x: player.x, y: player.y, dir: player.dir });
+    runHud.notify({ title: 'Une hutte de plus', text: `${HUT_ROOM} places de plus au Repaire. Suis la flèche : on peut y entrer.`, art: TRIAL_NPCS[type], color: 'var(--yel)' });
+  };
+  const hutOption = (type: PokeType) => {
+    const o = hutOffer(type);
+    return o ? [{ label: `Bâtir une hutte (+${HUT_ROOM} places) : ${o.price}`, pick: () => buildHut(type), ...(!o.ok && { disabled: 'Il te manque de quoi la payer.' }) }] : [];
+  };
+  /**
+   * L'entrée d'une grotte ou d'un portail (22 décembre 2026, demande du joueur : « pour entrer dans les grottes ou pour le
+   * portail, faudrait payer des Baies, ça éviterait que les gens le fassent tout le temps »). La première victoire se joue
+   * gratis : on ne ferme pas la porte à qui n'a encore rien gagné.
+   */
+  const FEE = 10;
+  const feeOf = (type: PokeType) => (save.trials[type]?.wins ? FEE : 0);
+  const payFee = (type: PokeType, title: string): boolean => {
+    const fee = feeOf(type);
+    if (save.baies < fee) {
+      runHud.notify({ title, text: `L’entrée coûte ${fee} Baies, et tu en as ${save.baies}. Une run, et tu reviens.`, art: TRIAL_NPCS[type], color: 'var(--ink)' });
+      sfx('buzzer');
+      return false;
+    }
+    if (fee) {
+      save.baies -= fee;
+      writeSave(save);
+      sfx('buy');
+      runHud.toast(`Entrée payée : ${fee} Baies`);
+    }
+    return true;
   };
   const meetDojoMaster = () => {
     const t = save.trials.fighting;
@@ -2872,6 +2924,7 @@ async function boot(): Promise<void> {
       text,
       [
         { label: 'Entrer dans le dojo', pick: startDojo },
+        ...hutOption('fighting'),
         { label: 'Pas maintenant', pick: () => input.flush() },
       ],
       () => input.flush(),
@@ -2905,7 +2958,7 @@ async function boot(): Promise<void> {
     done: ({ type, won, left, score, time, quality, race }) => {
       const s = TRIAL_SHEETS[type];
       const art = TRIAL_NPCS[type];
-      if (type === 'ground') return raceDone(race, quality);
+      if (type === 'ground') return raceDone(race);
       const count = `${score} ${s.unit[score > 1 ? 1 : 0]}`;
       if (left) return runHud.notify({ title: s.title, text: `Tu t’arrêtes là. ${s.who} t’attend : reviens quand tu veux.`, art, color: 'var(--ink)' });
       if (!won) return runHud.notify({ title: s.title, text: `${count} sur ${s.goal}. ${s.who} t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
@@ -2920,21 +2973,66 @@ async function boot(): Promise<void> {
   const flock = new Flock();
   const railway = new Railway(atlas);
   /** Une course finie (run/trials/race.ts) : chaque circuit garde sa meilleure place et son meilleur temps. */
-  const raceDone = (race: RaceResult | undefined, quality: number) => {
+  /**
+   * Ce que paie une course (22 décembre 2026, retour du joueur : « du coup, qu'est-ce qu'on gagne ? Il faut gagner des trucs ») :
+   * chaque circuit paie une fois par run, plus à la première place ; hors du podium, rien, et le lot attend toujours ; la toute première
+   * victoire d'un circuit, des Éclats de Champion. Les Baies ramassées sur la piste s'y ajoutent.
+   */
+  const RACE_PAY = { baies: [60, 40, 25], mat: [3, 2, 1], shards: 3 } as const;
+  let podium: (() => void) | null = null;
+  const raceDone = (race: RaceResult | undefined) => {
     const s = TRIAL_SHEETS.ground;
     const art = TRIAL_NPCS.ground;
     if (!race) return runHud.notify({ title: s.title, text: `Course arrêtée. ${s.who} t’attend sur la ligne.`, art, color: 'var(--ink)' });
     const name = CIRCUITS.find((c) => c.id === race.circuit)?.name ?? s.title;
     const old = save.races[race.circuit];
     const time = Math.round(race.time * 10) / 10;
-    save.races[race.circuit] = { place: Math.min(race.place, old?.place ?? 9), time: Math.min(time, old?.time ?? Infinity) };
+    const owed = old?.paid !== save.runs;
+    const gains: { icon: string; label: string; desc?: string }[] = [];
+    const top = race.place <= 3;
+    if (owed && top) {
+      const baies = RACE_PAY.baies[race.place - 1] + race.coins;
+      save.baies += baies;
+      gains.push({ icon: 'ORANBERRY', label: `${baies} Baies`, desc: race.coins ? `Dont ${race.coins} ramassée${race.coins > 1 ? 's' : ''} sur la piste.` : undefined });
+      const n = RACE_PAY.mat[race.place - 1] ?? 0;
+      if (n) {
+        save.materials[s.mat] = (save.materials[s.mat] ?? 0) + n;
+        gains.push({ icon: MATERIALS[s.mat].icon, label: `${n} ${MATERIALS[s.mat].name}`, desc: s.from });
+      }
+    }
+    if (race.place === 1 && old?.place !== 1) {
+      save.shards += RACE_PAY.shards;
+      gains.push({ icon: SHARDS.icon, label: `${RACE_PAY.shards} Éclats de Champion`, desc: `Première victoire : ${name}.` });
+    }
+    const t = (save.trials.ground ??= { best: 0, wins: 0, paid: -1 });
+    const first = top && t.wins === 0;
+    if (top) t.wins++;
+    if (top) t.paid = save.runs;
+    const nectar = first ? nectarFor('ground') : null;
+    if (nectar) {
+      save.materials[nectar] = (save.materials[nectar] ?? 0) + 1;
+      gains.push({ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À poser dans l’urne du désert.' });
+    }
+    save.races[race.circuit] = { place: Math.min(race.place, old?.place ?? 9), time: Math.min(time, old?.time ?? Infinity), paid: top ? save.runs : old?.paid };
     writeSave(save);
-    const rank = race.place === 1 ? 'Premier' : `${race.place}e`;
-    runHud.notify({ title: old && time < old.time ? 'Record !' : name, text: `${rank} en ${trialClock(time)}.${race.place > 3 ? ' Il faut finir dans les trois premiers pour être payé.' : ''}`, art, color: race.place <= 3 ? 'var(--yel)' : 'var(--ink)' });
-    if (race.place > 3) return;
-    const paid = { baies: 15 + Math.round(quality * 25), mat: s.mat, n: 1 + Math.round(quality * 2), from: s.from };
-    if (trialWon('ground', 0, () => false, { who: s.who, record: '', ...paid })) backToCamp({ x: player.x, y: player.y, dir: player.dir });
+    if (first) backToCamp({ x: player.x, y: player.y, dir: player.dir });
     else refreshNews();
+    const record = old && time < old.time;
+    const rank = race.place === 1 ? 'Premier' : `${race.place}e`;
+    const word = race.place === 1 ? 'Personne ne t’a vu passer, à part moi.' : top ? 'Sur le podium. La première place n’est pas loin.' : 'Il faut être dans les trois premiers pour gagner le lot, et il t’attend toujours.';
+    // (Une fois le fondu levé : « tu réapparais directement devant Libégon, un truc chelou ».)
+    podium = () =>
+      talkScreen.show(
+        art,
+        s.who,
+        `${rank} en ${trialClock(time)} sur ${name}${record ? ', ton record' : ''}. ${word}${owed ? '' : ' Ce circuit t’a déjà payé pour cette run ; les autres, peut-être pas.'}`,
+        [
+          { label: 'Courir encore', pick: () => meetHabitatKeeper('ground') },
+          { label: 'Merci', pick: () => input.flush() },
+        ],
+        () => input.flush(),
+        gains.length ? gains : undefined,
+      );
   };
   /** Les circuits qu'on peut courir aujourd'hui, avec leur plan (la fiche de Libégon). */
   let planned: { world: WorldMap; plan: HTMLCanvasElement } | null = null;
@@ -2954,7 +3052,7 @@ async function boot(): Promise<void> {
       drawTrack(g, track, S, '#ff5a3a');
       const r = save.races[c.id];
       const len = Math.round((lapOf(track) * c.laps) / 10) * 10;
-      return [{ id: c.id, name: c.name, desc: `${c.via}. ${c.laps} tour${c.laps > 1 ? 's' : ''}, ${len} m`, time: c.time, record: r ? `${r.place === 1 ? '1er' : `${r.place}e`} · ${trialClock(r.time)}` : 'Jamais couru', map }];
+      return [{ id: c.id, name: c.name, desc: `${c.via}. ${c.laps} tour${c.laps > 1 ? 's' : ''}, ${len} m`, time: c.time, record: `${r ? `${r.place === 1 ? '1er' : `${r.place}e`} · ${trialClock(r.time)}` : 'Jamais couru'} · ${r?.paid === save.runs ? 'déjà payé pour cette run' : 'à gagner'}`, map }];
     });
   };
   const startHabitatTrial = (type: HabitatGame, circuit = '') => {
@@ -2987,6 +3085,7 @@ async function boot(): Promise<void> {
     const choices = type === 'ground' ? raceChoices() : undefined;
     if (choices && !choices.length) return runHud.notify({ title: s.title, text: 'La piste est coupée : il manque trop d’habitats pour en faire le tour.', art: TRIAL_NPCS.ground, color: 'var(--ink)' });
     if (choices) warmRace();
+    const hut = inside ? null : hutOffer(type);
     const back = choices ? Object.keys(save.races).length > 0 : !!t?.wins;
     trialCard.show(
       {
@@ -3003,13 +3102,22 @@ async function boot(): Promise<void> {
         choices,
         // (Le record garde les secondes d'avance : le meilleur temps, c'est la durée moins elles.)
         record: t?.wins ? `Meilleur temps : ${trialClock(Math.max(0, s.time - t.best))}${paid ? ' · plus rien à gagner avant ta prochaine run' : ''}` : '',
-        rewards: paid
+        rewards: choices
+          ? [
+              { icon: 'ORANBERRY', label: `1er ${RACE_PAY.baies[0]} · 2e ${RACE_PAY.baies[1]} · 3e ${RACE_PAY.baies[2]} Baies`, desc: 'Et celles de la piste. Chaque circuit paie une fois par run.' },
+              { icon: mat.icon, label: `${mat.name}, jusqu’à ${RACE_PAY.mat[0]}`, desc: 'Pour les trois premiers.' },
+              { icon: SHARDS.icon, label: `${RACE_PAY.shards} Éclats de Champion`, desc: 'À ta première victoire sur chaque circuit.' },
+              ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'Au premier podium.' }]),
+            ]
+          : paid
           ? []
           : [
-              { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: choices ? 'Bien plus à la première place. Une fois par run.' : 'Plus tu finis vite, plus il y en a. Une fois par run.' },
+              { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: 'Plus tu finis vite, plus il y en a. Une fois par run.' },
               ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
             ],
-        start: inside ? 'Continuer' : type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : type === 'rock' ? 'Ouvrir la grotte' : s.start,
+        start: inside ? 'Continuer' : (type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : type === 'rock' ? 'Ouvrir la grotte' : s.start) + (inRoom(type) && gateSpot(type) && feeOf(type) ? ` · ${FEE} Baies` : ''),
+        legend: type === 'ground' ? RACE_ITEMS : undefined,
+        extra: hut ? { label: `Une hutte de plus ici : +${HUT_ROOM} places`, desc: `${hut.price} · déjà ${hut.had} sur ${HUTS_MAX}`, no: hut.ok ? undefined : `Il te manque de quoi payer : ${hut.price}`, act: () => buildHut(type) } : undefined,
         leave: inside
           ? {
               label: 'Remonter au vallon',
@@ -3041,6 +3149,7 @@ async function boot(): Promise<void> {
     const at = gateSpot(type);
     // (Sans case où l'ouvrir, comme avant : on part tout de suite.)
     if (!at) return startHabitatTrial(type);
+    if (gate?.type !== type && !payFee(type, TRIAL_SHEETS[type].title)) return;
     gate = { type, x: at.x, y: at.y, open: 0 };
     sfx('ability');
     combat.addShake(0.2);
@@ -3067,7 +3176,7 @@ async function boot(): Promise<void> {
         title: 'La fouille de la Mine de fer',
         color: typeColor('steel'),
         goal: 'Choisis un filon, et dégage ses trésors.',
-        steps: ['La pioche creuse une case ; le marteau tape plus large, mais fissure la paroi deux fois plus.', 'Un trésor ne compte que dégagé en entier. Le fer gris ne se casse pas.', 'Au bout de 49 coups, la paroi s’effondre : tu gardes ce qui est sorti.'],
+        steps: ['La pioche creuse une case ; le marteau tape plus large, mais fissure la paroi deux fois plus.', 'Un trésor ne compte que dégagé en entier. Le fer gris ne se casse pas.', 'Au bout de 49 coups, la paroi s’effondre : tu gardes ce qui est sorti. Referme quand tu veux, elle t’attend.'],
         time: 0,
         limit: ['FILONS', `${Math.max(0, left)} / ${DIGS}`],
         hearts: 0,
@@ -3076,9 +3185,9 @@ async function boot(): Promise<void> {
           { icon: 'HELIXFOSSIL', label: 'Des fossiles', desc: 'Le premier de chaque sorte réveille son Pokémon au Repaire.' },
           { icon: 'HEARTSCALE', label: 'Des pierres et des écailles', desc: 'Revendues en Baies.' },
         ] : [],
-        start: visit.active || left <= 0 ? 'D’accord' : 'Entrer dans la mine',
+        start: visit.active ? 'D’accord' : `Entrer dans la mine${mined().paid ? '' : ` · ${FEE} Baies`}`,
       },
-      () => (visit.active || left <= 0 ? input.flush() : enterMine()),
+      () => (visit.active ? input.flush() : enterMine()),
       () => input.flush(),
     );
   };
@@ -3087,25 +3196,39 @@ async function boot(): Promise<void> {
    * lance le jeu direct », « tu rentres dans la grotte et après t'as plein d'endroits où tu choisis ») : six filons, l'icône de
    * ce qu'on y trouve au-dessus ; trois à fouiller par run. Galeking et les siens y piochent.
    */
-  const mined = () => (save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0, seams: [] }));
+  const mined = () => (save.mine?.run === save.runs ? save.mine : (save.mine = { run: save.runs, walls: 0, seams: [], open: save.mine?.open }));
   const enterMine = () => {
     if (onTrial() || duel || hostCamp || mode !== 'camp' || !trialAlone('La Mine de fer', 306)) return;
     input.flush();
+    // (Payée une fois, on entre et sort toute la run.)
+    if (!mined().paid) {
+      if (save.baies < FEE) {
+        sfx('buzzer');
+        return runHud.notify({ title: 'La Mine de fer', text: `La descente coûte ${FEE} Baies, et tu en as ${save.baies}. Une run, et tu reviens.`, art: 306, color: 'var(--ink)' });
+      }
+      save.baies -= FEE;
+      mined().paid = true;
+      writeSave(save);
+      sfx('buy');
+      runHud.toast(`Descente payée : ${FEE} Baies, pour toute la run`);
+    }
     visit.start(() => {
       const { world: room, seams, exit } = mineRoom();
-      const spent = (n: number) => mined().seams?.includes(n) ?? false;
+      const begun = (n: number) => !!mined().open?.[n];
+      const spent = (n: number) => !begun(n) && (mined().seams?.includes(n) ?? false);
       return {
         title: 'La Mine de fer',
         room,
         music: 'grotte',
         exit,
+        day: { x: room.hub.x, y: 38, half: 2 },
         folk: [
           { id: 306, x: room.hub.x + 3.6, y: room.hub.y + 1.2, name: 'Galeking', says: 'digger' },
           { id: 74, x: 14.8, y: 13.4, name: 'Racaillou', says: 'Les tessons, c’est par là. Rouges, bleus, verts. Moi je mange les gris.' },
           { id: 50, x: 31.6, y: 10.4, name: 'Taupiqueur', says: 'J’ai touché un os ! Un gros ! Il y en a plein, derrière cette paroi.' },
           { id: 304, x: 44.2, y: 29.6, name: 'Galekid', says: 'Quand je serai grand, j’aurai un marteau aussi gros que la paroi.' },
         ],
-        spots: () => seams.flatMap((s, n) => (spent(n) ? [] : [{ x: s.x, y: s.y + 0.6, r: 1.7, label: `Fouiller : ${SEAMS[s.kind].name.toLowerCase()}`, act: () => openWall(n, s.kind) }])),
+        spots: () => seams.flatMap((s, n) => (spent(n) ? [] : [{ x: s.x, y: s.y + 0.6, r: 1.7, label: `${begun(n) ? 'Reprendre la fouille' : 'Fouiller'} : ${SEAMS[s.kind].name.toLowerCase()}`, act: () => openWall(n, s.kind) }])),
         things: (t) =>
           seams.map((s, n) => ({
             y: s.y,
@@ -3121,11 +3244,32 @@ async function boot(): Promise<void> {
   const openWall = (n: number, kind: SeamKind) => {
     input.flush();
     const m = mined();
-    if (m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Assez pioché pour cette fois. Les filons se rempliront pendant ta prochaine run.', art: 306, color: 'var(--ink)' });
-    m.walls++;
-    (m.seams ??= []).push(n);
-    writeSave(save);
-    mining.show(dug, kind);
+    const wall = m.open?.[n];
+    if (!wall && m.walls >= DIGS) return runHud.notify({ title: 'La Mine de fer', text: 'Assez pioché pour cette fois. Les filons se rempliront pendant ta prochaine run.', art: 306, color: 'var(--ink)' });
+    if (!wall) {
+      m.walls++;
+      (m.seams ??= []).push(n);
+    }
+    // (La paroi se range après chaque coup : refermer, ou quitter le jeu, ne la perd plus.)
+    mining.show(
+      (found) => {
+        delete m.open?.[n];
+        writeSave(save);
+        dug(found);
+      },
+      kind,
+      {
+        wall,
+        keep: (w) => {
+          (m.open ??= {})[n] = w;
+          writeSave(save);
+        },
+        later: () => {
+          input.flush();
+          runHud.toast('La paroi t’attend : reprends-la quand tu veux');
+        },
+      },
+    );
   };
   /** Une hutte de la forêt (world/huts.ts) : on y entre par sa porte. */
   const enterHut = (n: number) => {
@@ -3147,16 +3291,42 @@ async function boot(): Promise<void> {
       talkScreen.show(f.id, f.name, f.says, [{ label: 'Bonne journée', pick: () => input.flush() }], () => input.flush());
     },
   });
+  /** La maison d'un habitat, aux meubles de son type (world/houses.ts) : même porte, même salle qu'une hutte. */
+  const enterHouse = (type: PokeType) => {
+    const hut = HOUSES[type];
+    if (!hut || onTrial() || duel || hostCamp || mode !== 'camp' || !trialAlone(hut.title, 12)) return;
+    input.flush();
+    visit.start(() => {
+      const room = hutRoom(hut);
+      return { title: hut.title, room, music: 'camp', exit: { x: room.spawn.x, y: room.spawn.y + 2.1 }, folk: [] };
+    });
+  };
+  /** Un tipi du décor (world/huts.ts, TENTS). */
+  const enterTent = (n: number) => {
+    const { cold } = camp.tents[n];
+    const kin = camp.tents.filter((t) => t.cold === cold);
+    const list = TENTS[cold ? 'ice' : 'camp'];
+    const tent = list[kin.indexOf(camp.tents[n]) % list.length];
+    if (onTrial() || duel || hostCamp || mode !== 'camp' || !trialAlone(tent.title, 12)) return;
+    input.flush();
+    visit.start(() => {
+      const room = tentRoom(tent);
+      return { title: tent.title, room, music: 'camp', exit: { x: room.spawn.x, y: room.spawn.y + 2.1 }, folk: tent.folk.map((f) => ({ ...f, x: f.x + room.hub.x, y: f.y + room.hub.y })) };
+    });
+  };
   /** On passe une porte en marchant vers elle : longer la hutte ne fait pas entrer. */
   let hutLast = -1;
   const hutUpdate = () => {
-    const n = camp.huts.findIndex((h) => Math.hypot(player.x - h.x, player.y - h.y) < 1.7);
+    const doors = [...camp.huts, ...camp.houses, ...camp.tents];
+    const n = doors.findIndex((h) => Math.hypot(player.x - h.x, player.y - h.y) < 1.7);
     if (n < 0) return void (hutLast = -1);
-    const h = camp.huts[n];
+    const h = doors[n];
     const up = player.dir >= 3 && player.dir <= 5 && player.moving;
     if (n === hutLast || !up || Math.abs(player.x - h.x) > 0.7 || player.y > h.y + 1.25) return;
     hutLast = n;
-    enterHut(n);
+    if (n < camp.huts.length) enterHut(n);
+    else if (n < camp.huts.length + camp.houses.length) enterHouse(camp.houses[n - camp.huts.length].type);
+    else enterTent(n - camp.huts.length - camp.houses.length);
   };
   const digUpdate = () => {
     const at = camp.dig;
@@ -3167,7 +3337,7 @@ async function boot(): Promise<void> {
     // (On l'annonce en approchant : rien d'autre ne dit qu'on y entre.)
     if (far < 5 && !digHinted) {
       digHinted = true;
-      runHud.toast('La Mine de fer : entre, et choisis ton filon', 'FOSSILES');
+      runHud.toast(`La Mine de fer : entre, et choisis ton filon${mined().paid ? '' : ` (${FEE} Baies pour la run)`}`, 'FOSSILES');
     } else if (far > 9) digHinted = false;
     if (!inside) {
       if (far > 2.2) digArmed = true;
@@ -3207,6 +3377,12 @@ async function boot(): Promise<void> {
   const gateUpdate = (dt: number) => {
     if (mode !== 'camp' || !camp.active) return void (gate = null);
     if (onTrial() || paused()) return;
+    if (podium) {
+      if (habitatTrial.fade > 0) return;
+      const show = podium;
+      podium = null;
+      return show();
+    }
     digUpdate();
     hutUpdate();
     // (Ses pieds et le fond barrent : on bute contre la porte, et c'est là qu'on passe.)
@@ -3215,6 +3391,7 @@ async function boot(): Promise<void> {
       const at = Math.abs(player.x - portal.x) < 1.3 && player.y < portal.y + 0.9 && player.y > portal.y - 1;
       if (at && ghostArmed) {
         ghostArmed = false;
+        if (!payFee('ghost', 'L’Envers')) return;
         return startGhost();
       }
       if (Math.hypot(player.x - portal.x, player.y - portal.y) > 2.5) ghostArmed = true;
@@ -3228,7 +3405,7 @@ async function boot(): Promise<void> {
       g.type === 'dark'
         ? Math.abs(player.x - g.x) < 1.1 && player.y < g.y + 0.4 && player.y > g.y - 2.5
         : g.type === 'psychic'
-          ? Math.abs(player.x - g.x) < 1.4 && player.y < g.y + 0.2 && player.y > g.y - 2.6
+          ? Math.abs(player.x - g.x) < 2.2 && player.y < g.y + 0.6 && player.y > g.y - 2.6
           : Math.abs(player.x - g.x) < 1.2 && player.y < g.y + 1.6 && player.y > g.y - 1;
     if (!inside) return;
     gate = null;
@@ -3246,9 +3423,15 @@ async function boot(): Promise<void> {
    * portail d'Ectoplasma, l'entrée qu'un référent vient d'ouvrir), une bulle au-dessus des référents qu'on voit venir.
    */
   const hintExtras = (time: number) => {
-    if (mode !== 'camp' || onTrial()) return [];
+    if (mode !== 'camp') return [];
     type Extra = { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void };
     const out: Extra[] = [];
+    // La ligne de départ, tant que le désert est bâti. (Pendant la course, c'est elle qui la dessine.)
+    if (camp.active && !habitatTrial.touring && camp.keeper('ground')) {
+      out.push({ y: -Infinity, draw: (b, camX, camY, k) => startLine({ b, camX, camY, k }) });
+      out.push({ y: (START.y + 0.4) * TILE, draw: (b, camX, camY, k) => startGate({ b, camX, camY, k }, atlas, player) });
+    }
+    if (onTrial()) return out;
     const doors: { x: number; y: number }[] = [...camp.entrances()];
     if (gate) doors.push({ x: gate.x, y: gate.y - (gate.type === 'dark' ? 2.6 : gate.type === 'psychic' ? 3.2 : gate.type === 'electric' ? 2.2 : 1.8) });
     if (camp.portal && save.trials.ghost && !hostCamp) doors.push({ x: camp.portal.x, y: camp.portal.y - 3.4 });
@@ -3274,6 +3457,7 @@ async function boot(): Promise<void> {
       text,
       [
         { label: 'Réveiller le volcan', pick: startEruption },
+        ...hutOption('fire'),
         { label: 'Pas maintenant', pick: () => input.flush() },
       ],
       () => input.flush(),

@@ -4,7 +4,7 @@ import { hash2 } from '../core/rng';
 import type { Actor } from '../entities/actor';
 import type { Options } from '../ui/options';
 import { blobTile, useGrid, type AmbientZone, type WorldMap, type WorldObject } from '../world/generate';
-import { BLOB, FOUNTAIN, SEA, TILE, type Blob, type SpriteDef, type Tile } from '../world/tiles';
+import { BLOB, FOUNTAIN, SEA, TILE, VALLEY_ART, type Blob, type SpriteDef, type Tile } from '../world/tiles';
 import type { FieldFx } from './fieldfx';
 import { SLOWMO_TIME, type AimPlan, type Combat } from '../combat/combat';
 import type { RoomDirector } from '../run/room';
@@ -428,6 +428,7 @@ export class Renderer {
     this.blendSoils(g, world, biome.path?.blob);
     if (world.paving.length) this.drawPaving(g, world, put);
     for (const d of world.decals) put(d.tile, d.x, d.y);
+    for (const b of world.bends ?? []) this.paintBend(g, b);
     // Parois des plateaux posés en décor (les falaises du vallon, run/camp.ts) : comme au second étage
     // des plateaux (plus bas), la bande « paroi » de leur tuile de rebord, une case de plus par paroi.
     for (const f of world.faces ?? []) {
@@ -466,6 +467,10 @@ export class Renderer {
     }
     for (const st of world.stairs) g.drawImage(st.rows === 2 ? this.stairsTall : this.stairs, st.x * TILE, st.y * TILE);
     if (world.cliff) this.shadeElevation(g, world);
+    for (const o of world.objects) {
+      const c = this.castOf(o.sprite);
+      if (c) g.drawImage(c.canvas, Math.round(o.x - o.sprite.rect[2] / 2) - c.pad, Math.round(o.y - o.sprite.foot));
+    }
     // Les fleurs ne sont plus cuites : elles ondulent, cf. draw().
     this.ground = canvas;
     this.animFrom = -1;
@@ -695,12 +700,7 @@ export class Renderer {
    * y tombent est assombri, comme s'il passait dans l'ombre du bâtiment.
    */
   private buildShadowMask(world: WorldMap): Uint8Array {
-    if (!this.atlasPixels) {
-      const src = this.tileset as HTMLCanvasElement;
-      this.atlasW = src.width;
-      this.atlasPixels = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
-    }
-    const d = this.atlasPixels;
+    const d = this.pixels();
     const mw = world.w * TILE;
     const mh = world.h * TILE;
     const mask = new Uint8Array(mw * mh);
@@ -722,8 +722,86 @@ export class Renderer {
         }
       }
     }
+    for (const o of world.objects) {
+      const c = this.castOf(o.sprite);
+      if (!c) continue;
+      const [ox, oy] = [Math.round(o.x - o.sprite.rect[2] / 2) - c.pad, Math.round(o.y - o.sprite.foot)];
+      for (let i = 0; i < c.dark.length; i++) {
+        const [wx, wy] = [ox + (i % c.canvas.width), oy + Math.floor(i / c.canvas.width)];
+        if (c.dark[i] && wx >= 0 && wy >= 0 && wx < mw && wy < mh) mask[wy * mw + wx] = 1;
+      }
+    }
     this.shadowW = mw;
     return mask;
+  }
+  private pixels(): Uint8ClampedArray {
+    if (!this.atlasPixels) {
+      const src = this.tileset as HTMLCanvasElement;
+      this.atlasW = src.width;
+      this.atlasPixels = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
+    }
+    return this.atlasPixels;
+  }
+  private readonly casts = new Map<SpriteDef, { canvas: HTMLCanvasElement; dark: Uint8Array; pad: number } | null>();
+  /**
+   * L'ombre d'un décor qui n'en a pas (22 décembre 2026, retour du joueur : « il manque les ombres […] je compare le tipi par
+   * exemple avec la hutte que tu as créée et il n'y a pas l'ombre »). Comme celles que le tileset peint : un gris plat, sans
+   * dégradé, qui déborde à droite de la silhouette et arrondit sous le pied. Au pixel de la planche, cuite avec le sol.
+   */
+  private castOf(sp: SpriteDef): { canvas: HTMLCanvasElement; dark: Uint8Array; pad: number } | null {
+    if (!sp.cast) return null;
+    let hit = this.casts.get(sp);
+    if (hit !== undefined) return hit;
+    const d = this.pixels();
+    const [sx, sy, sw, sh] = sp.rect;
+    const pad = 4;
+    const [w, h] = [sw + pad * 2 + 6, Math.max(sh, sp.foot) + sp.cast + 2];
+    const dark = new Uint8Array(w * h);
+    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < sw && y < sh && d[((sy + y) * this.atlasW + sx + x) * 4 + 3] > 128;
+    // La largeur de sa base : un arbre a l'ombre de sa ramure, pas de son tronc.
+    let [left, right] = [sw, 0];
+    for (let y = Math.floor(sh * 0.35); y < sh; y++) for (let x = 0; x < sw; x++) if (solid(x, y)) [left, right] = [Math.min(left, x), Math.max(right, x)];
+    const [cx, cy, rx] = [(left + right) / 2 + 2, sp.foot - sp.cast * 0.35, (right - left) / 2 + 1];
+    const slide = Math.min(6, Math.round(sp.cast / 2) + 1);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const px = x - pad;
+        const flat = ((px - cx) / rx) ** 2 + ((y - cy) / (sp.cast * 1.15)) ** 2 < 1;
+        const side = y > sp.foot - sh * 0.5 && y < sp.foot && solid(px - slide, y - 2);
+        if (flat || side) dark[y * w + x] = 1;
+      }
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [w, h];
+    const img = new ImageData(w, h);
+    for (let i = 0; i < dark.length; i++) if (dark[i]) img.data.set([14, 24, 26, 92], i * 4);
+    canvas.getContext('2d')!.putImageData(img, 0, 0);
+    this.casts.set(sp, (hit = { canvas, dark, pad }));
+    return hit;
+  }
+
+  /**
+   * Un virage de voie ferrée (22 décembre 2026, retour du joueur : « il manque les coudes dans les rails, ils ont pas de
+   * coudes »). Le tileset n'a que des voies droites : celle qui va d'est en ouest, courbée au pixel près autour du centre du
+   * tournant. Elle fait deux cases de large, le rayon intérieur une case : trois traverses par quart de tour.
+   */
+  private paintBend(g: CanvasRenderingContext2D, b: NonNullable<WorldMap['bends']>[number]): void {
+    const d = this.pixels();
+    const [[c, r]] = VALLEY_ART.rails.h;
+    const N = 3 * TILE;
+    const [ox, oy] = [b.x * TILE - (b.sx < 0 ? N : 0), b.y * TILE - (b.sy < 0 ? N : 0)];
+    const img = g.getImageData(ox, oy, N, N);
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const [dx, dy] = [(b.sx > 0 ? x : N - 1 - x) + 0.5, (b.sy > 0 ? y : N - 1 - y) + 0.5];
+        const far = Math.hypot(dx, dy) - TILE;
+        if (far < 0 || far >= 2 * TILE) continue;
+        const u = Math.floor(((Math.atan2(dy, dx) / (Math.PI / 2)) * N) % TILE);
+        const v = Math.floor(b.sy > 0 ? far : 2 * TILE - far);
+        const i = ((r * TILE + Math.min(2 * TILE - 1, v)) * this.atlasW + c * TILE + u) * 4;
+        const a = d[i + 3] / 255;
+        for (let q = 0; q < 3; q++) img.data[(y * N + x) * 4 + q] = img.data[(y * N + x) * 4 + q] * (1 - a) + d[i + q] * a;
+      }
+    g.putImageData(img, ox, oy);
   }
 
   /** Part d'ombre (0..1) sous les pieds d'un Pokémon : trois points sur la largeur du corps. */
@@ -1381,6 +1459,21 @@ export class Renderer {
         // même posé sans `fades` : derrière, le Pokémon disparaîtrait.
         const hides = opts.treeFade && !o.sprite.over && (o.fades || sh >= 2 * TILE) && playerBody && o.y > playerPlaced!.y && overlap(playerBody, { x: dx, y: dy, w: sw, h: sh * 0.85 });
         b.globalAlpha = hides ? 0.45 : 1;
+        if (o.sprite.sink) {
+          // À moitié dans l'eau (22 décembre 2026, « les glaçons, tu peux les mettre un peu plus enfoncés dans l'eau, ils sont placés
+          // bizarrement ») : ce qui dépasse, sa base qu'on devine sous la surface, et l'écume à la ligne d'eau.
+          const [X, sink, foam] = [Math.round((dx - camX) * k), o.sprite.sink, 3];
+          const Y = Math.round((dy - camY) * k);
+          const dry = sh - foam - sink;
+          b.globalAlpha = 0.26;
+          b.drawImage(this.tileset, sx, sy + dry, sw, sink, X, Y + (dry + sink / 2) * k, sw * k, (sink / 2) * k);
+          b.globalAlpha = 0.4;
+          b.drawImage(this.tileset, sx, sy + dry, sw, sink / 2, X, Y + dry * k, sw * k, (sink / 2) * k);
+          b.globalAlpha = 1;
+          b.drawImage(this.tileset, sx, sy, sw, dry, X, Y, sw * k, dry * k);
+          b.drawImage(this.tileset, sx, sy + sh - foam, sw, foam, X, Y + (dry - 1) * k, sw * k, foam * k);
+          continue;
+        }
         b.drawImage(this.tileset, sx, sy, sw, sh, Math.round((dx - camX) * k), Math.round((dy - camY) * k), sw * k, sh * k);
         // Chapeau de neige (Montagne glacée), du même cadre que l'arbre.
         if (o.sprite.cap) b.drawImage(this.tileset, o.sprite.cap[0], o.sprite.cap[1], sw, sh, Math.round((dx - camX) * k), Math.round((dy - camY) * k), sw * k, sh * k);

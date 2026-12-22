@@ -1,0 +1,223 @@
+{
+  "_doc": "File des images à faire générer sur Gemini. status: todo | done. Images récupérées (1,5 fois size) dans .cache/gemini/raw/<id>.png, planche de contrôle .cache/gemini/planche.png ; rien n'est encore posé dans le jeu (out).",
+  "reference": ".cache/gemini/ref/essentials.png",
+  "styleSprite": "Sprite de décor en pixel art pour un RPG vu de trois quarts haut, style Pokémon Émeraude / Platine (GBA-DS). Un seul objet, vu de face légèrement du dessus, centré, entier, sans sol ni ombre au-delà de son pied. Gros pixels nets, aucun anticrénelage, aucun flou, contour sombre coloré (pas noir pur), 12 à 20 couleurs, lumière venant d'en haut à gauche. Fond transparent (PNG avec canal alpha). Pas de texte, pas de personnage. Strictement la même direction artistique que le tileset Pokémon Essentials joint (Outside) : mêmes contours, mêmes aplats, même palette, même grain de pixel, même lumière. Niveau de détail moyen : pixels de taille moyenne, résolution de dessin 1,5 fois la taille finale, 2 à 3 tons par matière, pas de micro-détails, silhouette simple et lisible, contour d'un pixel sombre coloré, petit reflet en haut à gauche.",
+  "styleSol": "Texture de sol en pixel art pour un jeu vu du dessus, style Pokémon Émeraude / Platine (GBA-DS), même palette douce et même grain de pixel que la capture jointe. FORMAT : image carrée de 1024 × 1024 pixels, entièrement remplie par la texture, sans marge, sans cadre. GRILLE : le dessin fait exactement 64 × 64 gros pixels, chaque gros pixel un carré uni de 16 × 16 pixels. RACCORD : texture sans couture, le bord gauche continue exactement le bord droit, le haut continue le bas. VUE : strictement du dessus, à plat, aucune perspective, aucune ombre portée. DISCRÉTION : contraste faible, détails petits et répartis également, aucun élément plus gros ou plus clair que les autres, lumière égale partout. COULEURS : 5 teintes unies au maximum, celles indiquées, aucun dégradé, flou, tramage ni anticrénelage. Pas d'objet, pas de plante, pas de texte.",
+  "assets": [
+    {
+      "id": "foin",
+      "kind": "sprite",
+      "size": [
+        32,
+        24
+      ],
+      "subject": "Botte de foin rectangulaire, ficelée.",
+      "out": "public/game/assets/valley/foin.png",
+      "status": "done"
+    },
+    {
+      "id": "mannequin",
+      "kind": "sprite",
+      "size": [
+        16,
+        32
+      ],
+      "subject": "Mannequin d'entraînement en bois à bras.",
+      "out": "public/game/assets/valley/mannequin.png",
+      "status": "done"
+    },
+    {
+      "id": "ratelier",
+      "kind": "sprite",
+      "size": [
+        48,
+        32
+      ],
+      "subject": "Râtelier de bâtons et d'haltères.",
+      "out": "public/game/assets/valley/ratelier.png",
+      "status": "done"
+    },
+    {
+      "id": "hutte",
+      "kind": "sprite",
+      "size": [
+        64,
+        64
+      ],
+      "subject": "Cabane ronde en rondins, toit de mousse, porte ronde sombre.",
+      "out": "public/game/assets/valley/hutte.png",
+      "status": "done"
+    },
+    {
+      "id": "tronc-creux",
+      "kind": "sprite",
+      "size": [
+        64,
+        32
+      ],
+      "subject": "Gros tronc couché et creux, couvert de mousse.",
+      "out": "public/game/assets/valley/tronc-creux.png",
+      "status": "done"
+    },
+    {
+      "id": "souche-geante",
+      "kind": "sprite",
+      "size": [
+        64,
+        56
+      ],
+      "subject": "Souche géante, anneaux visibles, racines.",
+      "out": "public/game/assets/valley/souche-geante.png",
+      "status": "done"
+    },
+    {
+      "id": "champi-violet",
+      "kind": "sprite",
+      "size": [
+        32,
+        40
+      ],
+      "subject": "Champignon géant, chapeau violet à pois clairs.",
+      "out": "public/game/assets/valley/champi-violet.png",
+      "status": "done"
+    },
+    {
+      "id": "wagonnet",
+      "kind": "sprite",
+      "size": [
+        32,
+        24
+      ],
+      "subject": "Wagonnet de mine plein de minerai, vu de côté.",
+      "out": "public/game/assets/valley/wagonnet.png",
+      "status": "done"
+    },
+    {
+      "id": "mine",
+      "kind": "sprite",
+      "size": [
+        64,
+        48
+      ],
+      "subject": "Entrée de mine étayée de poutres, noire au fond, à plaquer sur une falaise.",
+      "out": "public/game/assets/valley/mine.png",
+      "status": "done"
+    },
+    {
+      "id": "forge",
+      "kind": "sprite",
+      "size": [
+        48,
+        80
+      ],
+      "subject": "Haut-fourneau de pierre à cheminée, braise dans la gueule.",
+      "out": "public/game/assets/valley/forge.png",
+      "status": "done"
+    },
+    {
+      "id": "arche-fleurie",
+      "kind": "sprite",
+      "size": [
+        64,
+        64
+      ],
+      "subject": "Arche de jardin en fer couverte de roses, passage ouvert.",
+      "out": "public/game/assets/valley/arche-fleurie.png",
+      "status": "done"
+    },
+    {
+      "id": "grille",
+      "kind": "sprite",
+      "size": [
+        64,
+        48
+      ],
+      "subject": "Portail de cimetière en fer forgé entre deux piliers de pierre.",
+      "out": "public/game/assets/valley/grille.png",
+      "status": "done"
+    },
+    {
+      "id": "tombes",
+      "kind": "sprite",
+      "size": [
+        64,
+        24
+      ],
+      "subject": "Quatre stèles différentes côte à côte (arrondie, croix, penchée, brisée), bien espacées.",
+      "out": "public/game/assets/valley/tombes.png",
+      "status": "done"
+    },
+    {
+      "id": "arbre-mort",
+      "kind": "sprite",
+      "size": [
+        48,
+        64
+      ],
+      "subject": "Arbre mort noir et tordu, sans feuille.",
+      "out": "public/game/assets/valley/arbre-mort.png",
+      "status": "done"
+    },
+    {
+      "id": "iceberg",
+      "kind": "sprite",
+      "size": [
+        64,
+        64
+      ],
+      "subject": "Gros bloc de glace bleu clair à facettes.",
+      "out": "public/game/assets/valley/iceberg.png",
+      "status": "done"
+    },
+    {
+      "id": "sol-dune",
+      "kind": "sol",
+      "subject": "SUJET : sable fin à petites rides de vent. Environ 8 rides dans la hauteur de l'image, presque horizontales, légèrement ondulées, chacune large de 2 gros pixels : une ligne claire au-dessus, une ligne un peu plus foncée au-dessous. Entre elles, du sable uni et quelques grains isolés de 1 gros pixel. Certaines rides s'interrompent et reprennent plus loin. TEINTES : #F4E2AE (crête), #EBD394 (sable, les trois quarts de l'image), #DFC07C (creux), #CFAB66 (grains).",
+      "out": "public/game/assets/valley/sol-dune.png",
+      "status": "todo"
+    },
+    {
+      "id": "sol-bitume",
+      "kind": "sol",
+      "subject": "SUJET : bitume lisse et propre, presque uni, piqué de grains isolés de 1 gros pixel, espacés d'au moins 5 gros pixels. Pas de fissure, pas de marquage. TEINTES : #5E646B (fond, 95 % de l'image), #6A7077 et #535960 (grains).",
+      "out": "public/game/assets/valley/sol-bitume.png",
+      "status": "todo"
+    },
+    {
+      "id": "sol-neige",
+      "kind": "sol",
+      "subject": "SUJET : neige tassée, creux bleutés très pâles. TEINTES : #F4F8FB, #E6EEF4, #D3E0EA.",
+      "out": "public/game/assets/valley/sol-neige.png",
+      "status": "todo"
+    },
+    {
+      "id": "sol-tenebres",
+      "kind": "sol",
+      "subject": "SUJET : terre noire violacée, veines mauves éteintes. TEINTES : #3B3444, #332D3C, #4A4156, #5E4B73.",
+      "out": "public/game/assets/valley/sol-tenebres.png",
+      "status": "todo"
+    },
+    {
+      "id": "grille-ouverte",
+      "kind": "sprite",
+      "size": [
+        64,
+        48
+      ],
+      "subject": "Le même portail de cimetière, ouvert.",
+      "status": "done"
+    },
+    {
+      "id": "icebergs",
+      "kind": "sprite",
+      "size": [
+        96,
+        85
+      ],
+      "subject": "Planche de 4 icebergs différents (flottaison animée par pack.mjs).",
+      "status": "done"
+    }
+  ],
+  "drawScale": 1.5,
+  "note": "Validé le 22/12 : détail intermédiaire, dessin à 1,5 fois size."
+}

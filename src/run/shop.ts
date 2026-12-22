@@ -825,6 +825,7 @@ export class Shop {
  * vacille sous les coups (`hitT` : temps restant de l'impact). Boutique et
  * terrain d'entraînement du Repaire. (px, py) : son pied à l'écran.
  */
+let dummyArt: HTMLImageElement | undefined;
 export function drawDummy(b: CanvasRenderingContext2D, px: number, py: number, k: number, hitT: number): void {
   const sway = hitT > 0 ? Math.sin(hitT * 40) * hitT * 0.6 : 0;
   b.fillStyle = 'rgba(16,24,12,0.25)';
@@ -834,14 +835,10 @@ export function drawDummy(b: CanvasRenderingContext2D, px: number, py: number, k
   b.save();
   b.translate(px, py);
   b.rotate(sway);
-  const r = (x: number, y: number, w: number, h: number, c: string) => {
-    b.fillStyle = c;
-    b.fillRect(x * k, y * k, w * k, h * k);
-  };
-  r(-1, -20, 2, 20, '#5a3a1c');
-  r(-6, -16, 12, 2, '#5a3a1c');
-  r(-4, -21, 8, 11, '#3b2414');
-  r(-3, -20, 6, 9, hitT > 0.2 ? '#fff3c4' : '#d8b56a');
-  r(-3, -16, 6, 1, '#b08a42');
+  // Le mannequin de la planche Gemini (15 × 32 à x = 34) ; il pâlit au coup.
+  if (!dummyArt) (dummyArt = new Image()).src = '/game/assets/valley/gemini.png';
+  b.imageSmoothingEnabled = false;
+  if (hitT > 0.2) b.filter = 'brightness(1.6)';
+  b.drawImage(dummyArt, 34, 0, 15, 32, -7 * k, -30 * k, 15 * k, 32 * k);
   b.restore();
 }

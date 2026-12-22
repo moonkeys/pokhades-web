@@ -27,6 +27,30 @@ export function drawPointer(b: CanvasRenderingContext2D, camX: number, camY: num
   b.globalAlpha = 1;
 }
 
+/**
+ * Le jour au bout d'une grotte (22 décembre 2026, retour du joueur : « la sortie est toujours chelou, la sortie des grottes »). Une
+ * arche vue de face y tenait debout au bout d'un couloir qui descend : on ne savait pas ce qu'on regardait. Le couloir s'ouvre
+ * maintenant sur le dehors : le jour en bas, et sa nappe qui remonte sur le sol, de plus en plus pâle. (x, y) : le milieu du
+ * bout du couloir ; `half` : sa demi-largeur, en cases.
+ */
+export function drawDaylight(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, half: number): void {
+  const X = (v: number) => Math.round((v * TILE - camX) * k);
+  const foot = Math.round((y * TILE - camY) * k);
+  const STEP = 3;
+  b.fillStyle = '#fff8e2';
+  for (let i = 0; i < 18; i++) {
+    b.globalAlpha = 0.86 * (1 - i / 18) ** 1.7;
+    // (Elle se resserre en montant, d'un pixel par marche.)
+    const w = half - (i * 1.1) / TILE;
+    b.fillRect(X(x - w), foot - (i + 1) * STEP * k, X(x + w) - X(x - w), STEP * k);
+  }
+  b.globalAlpha = 1;
+  b.fillRect(X(x - half), foot, X(x + half) - X(x - half), 14 * k);
+  b.fillStyle = '#ffe9a8';
+  b.fillRect(X(x - half), foot, X(x + half) - X(x - half), k);
+  b.globalAlpha = 1;
+}
+
 /** La bulle « … » au-dessus de quelqu'un, sa pointe en (x, y) (cases). */
 export function drawTalk(b: CanvasRenderingContext2D, camX: number, camY: number, k: number, x: number, y: number, time: number, alpha = 1): void {
   const bob = Math.round(Math.sin(time * 3) * 1);

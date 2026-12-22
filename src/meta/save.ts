@@ -20,7 +20,8 @@ import { campCapacity, RESOURCE_IDS, type BuildingId, type CsId, type ResourceId
 import { GARDEN, MATERIALS, NECTARS, OLD_SEEDS } from './crafting';
 import { MISSIONS, type MissionId } from './missions';
 import { sanitizeContracts, sanitizeQuests, type Contract, type QuestId } from './quests';
-import { habitatLevels, isHabitat, type PokeType } from './habitats';
+import { habitatLevels, HUT_ROOM, hutCount, HUTS_MAX, isHabitat, type PokeType } from './habitats';
+import type { MineWall } from '../data/mining';
 
 /** Une recrue qui attend au Repaire ; `shiny` : un chromatique vaincu en run (meta/shiny.ts). */
 export interface Candidate {
@@ -113,6 +114,8 @@ export interface Save {
    * les a bâtis : chacun donne des niveaux de départ aux Pokémon de son type. Ajout du 8 décembre 2026.
    */
   habitats: PokeType[];
+  /** Les huttes achetées aux référents, par habitat (meta/habitats.ts, HUTS_MAX au plus) : HUT_ROOM places chacune. */
+  huts: Partial<Record<PokeType, number>>;
   /**
    * Records de la sauvegarde (A-FAIRE 1.11), montrés au bilan de fin de run :
    * la salle la plus lointaine, le plus de K.O. en une run, la victoire la
@@ -126,9 +129,18 @@ export interface Save {
    */
   trials: Partial<Record<PokeType, { best: number; wins: number; paid: number }>>;
   /** La course de Libégon (run/circuits.ts), par circuit : la meilleure place et le meilleur temps (s, au dixième). */
-  races: Record<string, { place: number; time: number }>;
+  races: Record<string, { place: number; time: number; /** La run où ce circuit a déjà payé. */ paid?: number }>;
   /** La Mine de fer (ui/mining.ts) : les parois fouillées pendant cette run (`run` : Save.runs alors). */
-  mine?: { run: number; walls: number; /** Lesquels des filons de la grotte (mineRoom). */ seams?: number[] };
+  mine?: {
+    run: number;
+    walls: number;
+    /** Lesquels des filons de la grotte (mineRoom). */
+    seams?: number[];
+    /** L'entrée est payée pour cette run. */
+    paid?: boolean;
+    /** Les parois entamées puis refermées, par filon : on les reprend où l'on en était, même une run plus tard. */
+    open?: Record<string, MineWall>;
+  };
   /** Niveaux de départ gagnés aux Super Bonbons (et à l'entraînement), par individu (start_level_bonus). */
   levels: Record<number, number>;
   /** Super Bonbons achetés (candies_bought) : leur prix en dépend. */
@@ -260,6 +272,7 @@ const DEFAULTS: Save = {
   builtAt: {},
   bunks: 0,
   habitats: [],
+  huts: {},
   records: { rooms: 0, kos: 0, fastestWin: null },
   trials: {},
   races: {},
@@ -369,6 +382,9 @@ export function migrate(save: Save): Save {
   save.builtAt = save.builtAt && typeof save.builtAt === 'object' ? save.builtAt : {};
   save.bunks = Math.max(0, Math.floor(Number(save.bunks) || 0));
   save.habitats = Array.isArray(save.habitats) ? [...new Set(save.habitats.filter(isHabitat))] : [];
+  const huts = save.huts && typeof save.huts === 'object' ? save.huts : {};
+  save.huts = {};
+  for (const [type, n] of Object.entries(huts)) if (isHabitat(type) && save.habitats.includes(type) && Number(n) > 0) save.huts[type] = Math.min(HUTS_MAX, Math.floor(Number(n)));
   // Un nectar d'habitat inconnu, ou posé dans un habitat qui n'est pas (ou plus) bâti, s'oublie.
   const lures = save.habitatLures && typeof save.habitatLures === 'object' ? save.habitatLures : {};
   save.habitatLures = {};
@@ -387,7 +403,7 @@ export function migrate(save: Save): Save {
   }
   const races = save.races && typeof save.races === 'object' ? save.races : {};
   save.races = {};
-  for (const [id, r] of Object.entries(races)) if (r && Number(r.time) > 0 && Number(r.place) >= 1) save.races[id] = { place: Math.floor(Number(r.place)), time: Number(r.time) };
+  for (const [id, r] of Object.entries(races)) if (r && Number(r.time) > 0 && Number(r.place) >= 1) save.races[id] = { place: Math.floor(Number(r.place)), time: Number(r.time), ...(Number(r.paid) >= 0 && { paid: Number(r.paid) }) };
   save.newsSeen = save.newsSeen && typeof save.newsSeen === 'object' ? save.newsSeen : {};
   // Le Poste d'expédition et la Buvette n'existaient pas (Démolosse et Kangourex étaient là
   // d'office) : une partie qui s'en servait déjà les garde, comme bâtis de longue date.
@@ -559,7 +575,7 @@ export function grantChampion(save: Save, bases: readonly number[], champion: st
 }
 
 /** Combien de libérés le Repaire loge (catalog.ts, campCapacity). */
-export const capacity = (save: Save): number => campCapacity(save.built, save.bunks);
+export const capacity = (save: Save): number => campCapacity(save.built, save.bunks) + hutCount(save.huts) * HUT_ROOM;
 export const isFull = (save: Save): boolean => roster(save).length >= capacity(save);
 
 /**

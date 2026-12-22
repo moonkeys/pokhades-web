@@ -1,7 +1,7 @@
 import { moveSfx, sfx } from '../../audio/audio';
 import type { InputSample } from '../../input/input';
 import { PROPS, TILE } from '../../world/tiles';
-import { clamp, dist, drawIcon, Game, pick, rand, ring, shade, tinted, type Pt, type View } from './kit';
+import { clamp, dist, drawIcon, essObject, Game, pick, rand, ring, shade, tinted, type Pt, type View } from './kit';
 
 // Les jeux de la matière (18 décembre 2026) : la Mine de fer, la Centrale, le Marais, la Dune, la Banquise.
 
@@ -264,9 +264,25 @@ interface Crack extends Pt {
  * On glisse sans pouvoir tourner (Actor.onIce), et chaque case passée se fend : d'abord un fil, puis une toile, puis plouf.
  * Il faut penser ses lignes pour ne pas se couper la route.
  */
+// Un casse-tête, depuis le 22 décembre 2026 (demande du joueur : « pour la patinoire, avec plein de petits morceaux de glace, des
+// blocs, un peu casse-tête, pour t'aider à aller chercher les trucs ») : des blocs arrêtent la glissade, et on les pousse. Quatre
+// des huit cristaux sont dans une gangue ; un bloc attend sur la même ligne que chacun, il suffit de le trouver et de l'envoyer.
+interface Floe extends Pt {
+  /** Sa case, et celle d'où il vient. */
+  c: number;
+  home: number;
+  way: Pt | null;
+  /** Depuis quand il n'est plus chez lui. */
+  away: number;
+}
+const FLOE_SPEED = 13;
+const FLOE_BACK = 7;
 export class Glace extends Game {
   private cracks = new Map<number, Crack>();
-  private gems: (Pt & { age: number })[] = [];
+  private floes: Floe[] = [];
+  /** Ce qui barrait déjà, sous les blocs et les gangues : on le rend à la fin. */
+  private was = new Map<number, [number, number]>();
+  private gems: (Pt & { age: number; c: number; frozen: boolean })[] = [];
   private last = -1;
   private safe: Pt = { x: 0, y: 0 };
   private ice: Pt[] = [];
@@ -275,20 +291,130 @@ export class Glace extends Game {
     const { world } = this.s;
     this.ice = this.s.field.cells.filter((c) => world.ice?.[Math.floor(c.y) * world.w + Math.floor(c.x)]);
     this.safe = { x: this.me.x, y: this.me.y };
-    for (let i = 0; i < 8; i++) this.seed();
+    essObject('Object boulder');
+    this.lay();
   }
-  private seed(): void {
-    let best = pick(this.ice);
-    let far = -1;
-    for (let i = 0; i < 24; i++) {
-      const c = pick(this.ice);
-      const d = Math.min(3, ...this.gems.map((g) => dist(g, c))) - Math.max(0, dist(c, this.s.keeper) - 16) * 0.5 + (dist(c, this.me) < 3 ? -3 : 0);
-      if (d > far) [best, far] = [c, d];
-    }
-    this.gems.push({ ...best, age: 0 });
+  private cell(p: Pt): number {
+    return Math.floor(p.y) * this.s.world.w + Math.floor(p.x);
   }
-  step(dt: number): void {
+  private at(c: number): Pt {
+    const { w } = this.s.world;
+    return { x: (c % w) + 0.5, y: Math.floor(c / w) + 0.7 };
+  }
+  private wall(c: number, on: boolean): void {
     const { world } = this.s;
+    if (on) {
+      if (!this.was.has(c)) this.was.set(c, [world.blocked[c], world.solid[c]]);
+      world.blocked[c] = world.solid[c] = 1;
+      return;
+    }
+    const old = this.was.get(c);
+    if (old) [world.blocked[c], world.solid[c]] = old;
+    this.was.delete(c);
+  }
+  /** Les gangues d'abord, chacune avec son bloc en face ; puis des blocs pour s'arrêter, et les cristaux nus. */
+  private lay(): void {
+    const { w } = this.s.world;
+    const near = this.ice.filter((c) => dist(c, this.s.keeper) < 19).map((c) => this.cell(c));
+    const ice = new Set(near);
+    const used: number[] = [this.cell(this.me)];
+    const clear = (c: number, gap: number) => used.every((u) => dist(this.at(u), this.at(c)) >= gap);
+    const block = (c: number) => {
+      this.floes.push({ ...this.at(c), c, home: c, way: null, away: 0 });
+      this.wall(c, true);
+      used.push(c);
+    };
+    const gem = (c: number, frozen: boolean) => {
+      this.gems.push({ ...this.at(c), age: 0, c, frozen });
+      if (frozen) this.wall(c, true);
+      used.push(c);
+    };
+    const lanes: number[] = [];
+    for (let tries = 0; tries < 900 && this.gems.length < 4; tries++) {
+      const c = pick(near);
+      const step = pick([1, -1, w, -w]);
+      const far = 4 + Math.floor(Math.random() * 4);
+      const from = c - step * far;
+      // (Tout droit, rien entre les deux, et de quoi prendre son élan derrière le bloc.)
+      const lane = Array.from({ length: far + 3 }, (_, k) => c - step * k);
+      if (!lane.every((q) => ice.has(q) && !lanes.includes(q) && !used.includes(q)) || !clear(c, 4) || !clear(from, 3)) continue;
+      lanes.push(...lane);
+      gem(c, true);
+      block(from);
+    }
+    for (let tries = 0, n = 0; tries < 400 && n < 7; tries++) {
+      const c = pick(near);
+      if (lanes.includes(c) || !clear(c, 3)) continue;
+      block(c);
+      n++;
+    }
+    for (let tries = 0; tries < 900 && this.gems.length < this.s.sheet.goal; tries++) {
+      const c = pick(near);
+      if (!used.includes(c) && clear(c, tries < 500 ? 3 : 1)) gem(c, false);
+    }
+  }
+  /** Le bloc qu'on a devant soi. */
+  private facing(): { f: Floe; way: Pt } | null {
+    for (const f of this.floes) {
+      if (f.way) continue;
+      const [dx, dy] = [f.x - this.me.x, f.y - 0.2 - (this.me.y - 0.25)];
+      if (Math.hypot(dx, dy) > 1.5 || Math.min(Math.abs(dx), Math.abs(dy)) > 0.75) continue;
+      return { f, way: Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) } };
+    }
+    return null;
+  }
+  private shove(f: Floe, way: Pt): void {
+    f.way = way;
+    this.wall(f.c, false);
+    this.me.playAction(['Attack', 'Strike'], 0);
+    moveSfx('normal', 'tackle');
+  }
+  /** Les blocs lancés filent jusqu'au premier obstacle ; une gangue y casse, et le bloc avec. */
+  private slide(dt: number): void {
+    const { world } = this.s;
+    for (const f of [...this.floes]) {
+      if (!f.way) {
+        f.away = f.c === f.home ? 0 : f.away + dt;
+        if (f.away < FLOE_BACK || dist(this.at(f.home), this.me) < 1.6) continue;
+        this.burst(f, ['#ffffff', '#bff0ff'], 10);
+        this.wall(f.c, false);
+        [f.c, f.away] = [f.home, 0];
+        Object.assign(f, this.at(f.home));
+        this.wall(f.c, true);
+        this.burst(f, ['#ffffff', '#bff0ff'], 10);
+        continue;
+      }
+      const next = f.c + f.way.x + f.way.y * world.w;
+      const hit = this.gems.find((g) => g.frozen && g.c === next);
+      if (hit || world.blocked[next] || !world.ice?.[next]) {
+        if (hit) {
+          hit.frozen = false;
+          this.wall(hit.c, false);
+          this.burst(hit, ['#ffffff', '#bff0ff', '#7fd0ff'], 26, 1.6);
+          this.s.shake(0.15);
+          moveSfx('ice', 'ice-shard');
+          this.floes.splice(this.floes.indexOf(f), 1);
+          this.burst(f, ['#ffffff', '#bff0ff'], 14, 1.2);
+          continue;
+        }
+        f.way = null;
+        Object.assign(f, this.at(f.c));
+        this.wall(f.c, true);
+        sfx('hit');
+        continue;
+      }
+      f.x += f.way.x * FLOE_SPEED * dt;
+      f.y += f.way.y * FLOE_SPEED * dt;
+      const to = this.at(next);
+      if ((f.x - to.x) * f.way.x >= 0 && (f.y - to.y) * f.way.y >= 0) f.c = next;
+    }
+  }
+  step(dt: number, raw: InputSample): void {
+    const { world } = this.s;
+    const front = this.facing();
+    this.ask = front ? '[E] ou attaque : pousser le bloc' : '';
+    if (front && (raw.interact || raw.move >= 0 || raw.dash)) this.shove(front.f, front.way);
+    this.slide(dt);
     for (const [i, c] of this.cracks) {
       c.t += dt;
       if (c.t > (c.n >= 3 ? HOLE : MEND)) this.cracks.delete(i);
@@ -316,11 +442,10 @@ export class Glace extends Game {
   }
   private reap(): void {
     for (const g of [...this.gems]) {
-      if (dist(g, this.me) > 1.05) continue;
+      if (g.frozen || dist(g, this.me) > 1.05) continue;
       this.gems.splice(this.gems.indexOf(g), 1);
       this.gain(g, 1, '#bff0ff');
       this.burst(g, ['#ffffff', '#bff0ff', '#7fd0ff'], 10);
-      this.seed();
     }
   }
   private sink(c: Crack): void {
@@ -380,6 +505,46 @@ export class Glace extends Game {
     }
   }
   things(): { y: number; draw(v: View): void }[] {
-    return this.gems.map((g) => ({ y: g.y, draw: (v: View) => drawIcon(v, 'NEVERMELTICE', g.x, g.y, 0.15 + 0.08 * Math.sin(this.t * 3 + g.x), 0.85, Math.min(1, g.age * 3)) }));
+    return [
+      ...this.gems.map((g) => ({
+        y: g.y,
+        draw: (v: View) => {
+          // (La gangue, puis le cristal dessus, qui luit : on le prenait pour un bloc de plus.)
+          if (g.frozen) {
+            drawFloe(v, g.x, g.y, 1.5, 0.8);
+            ring(v, g.x, g.y - 0.35, 0.75 + 0.06 * Math.sin(this.t * 4 + g.x), '#ffffff', 1);
+          }
+          drawIcon(v, 'NEVERMELTICE', g.x, g.y, g.frozen ? 0.18 : 0.15 + 0.08 * Math.sin(this.t * 3 + g.x), g.frozen ? 0.7 : 0.85, Math.min(1, g.age * 3));
+        },
+      })),
+      ...this.floes.map((f) => ({ y: f.y, draw: (v: View) => drawFloe(v, f.x, f.y, 1.1, 1) })),
+    ];
   }
+  end(): void {
+    for (const c of [...this.was.keys()]) this.wall(c, false);
+  }
+}
+
+/** Un bloc de glace : le rocher à pousser d'Essentials (Object boulder), repeint du blanc au bleu. */
+let floe: HTMLCanvasElement | null = null;
+function drawFloe(v: View, x: number, y: number, size: number, alpha: number): void {
+  if (!floe) {
+    const img = essObject('Object boulder');
+    if (!img) return;
+    floe = document.createElement('canvas');
+    floe.width = floe.height = 32;
+    const g = floe.getContext('2d')!;
+    g.drawImage(img, 0, 0, 32, 32, 0, 0, 32, 32);
+    const d = g.getImageData(0, 0, 32, 32);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const u = clamp(((d.data[i] + d.data[i + 1] + d.data[i + 2]) / 765) * 1.5 - 0.1, 0, 1);
+      [d.data[i], d.data[i + 1], d.data[i + 2]] = [40 + 208 * u, 98 + 152 * u, 168 + 87 * u];
+    }
+    g.putImageData(d, 0, 0);
+  }
+  const { b, camX, camY, k } = v;
+  const s = Math.round(size * TILE * k);
+  b.globalAlpha = alpha;
+  b.drawImage(floe, Math.round((x * TILE - camX) * k - s / 2), Math.round((y * TILE - camY) * k - s * 0.86), s, s);
+  b.globalAlpha = 1;
 }

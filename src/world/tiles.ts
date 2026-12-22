@@ -63,6 +63,10 @@ export interface SpriteDef {
   over?: boolean;
   /** Il flotte : de combien de px il monte et descend, doucement. */
   float?: number;
+  /** Il n'a pas d'ombre sur sa planche : le rendu lui en couche une au sol, de tant de px de profondeur (renderer.ts, `castOf`). */
+  cast?: number;
+  /** Posé dans l'eau : tant de px de sa base sont sous la surface, ses trois rangées d'écume remontées d'autant. */
+  sink?: number;
   /** Décor animé : le coin de chaque image dans l'atlas, à `fps` ; la boucle reprend à `loop` (avant : une entrée, jouée une fois). */
   anim?: { readonly steps: readonly (readonly [x: number, y: number])[]; readonly fps: number; readonly loop?: number };
 }
@@ -398,7 +402,7 @@ export const PLANT_ROOM = {
 } as const;
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 89;
+export const ATLAS_ROWS = 124;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -489,10 +493,40 @@ export const PLATES = [
   // (Calée sur les cases : le pont se pose case par case.)
   { url: '/game/assets/valley/bridge.png', x: 1552, y: PLATES_TOP + 336 },
   { url: '/game/assets/valley/volcanic.png', x: 1744, y: PLATES_TOP + 336 },
+  // Les décors générés sur Gemini (scripts/gemini/pack.mjs), sous les sommets enneigés.
+  { url: '/game/assets/valley/gemini.png', x: 0, y: 239 * TILE },
+  // Les meubles des maisons d'habitat (scripts/gemini/meubles.mjs, world/houses.ts).
+  { url: '/game/assets/valley/meubles.png', x: 0, y: 250 * TILE },
 ] as const;
 const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES[n].y, w, h, foot, trunk), ...more });
 /** Les images d'un décor animé, rangées côte à côte sur sa planche, tous les `step` px. */
 const strip = (n: number, x: number, step: number, count: number): [number, number][] => Array.from({ length: count }, (_, i) => [PLATES[n].x + x + i * step, PLATES[n].y]);
+/**
+ * Les décors dans la DA d'Essentials, générés sur Gemini (22 décembre 2026, scripts/gemini/) : un pixel du dessin pour un
+ * pixel du jeu. Les rectangles sont ceux qu'imprime pack.mjs.
+ */
+const berg = (x: number, w: number, h: number, fps: number, sink: number): SpriteDef =>
+  plate(8, x, w, h, h - 2, 3, {
+    rect: [PLATES[8].x + x, PLATES[8].y + 128, w, h],
+    depth: 20,
+    sink,
+    anim: { steps: Array.from({ length: 4 }, (_, i): [number, number] => [PLATES[8].x + x + i * (w + 2), PLATES[8].y + 128]), fps },
+  });
+export const GEMINI_ART = {
+  hay: plate(8, 0, 32, 24, 23, 2, { cast: 5 }),
+  hut: plate(8, 51, 64, 57, 53, 4, { depth: 28, cast: 13 }),
+  log: plate(8, 117, 64, 28, 25, 4, { cast: 6 }),
+  stump: plate(8, 183, 64, 51, 48, 3, { depth: 20, cast: 9 }),
+  mushroom: plate(8, 249, 32, 40, 39, 1, { cast: 6 }),
+  cart: plate(8, 283, 29, 24, 23, 2),
+  mine: plate(8, 314, 64, 45, 44, 0),
+  forge: plate(8, 380, 42, 80, 78, 3, { depth: 20, cast: 10, glow: '255,150,60', glowAt: [20, 68, 18] }),
+  arch: plate(8, 424, 57, 64, 62, 0),
+  gateOpen: plate(8, 549, 80, 58, 56, 0),
+  tombs: [plate(8, 631, 13, 22, 21, 1, { cast: 3 }), plate(8, 646, 11, 22, 21, 1, { cast: 3 }), plate(8, 659, 15, 22, 21, 1, { cast: 3 }), plate(8, 676, 13, 22, 21, 1, { cast: 3 })],
+  deadTree: plate(8, 691, 48, 62, 60, 1, { cast: 8 }),
+  icebergs: [berg(0, 46, 38, 2.2, 10), berg(192, 52, 31, 1.8, 9), berg(408, 49, 35, 2, 10), berg(612, 34, 23, 2.6, 7)],
+} as const;
 /** Le sanctuaire des Ténèbres. (Son grain faisait 5 px juste : l'arche est au pixel près, le reste réduit de moitié.) */
 export const DARK_ART = {
   /** L'arche en croissant de lune. `foot` : le pied de ses piliers, on marche sur ses marches ; valley.ts barre les piliers. */

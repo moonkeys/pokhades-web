@@ -1,4 +1,4 @@
-import { HUT_ART, type SpriteDef } from './tiles';
+import { CAMP_PROPS, HUT_ART, type SpriteDef } from './tiles';
 import type { Folk } from '../run/visit';
 
 // Le village de la forêt (22 décembre 2026, quatrième retour du joueur : « on peut faire un vrai petit village de forêt avec
@@ -91,3 +91,66 @@ export const HUTS: readonly Hut[] = [
     ],
   },
 ];
+
+/**
+ * Les tipis (22 décembre 2026, demande du joueur : « il y a des endroits où il y a des tipis, tu peux faire aussi l'intérieur
+ * des tipis ») : une tente ronde, un foyer au milieu. Ceux de la Banquise, puis ceux du camp ; ils se répètent s'il y en a plus.
+ */
+export interface Tent {
+  title: string;
+  /** Des paillasses plutôt que des lits : leur coin nord-ouest, en cases depuis le milieu de la tente. */
+  mats: readonly (readonly [x: number, y: number])[];
+  things: readonly (readonly [sprite: SpriteDef, x: number, y: number, flat?: boolean])[];
+  folk: readonly Folk[];
+}
+const C = CAMP_PROPS;
+export const TENTS: Readonly<Record<'ice' | 'camp', readonly Tent[]>> = {
+  ice: [
+    {
+      title: 'Le tipi des pêcheurs',
+      mats: [[-5, -2], [2, -2]],
+      things: [[C.barrels[0], -1.4, -2.4], [C.barrels[1], -0.4, -2.7], [C.logs, 3.2, 3]],
+      folk: [
+        { id: 86, x: -3.5, y: -0.1, sleeps: true, name: 'Otaria' },
+        { id: 220, x: 2.4, y: 2, dir: 6, name: 'Marcacrin', says: 'Je sens le poisson à travers la glace. Mais creuser, ça, non : c’est trop froid.' },
+      ],
+    },
+    {
+      title: 'Le tipi des veilleurs',
+      mats: [[-5, -1]],
+      things: [[A.rugs[2], 2.6, -2.4, true], [C.logs, -0.2, -2.6], [C.barrels[0], 4.6, 1.6]],
+      folk: [
+        { id: 361, x: 1.8, y: 1.4, dir: 6, name: 'Stalgamin', says: 'On raconte des histoires, le soir. Celles qui font peur tiennent chaud.' },
+        { id: 459, x: -2, y: 2.2, dir: 2, name: 'Blizzi', says: 'Le feu ? Je le regarde de loin. De très loin.' },
+      ],
+    },
+    {
+      title: 'Le tipi des cadeaux',
+      mats: [[2, -2]],
+      things: [[A.cupboard, -2, -2.4], [C.barrels[1], -4.4, 0.6], [C.barrels[0], -4, 1.8]],
+      folk: [
+        { id: 225, x: -1.6, y: 1.8, dir: 1, name: 'Cadoizo', says: 'Chut ! J’emballe. Non, je ne dirai pas pour qui. Oui, c’est pour toi. Reviens plus tard.' },
+      ],
+    },
+  ],
+  camp: [
+    {
+      title: 'Le tipi des dormeurs',
+      mats: [[-5, -2], [2, -2]],
+      things: [[C.barrels[1], -0.6, -2.6], [C.logs, 0.8, 3.4]],
+      folk: [
+        { id: 216, x: -3.5, y: -0.1, sleeps: true, name: 'Teddiursa' },
+        { id: 163, x: 2, y: 2, dir: 6, name: 'Hoothoot', says: 'Je monte la garde. La nuit, le jour aussi. Je dors quand, déjà ?' },
+      ],
+    },
+    {
+      title: 'Le tipi du lac',
+      mats: [[2, -1]],
+      things: [[A.rugs[3], -3.2, -2.4, true], [C.barrels[0], 0.6, -2.7], [C.barrels[1], 1.5, -2.5]],
+      folk: [
+        { id: 399, x: 3.5, y: 0.9, sleeps: true, name: 'Keunotor' },
+        { id: 54, x: -2.4, y: 1.6, dir: 1, name: 'Psykokwak', says: 'Je suis entré pour chercher quelque chose. C’était quoi ? Coin… Assieds-toi, ça va me revenir.' },
+      ],
+    },
+  ],
+};
