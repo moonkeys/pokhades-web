@@ -137,7 +137,7 @@ import { generate, landReachable, type WorldMap, type WorldObject } from './worl
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
 import { decorateArena, decorateTemple, craterRoom, dojoRoom, underRoom } from './world/arena';
-import { DARK_SIDE, fieldRoom, rockRoom, tombRoom } from './world/trialrooms';
+import { DARK_SIDE, fieldRoom, plantRoom, rockRoom, tombRoom } from './world/trialrooms';
 import { CHEST, CHEST_OPEN, FIELD_FX, SURF, TILE } from './world/tiles';
 import { net, type HostMsg, type Loadout, type RemotePick, type RemoteUi, type WorldKey } from './net/net';
 import { ClientField, NetIds, snapActor } from './net/sync';
@@ -2891,7 +2891,7 @@ async function boot(): Promise<void> {
     talk: (type) => meetHabitatKeeper(type, true),
     music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' || habitatTrial.playing === 'rock' || habitatTrial.playing === 'dark' ? 'grotte' : 'gym') : 'camp'),
     enter: (type) => {
-      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : fieldRoom('dark', 1 + Math.floor(Math.random() * 9999), DARK_SIDE);
+      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : type === 'electric' ? plantRoom() : fieldRoom('dark', 1 + Math.floor(Math.random() * 9999), DARK_SIDE);
       return enterRoom(room, type === 'psychic' || type === 'rock' ? 'grotte' : 'gym', room.spawn, 0);
     },
     exit: leaveRoom,
@@ -2976,11 +2976,11 @@ async function boot(): Promise<void> {
    * jeu », « les meilleurs trucs pour moi, ça reste toujours la porte »). Puis, le soir même : « ouvre le passage, je veux pas
    * ça, c'est trop chelou », « tu enlèves tous les portails qui apparaissent sur le sol ». Les jeux se jouent sur place ; seuls
    * ceux qui ont une vraie entrée en gardent une : le trou de la tombe (on y saute), l'arche de Noctali (on passe dessous),
-   * la bouche de la grotte de Grolem (on y entre). Une seule ouverte à la fois ; elle se referme quand on y entre, ou quand
+   * la bouche de la grotte de Grolem (on y entre), la porte de la Centrale. Une seule ouverte à la fois ; elle se referme quand on y entre, ou quand
    * le Repaire se recompose.
    */
   let gate: { type: HabitatGame; x: number; y: number; open: number } | null = null;
-  const gateSpot = (type: HabitatGame) => (type === 'psychic' ? camp.hole : type === 'dark' ? camp.arch : type === 'rock' ? camp.cave : null) ?? null;
+  const gateSpot = (type: HabitatGame) => (type === 'psychic' ? camp.hole : type === 'dark' ? camp.arch : type === 'rock' ? camp.cave : type === 'electric' ? camp.plant : null) ?? null;
   const openGate = (type: HabitatGame) => {
     input.flush();
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
@@ -2990,7 +2990,7 @@ async function boot(): Promise<void> {
     gate = { type, x: at.x, y: at.y, open: 0 };
     sfx('ability');
     combat.addShake(0.2);
-    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : descends l’escalier' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : 'Les rochers roulent : entre dans la grotte', 'OUVERT');
+    runHud.toast(type === 'psychic' ? 'La tombe est ouverte : descends l’escalier' : type === 'dark' ? 'L’arche s’ouvre : passe dessous' : type === 'electric' ? 'La porte de la Centrale est ouverte : entre' : 'Les rochers roulent : entre dans la grotte', 'OUVERT');
   };
   /** L'arche d'Ectoplasma, ouverte pour de bon : on y entre à pied, une fois qu'on s'en est écarté (on revient devant). */
   let ghostArmed = true;
@@ -3131,7 +3131,7 @@ async function boot(): Promise<void> {
     type Extra = { y: number; draw(b: CanvasRenderingContext2D, camX: number, camY: number, k: number): void };
     const out: Extra[] = [];
     const doors: { x: number; y: number }[] = [...camp.entrances()];
-    if (gate) doors.push({ x: gate.x, y: gate.y - (gate.type === 'dark' ? 2.6 : gate.type === 'psychic' ? 3.2 : 1.8) });
+    if (gate) doors.push({ x: gate.x, y: gate.y - (gate.type === 'dark' ? 2.6 : gate.type === 'psychic' ? 3.2 : gate.type === 'electric' ? 2.2 : 1.8) });
     if (camp.portal && save.trials.ghost && !hostCamp) doors.push({ x: camp.portal.x, y: camp.portal.y - 3.4 });
     for (const d of doors) {
       const far = Math.hypot(d.x - player.x, d.y - player.y);

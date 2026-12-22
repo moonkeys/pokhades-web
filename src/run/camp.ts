@@ -582,6 +582,8 @@ export class Camp {
   dig: Spot | null = null;
   /** La bouche de la grotte de Grolem : Grolem l'ouvre, on y entre (main.ts, `gate`). */
   cave: Spot | null = null;
+  /** La porte de la Centrale : Élekable l'ouvre, on y entre (main.ts, `gate`). */
+  plant: Spot | null = null;
   /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts). */
   pen: { x: number; y: number; w: number; h: number; gate: Spot } | null = null;
   /** Les arbres à baies du potager de la ferme (valley.ts, berryPatch), et leurs planches d'Essentials. */
@@ -690,6 +692,7 @@ export class Camp {
     this.hole = null;
     this.arch = null;
     this.dig = null;
+    this.plant = null;
     this.cave = null;
     this.pen = null;
     this.orchard = [];
@@ -1509,6 +1512,7 @@ export class Camp {
     this.arch = valleyHomes.find((h) => h.arch)?.arch ?? null;
     this.dig = valleyHomes.find((h) => h.dig)?.dig ?? null;
     this.cave = valleyHomes.find((h) => h.cave)?.cave ?? null;
+    this.plant = valleyHomes.find((h) => h.plant)?.plant ?? null;
     this.pen = valleyHomes.find((h) => h.pen)?.pen ?? null;
     this.orchard = (valleyHomes.find((h) => h.orchard)?.orchard ?? []).map((t, i) => ({ ...t, phase: (i * 0.37) % 1 }));
     for (const { berry } of this.orchard)

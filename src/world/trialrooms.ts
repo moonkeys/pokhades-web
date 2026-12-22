@@ -1,7 +1,7 @@
 import type { BiomeId } from '../data/species';
 import { BIOMES, GROTTE, type Ambiance } from './biomes';
 import { blobTile, cleanThin, generate, useGrid, type WorldMap, type WorldObject } from './generate';
-import { ALTAR_PROPS, BLOB, GREAT_NESTS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, PROPS, PSYCHIC_ART, TILE, VALLEY_ART, type Blob, type SpriteDef } from './tiles';
+import { ALTAR_PROPS, BLOB, GREAT_NESTS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, GYM, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, TILE, VALLEY_ART, type Blob, type SpriteDef } from './tiles';
 
 // Les deux salles des jeux d'habitat qui en ont une (18 décembre 2026, run/trials/minds.ts) : la tombe sous le Sanctuaire
 // (« un trou qui descend, et tu tombes sur une tombe ») et la grotte aux rochers de l'Éboulis. Taillées dans la roche
@@ -43,7 +43,7 @@ function carve(W: number, H: number, open: (x: number, y: number) => boolean) {
   return { floor, rock, blocked, objects, put, idx };
 }
 
-function finish(W: number, H: number, r: ReturnType<typeof carve>, o: { hub: { x: number; y: number }; spawn: { x: number; y: number }; ambiance: Ambiance; name: string; paving: WorldMap['paving']; seed: number }): WorldMap {
+function finish(W: number, H: number, r: ReturnType<typeof carve>, o: { hub: { x: number; y: number }; spawn: { x: number; y: number }; ambiance: Ambiance; name: string; paving: WorldMap['paving']; seed: number; /** Pas de parois de roche : la salle peint ses murs elle-même (la Centrale). */ bare?: boolean }): WorldMap {
   const N = W * H;
   const zero = () => new Uint8Array(N);
   const reachable = zero();
@@ -62,7 +62,7 @@ function finish(W: number, H: number, r: ReturnType<typeof carve>, o: { hub: { x
     w: W, h: H, biome: GROTTE, seed: o.seed,
     inside: zero().fill(1),
     path: zero(), patch: zero(), water: zero(), tall: zero(), hide: zero(),
-    cliff: r.rock, cliff2: null, stairs: [], face: zero(),
+    cliff: o.bare ? zero() : r.rock, cliff2: null, stairs: [], face: zero(),
     blocked: r.blocked, solid: r.rock.slice(), reachable, objects: r.objects, flat: [], decals: [], lilies: [],
     spawn: o.spawn, entrySide: 'S', exits: [], hub: o.hub, ambiance: o.ambiance,
     paving: o.paving, townStyle: null, townLayout: null, fountains: [], cave: null, front: null, layout: null, layoutName: o.name,
@@ -113,6 +113,77 @@ export function rockRoom(): WorldMap {
   r.put(CAVE.exit, gx + 9.5, gy + h + 8.9, false);
   // (On arrive en haut du couloir ; la sortie est à son bout, deux pas et demi plus bas : HabitatTrial, EXIT_DROP.)
   return finish(W, H, r, { hub, spawn: { x: gx + 9.5, y: gy + h + 5.6 }, ambiance: ROCK_AMBIANCE, name: 'La grotte aux rochers', seed: 4205, paving: [] });
+}
+
+/**
+ * La Centrale, dedans : six passerelles de tôle dans le noir, trois par trois, que rien ne relie que les téléporteurs
+ * (run/trials/plant.ts). Leur place, en cases ; `start` : celle d'Élekable, où débouche le couloir de l'entrée.
+ */
+export const PLANT = { x: 5, y: 7, w: 12, h: 9, gap: 4, cols: 3, rows: 2, start: 4 } as const;
+/** Le coin d'une passerelle. */
+export const plantDeck = (i: number) => ({ x: PLANT.x + (i % PLANT.cols) * (PLANT.w + PLANT.gap), y: PLANT.y + Math.floor(i / PLANT.cols) * (PLANT.h + PLANT.gap) });
+
+/** Le paillasson des salles d'intérieur, au bout du couloir (GYM.mat) ; à plat : on marche dessus. */
+const DOORMAT: SpriteDef = { rect: [GYM.mat[0][0][0] * TILE, GYM.mat[0][0][1] * TILE, 3 * TILE, 2 * TILE], foot: 0, trunk: 0 };
+const PLANT_AMBIANCE: Ambiance = { tint: '#3a5a8a', tintAlpha: 0.12, light: '#ffe89a', lightAlpha: 0.05, desat: 0.05, vignette: 0.4, particles: 'motes', night: 0.25 };
+
+/**
+ * On entre par le bas, comme par la porte de l'usine (21 décembre 2026, quatrième retour du joueur : « j'aimerais juste
+ * qu'on rentre dans la centrale et qu'il y a un truc avec les téléporteurs »). Tout le sol se peint par `paving`, comme
+ * l'arène d'intérieur (world/arena.ts) : les tôles et le mur de l'usine d'Essentials, le noir autour. Sous chaque passerelle,
+ * sa façade : on voit qu'elle est en hauteur, donc qu'on n'en descend pas.
+ */
+export function plantRoom(): WorldMap {
+  const { w: DW, h: DH, cols, rows } = PLANT;
+  const decks = Array.from({ length: cols * rows }, (_, i) => plantDeck(i));
+  const W = PLANT.x * 2 + cols * DW + (cols - 1) * PLANT.gap;
+  const H = PLANT.y + rows * DH + (rows - 1) * PLANT.gap + 11;
+  const home = decks[PLANT.start];
+  /** Le couloir de l'entrée : quatre cases de large, sous la passerelle d'Élekable. */
+  const hall = { x: home.x + DW / 2 - 2, y: home.y + DH, w: 4, h: 7 };
+  const deckAt = (x: number, y: number) => decks.find((d) => x >= d.x && x < d.x + DW && y >= d.y && y < d.y + DH);
+  const inHall = (x: number, y: number) => x >= hall.x && x < hall.x + hall.w && y >= hall.y && y < hall.y + hall.h;
+  // (Sans `carve` : son nettoyage arrondirait les coins des tôles.)
+  const N = W * H;
+  const idx = (x: number, y: number) => y * W + x;
+  const floor = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (deckAt(x, y) || inHall(x, y)) floor[idx(x, y)] = 1;
+  const rock = floor.map((v) => (v ? 0 : 1));
+  const blocked = rock.slice();
+  const objects: WorldObject[] = [];
+  const put = (sprite: SpriteDef, x: number, y: number, block = sprite.trunk > 0) => {
+    objects.push({ sprite, x: Math.round(x * TILE), y: Math.round(y * TILE), fades: false });
+    if (!block) return;
+    const half = Math.max(1, sprite.trunk) / 2;
+    for (let cx = Math.floor(x - half + 0.25); cx <= Math.floor(x + half - 0.25); cx++) blocked[idx(cx, Math.floor(y - 0.1))] = 1;
+  };
+  // Le sol en couches : les tôles et le noir d'abord (le joint du dallage borde les passerelles), puis les tuiles posées.
+  const layers = new Map<string, { mask: Uint8Array; tile: (typeof PLANT_ROOM.plate)[number][number] }>();
+  const lay = (x: number, y: number, tile: (typeof PLANT_ROOM.plate)[number][number]) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const key = tile.join();
+    let p = layers.get(key);
+    if (!p) layers.set(key, (p = { mask: new Uint8Array(N), tile }));
+    p.mask[idx(x, y)] = 1;
+  };
+  for (const d of decks) {
+    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) lay(d.x + x, d.y + y, PLANT_ROOM.plate[y % 3][x % 3]);
+    for (let x = 0; x < DW; x++) for (const r of [1, 2]) if (!inHall(d.x + x, d.y + DH + r - 1)) lay(d.x + x, d.y + DH + r - 1, PLANT_ROOM.wall[r][x % 3]);
+  }
+  for (let y = 0; y < hall.h; y++) for (let x = 0; x < hall.w; x++) lay(hall.x + x, hall.y + y, PLANT_ROOM.plate[1][1]);
+  // Le mur du fond, derrière les trois passerelles du haut.
+  for (const d of decks.slice(0, cols)) for (let x = 0; x < DW; x++) for (const r of [0, 1, 2]) lay(d.x + x, d.y - 3 + r, PLANT_ROOM.wall[r][x % 3]);
+  // Les machines, contre les bords : jamais au milieu (les générateurs) ni aux coins (les téléporteurs).
+  for (const i of [0, 2]) put(POWER_PLANT.turbine, decks[i].x + DW / 2, decks[i].y + 1);
+  put(POWER_PLANT.reactor, decks[1].x + DW / 2, decks[1].y + 1);
+  for (const i of [3, 5]) put(POWER_PLANT.tanks, decks[i].x + DW / 2 + 0.5, decks[i].y + 1);
+  const hub = { x: home.x + DW / 2, y: home.y + 3.4 };
+  const spawn = { x: home.x + DW / 2, y: hall.y + 2.6 };
+  put(DOORMAT, spawn.x, hall.y + hall.h - 2, false);
+  return finish(W, H, { floor, rock, blocked, objects, put, idx }, {
+    hub, spawn, ambiance: PLANT_AMBIANCE, name: 'La Centrale', seed: 4206, bare: true,
+    paving: [{ mask: floor, tile: PLANT_ROOM.plate[1][1] }, { mask: rock, tile: GYM.void }, ...layers.values()],
+  });
 }
 
 /**

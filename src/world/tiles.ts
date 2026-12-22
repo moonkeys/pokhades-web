@@ -320,6 +320,10 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   // le réacteur au bouton rouge, la turbine, les bonbonnes). POWER_PLANT. (Les cases barrées de la
   // planche d'usine viennent avec, sans servir.)
   { sheet: 'factory', from: t(0, 18), size: [8, 7], to: t(124, 16) },
+  // L'intérieur de la Centrale (21 décembre 2026, quatrième retour du joueur : « j'aimerais juste qu'on rentre dans la
+  // centrale »). Factory interior.png, colonnes 0-7, rangées 4-6 : la grande tôle rivetée du sol (3 × 3 cases, colonnes 1-3)
+  // et le mur de l'usine, sa corniche de tôle et sa façade à bandeau crème (colonnes 5-7). PLANT_ROOM.
+  { sheet: 'factory', from: t(0, 4), size: [8, 3], to: t(16, 157) },
   // Le vallon dessiné par le joueur (14 décembre 2026, run/valley.ts) : la centrale à quatre cheminées
   // d'Outside.png et ses cuves, la haie taillée, le bac fleuri. Dans les rangées ajoutées sous l'atlas
   // (ATLAS_ROWS) : les cases vides du tileset commençaient à manquer. VALLEY_ART.
@@ -331,6 +335,14 @@ export const ESSENTIALS_BLOCKS: readonly { sheet: 'outside' | 'gym' | 'grave' | 
   { sheet: 'outside', from: t(5, 85), size: [3, 1], to: t(14, 152) },
   { sheet: 'outside', from: t(5, 137), size: [3, 2], to: t(18, 150) },
 ];
+
+/** La salle de la Centrale (world/trialrooms.ts, plantRoom) : ses tôles et son mur, recopiés par ESSENTIALS_BLOCKS. */
+export const PLANT_ROOM = {
+  /** La tôle du sol, 3 × 3 cases : [rangée][colonne]. */
+  plate: [0, 1, 2].map((r) => [0, 1, 2].map((c) => t(17 + c, 157 + r))) as readonly (readonly Tile[])[],
+  /** Le mur : la corniche, puis la façade sur deux rangées ; un panneau de 3 cases. */
+  wall: [0, 1, 2].map((r) => [0, 1, 2].map((c) => t(21 + c, 157 + r))) as readonly (readonly Tile[])[],
+} as const;
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
 export const ATLAS_ROWS = 89;

@@ -11,7 +11,8 @@ import type { WorldMap } from '../world/generate';
 import { Field, clamp, dist, type Extra, type Game, type Pt, type Stage } from './trials/kit';
 import { Bal, Enigme, Rochers, Voleurs } from './trials/minds';
 import { Ballons, Cache, Plumes, Potager, Troupeau } from './trials/meadows';
-import { Aimant, Couleurs, Glace, Tresor, Verrous } from './trials/works';
+import { Aimant, Couleurs, Glace, Tresor } from './trials/works';
+import { Relais } from './trials/plant';
 import { Oeufs } from './trials/eggs';
 import { trialHud, type TrialHud } from './trialhud';
 
@@ -25,7 +26,7 @@ import { trialHud, type TrialHud } from './trialhud';
 //    Renderer.dawn) : la nuit du Repaire cachait tout. On arrête en sortant de l'habitat.
 //  - Ceux qui ont une vraie entrée gardent leur salle (« à part certains biomes où ça se convient bien parce qu'il y a un
 //    portail ») : la tombe sous le trou de Mentali, la grotte de Grolem (on entre dans sa bouche), le noir de Noctali (sous son
-//    arche). On en ressort par le bout du couloir d'arrivée, une flèche dessus (21 décembre 2026, quatrième retour : « je
+//    arche), la Centrale (par sa porte, 21 décembre 2026 : « j'aimerais juste qu'on rentre dans la centrale »). On en ressort par le bout du couloir d'arrivée, une flèche dessus (21 décembre 2026, quatrième retour : « je
 //    voudrais juste sortir mais je peux pas sortir », « c'est pas très clair pour sortir ») ; et le référent, qu'on vient
 //    voir, redit la règle et propose de remonter (« quand on parle au Pokémon qui est dans la salle, il faudrait pouvoir lui
 //    parler pour revoir les règles, pour pouvoir sortir aussi »).
@@ -52,7 +53,7 @@ const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; 
   bug: { make: Cache, reach: 16 },
   flying: { make: Plumes, reach: 16 },
   steel: { make: Aimant, reach: 15 },
-  electric: { make: Verrous, reach: 16 },
+  electric: { make: Relais, reach: 40, room: true },
   poison: { make: Couleurs, reach: 15 },
   ground: { make: Tresor, reach: 26 },
   ice: { make: Glace, reach: 24 },

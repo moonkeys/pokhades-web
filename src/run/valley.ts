@@ -58,7 +58,11 @@ const ZONES: Record<PokeType, Zone> = {
   // droite » ; sa terrasse passe de neuf cases de large à vingt-cinq.)
   dragon: { rect: [44.5, 27, 90, 48.5], relief: true, wave: 1, sign: [58.6, 51.6] },
   rock: { rect: [44.5, 48.5, 90, 59.5], relief: true, wave: 1, sign: [45.6, 61.6] },
-  steel: { rect: [34, 49.5, 90, 70.5], relief: true, wave: 1, sign: [38.5, 62] },
+  // (Et toute la plaine sous la Centrale, jusqu'à la lave, 21 décembre 2026, quatrième retour du joueur : « la zone des
+  // Pokémon métalliques, elle est très petite », « décaler toutes les autres zones à droite encore plus vers la droite, et
+  // agrandir la zone métallique », « une transition entre la zone électrique et la zone métallique ». Le volcan recule de
+  // huit cases vers la mer ; la plaine de cendre devient le dépôt de la Mine de fer, que les rails relient à la galerie.)
+  steel: { rect: [34, 49.5, 90, 70.5], more: [8, 70.5, 38, 106], relief: true, wave: 1, sign: [38.5, 62] },
   // (Et vers le nord-ouest, 21 décembre 2026 : « une plus grande ferme… elle s'étale vers le nord, mais surtout vers la
   // gauche ; tu la décales un peu gauche-nord ». La forêt de l'ouest devient un grand pré, le champ et le verger.)
   // (Encore, le soir même : « tu peux encore agrandir sur la gauche ». Le bord de la carte est à deux pas : la ferme descend
@@ -68,7 +72,7 @@ const ZONES: Record<PokeType, Zone> = {
   fairy: { rect: [8, 46, 33, 62], sign: [18, 60.4] },
   fighting: { rect: [-47, 61, -26, 77], sign: [-26.6, 78.6] },
   electric: { rect: [8, 66, 33, 84], sign: [9.4, 66.8] },
-  fire: { rect: [8, 70.5, 62, 105.5], relief: true, wave: 1, sign: [12, 90] },
+  fire: { rect: [38, 70.5, 70, 105.5], relief: true, wave: 1, sign: [34.5, 97.6] },
   // (Plus haute de quatre rangées, 18 décembre 2026 : « agrandir l'espèce de désert […] en largeur et pas forcément en longueur ».)
   // (Puis tout le sud de l'île, 18 décembre 2026 : « le coin avec le sable peut prendre toute la largeur […] c'est un désert qui mène
   // à la plage ».)
@@ -98,13 +102,13 @@ const SPOTS: Record<PokeType, { at: readonly [number, number]; floor: readonly [
   flying: { at: [52, 18.5], floor: [51.5, 20.4, 4, 0.8] },
   dragon: { at: [61.5, 38], floor: [61.5, 44.4, 7, 1.2] },
   rock: { at: [61, 54], floor: [60, 54, 8, 1.2] },
-  steel: { at: [51, 64], floor: [45, 64.6, 6, 1.4] },
+  steel: { at: [22, 94], floor: [22, 97.4, 6, 1.2] },
   normal: { at: [-36.5, 51.5], floor: [-38, 54, 5.5, 1.4] },
   grass: { at: [-12, 51.5], floor: [-12, 55.4, 8, 0.6] },
   fairy: { at: [20.5, 54], floor: [20.5, 58, 5, 0.8] },
   fighting: { at: [-36.5, 69], floor: [-36.5, 73.6, 7, 0.8] },
   electric: { at: [20, 75], floor: [19, 80, 6, 1] },
-  fire: { at: [52, 88], floor: [19, 94, 7, 2.4] },
+  fire: { at: [60, 88], floor: [48.5, 88, 1.4, 5] },
   ground: { at: [36, 111], floor: [34, 111.6, 9, 1.4] },
   dark: { at: [-50.5, 86], floor: [-48, 92.4, 7, 1.4] },
   // (Restés à l'ancienne Mare, les Eau flânaient au sec sur la Falaise : « encore des Pokémon qui n'ont pas été déplacés ».)
@@ -151,7 +155,7 @@ const STAIRS: readonly (readonly [level: number, x: number, y: number])[] = [
   [1, 41, 31], [2, 48, 29], [3, 51.5, 23],
   [1, 51, 59], [2, 61.5, 48],
   [1, -50, 98],
-  [1, 52, 96],
+  [1, 60, 96],
   [1, 17, 120], [1, 44, 120],
 ];
 /**
@@ -196,7 +200,7 @@ export function smoothLane(pts: readonly (readonly [number, number])[]): [number
  * La côte (14 décembre 2026) : l'océan à l'est de `x` et au sud de `y`, au coin arrondi ; au nord-est, une anse s'arrête à
  * `north`. Rend la distance (en cases) de la case à la mer, vers l'intérieur des terres ; négative au large.
  */
-const COAST = { x: 67.6, y: 135.4, north: 77, far: 152, r: 10 } as const;
+const COAST = { x: 75.6, y: 135.4, north: 77, far: 152, r: 10 } as const;
 /** Le chemin de glace, de la plage au lac de la Banquise ; `grow` : avec la neige de ses bords. Droit : on y glisse d'une traite. */
 const ICE_WAY = { x0: 2, x1: 7, y0: 132, y1: 160 } as const;
 const iceWay = (x: number, y: number, grow = 0) => x >= ICE_WAY.x0 - grow && x < ICE_WAY.x1 + grow && y >= ICE_WAY.y0 && y < ICE_WAY.y1;
@@ -313,7 +317,8 @@ function levelAt(x: number, y: number): number {
   // (Plus petit que son île : on en fait le tour à pied, entre la roche et la lave. Remonté avec le volcan.)
   // (Reculé d'une case et demie vers l'est le 18 décembre 2026 : « laisser plus de place entre l'arrivée du pont et l'île, tu ne
   // peux pas passer quand tu veux remonter directement ».)
-  if (oval(52.9, 86.8, 9.5, 9.4)) return 1;
+  // (Et de huit cases de plus le 21 décembre 2026, avec toute sa lave : la plaine du dépôt de l'Acier prend sa place.)
+  if (oval(60.9, 86.8, 9.5, 9.4)) return 1;
   // Le plateau de la Dune.
   if (px > 12.6 && px < 61 && y >= 107 && py > 106.4 + Math.max(0, 15 - px) && y < 120) return 1;
   return 0;
@@ -321,12 +326,12 @@ function levelAt(x: number, y: number): number {
 
 /** La rivière de lave : son tracé autour du volcan, et sa demi-largeur. */
 // (Ses deux bras se jettent dans la mer, à l'est : le volcan est une vraie île.)
-const LAVA = { line: [[74, 81.4], [67, 78.2], [60, 74.9], [51, 73.4], [43.6, 75], [38, 80], [33.8, 86], [33, 90], [33, 94], [33, 98.4], [36.8, 101.4], [46, 102.2], [56, 101.6], [64, 100], [74, 98.4]], r: 2.5 } as const;
+const LAVA = { line: [[82, 81.4], [75, 78.2], [68, 74.9], [59, 73.4], [51.6, 75], [46, 80], [41.8, 86], [41, 90], [41, 94], [41, 98.4], [44.8, 101.4], [54, 102.2], [64, 101.6], [72, 100], [82, 98.4]], r: 2.5 } as const;
 /** Le pied du volcan (VOLCANO), au milieu de son île. */
-export const VENT = { x: 52, y: 86.2 } as const;
+export const VENT = { x: 60, y: 86.2 } as const;
 /** Le pont de pierre : sa rangée de garde-corps, ses colonnes. */
 // (Deux cases plus à l'ouest depuis le 18 décembre 2026 : son arche tombe au milieu du flot, et l'on débarque au large.)
-const BRIDGE = { x0: 27, x1: 27 + STONE_BRIDGE.cols, y: 92 } as const;
+const BRIDGE = { x0: 35, x1: 35 + STONE_BRIDGE.cols, y: 92 } as const;
 /** Le bord du désert, en contrebas : la rangée du rebord (il serpente d'une case). Devant le Cimetière, il descend de six rangées. */
 const sandEdge = (x: number) => (x < -28 ? 122 : SNOW_STEPS.some((s) => Math.abs(x - s) < 5) ? 115 : 115 + (smoothNoise(x / 7, 3.3, 97) > 0.58 ? 1 : 0));
 
@@ -387,6 +392,8 @@ export interface ValleyHome {
   arch?: Spot;
   /** La bouche de la Mine de fer : on y entre pour fouiller la paroi (ui/mining.ts, 21 décembre 2026). */
   dig?: Spot;
+  /** La porte de la Centrale : Élekable l'ouvre, on y entre (main.ts, `gate`). */
+  plant?: Spot;
   /** La bouche de la grotte de Grolem : on y entre pour son jeu (21 décembre 2026). */
   cave?: Spot;
   /** Le pré clos de la ferme, où l'on rentre le troupeau (run/trials/meadows.ts) : son coin, sa taille, sa porte. */
@@ -589,7 +596,7 @@ class Valley {
     world.decals.unshift(...under);
     // Les repères reviennent aux cases de la carte.
     const back = (s: Spot): Spot => ({ x: s.x + HUB.x, y: s.y + HUB.y });
-    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
+    return homes.map((h) => ({ ...h, at: back(h.at), floor: { ...h.floor, ...back(h.floor) }, beds: h.beds.map((b) => ({ ...b, ...back(b) })), pond: h.pond && back(h.pond), dummies: h.dummies.map(back), urn: h.urn && back(h.urn), trial: h.trial && back(h.trial), portal: h.portal && back(h.portal), hole: h.hole && back(h.hole), arch: h.arch && back(h.arch), dig: h.dig && back(h.dig), cave: h.cave && back(h.cave), plant: h.plant && back(h.plant), pen: h.pen && { ...h.pen, ...back(h.pen), gate: back(h.pen.gate) }, orchard: h.orchard?.map((t) => ({ ...t, ...back(t) })), haunts: h.haunts.map((s) => ({ ...back(s), ...(s.look && { look: back(s.look) }) })) }));
   }
 
   /**
@@ -1988,51 +1995,65 @@ class Plot {
     this.scatter([CAMP_PROPS.garden.pink], 22, { gap: 0.9, blocks: false });
     this.flowers(34, FLOWERS.slice(3));
   }
-  /** Centrale : une enceinte d'acier sur dalles grises, l'usine à quatre cheminées, ses cuves, ses machines, ses pylônes. */
+  /**
+   * Centrale : une enceinte d'acier sur dalles grises, l'usine à quatre cheminées, ses cuves, ses machines, ses pylônes.
+   * (L'usine contre la clôture du nord, ses deux pylônes de part et d'autre, 21 décembre 2026, quatrième retour du joueur :
+   * « il faudrait qu'elle soit plus dans le nord, qu'elle colle presque la barrière en haut, et qu'il y ait le pilier électrique
+   * à côté de la centrale ». Et l'on y entre par sa porte : « j'aimerais qu'on rentre dans la centrale ». ValleyHome.plant.)
+   */
   private electric(): void {
     const { home } = this;
     this.lane((x, y) => x >= 9 && x < 32 && y >= 67 && y < 83, LANE.squares, this.api.mask((x, y) => onPaved(x, y)));
     this.fence(9, 67, 31, 82, VALLEY_ART.steelFence, (x, y) => (x === 9 && y >= 78 && y <= 80) || (y === 67 && x >= 27 && x <= 28));
     this.keep(8, 78, 14, 81);
-    this.keep(26, 66, 30, 70);
-    this.put(VALLEY_ART.plant, 18.5, 76);
-    // Les deux tours de refroidissement et leur panache, les pylônes aux deux bouts de la cour.
+    this.keep(26, 66, 30, 71);
+    const [PX, PY] = [18.5, 74.6];
+    this.put(VALLEY_ART.plant, PX, PY);
+    // Sa porte, au milieu du bas : on y entre quand Élekable l'ouvre (main.ts, `gate`).
+    home.plant = { x: PX, y: PY + 0.1 };
+    this.keep(16, 74, 21, 80);
+    // Ses quatre cheminées fument (la bouche de chacune, sur le dessin : toutes les deux cases).
+    for (let i = 0; i < 4; i++) this.api.world.chimneys!.push({ x: (PX + HUB.x) * TILE - 56 + i * 32, y: (PY + HUB.y) * TILE - 106, color: '#dfe4ee' });
+    // Les pylônes, collés à l'usine ; ses machines dehors, à droite.
+    this.put(DECOR_ART.pylon, PX - 5.6, PY + 0.4);
+    this.put(DECOR_ART.pylon, PX + 5.6, PY + 0.4);
+    this.put(POWER_PLANT.generator, 27.6, 73.6);
+    this.put(POWER_PLANT.reactor, 30, 73.6);
+    this.put(POWER_PLANT.tanks, 26, 77.2);
+    // Les deux tours de refroidissement et leur panache, dans le coin du bas.
     for (const x of [26, 30]) {
       this.put(DECOR_ART.tower, x, 81.9);
       this.api.world.chimneys!.push({ x: (Math.round(x - 2) + 2 + HUB.x) * TILE, y: (76.8 + HUB.y) * TILE, color: '#f2f5fa', size: 2 });
     }
-    this.put(DECOR_ART.pylon, 11.5, 82.2);
-    this.put(DECOR_ART.pylon, 22.5, 73.4);
-    // Ses quatre cheminées fument (la bouche de chacune, sur le dessin : toutes les deux cases).
-    for (let i = 0; i < 4; i++) this.api.world.chimneys!.push({ x: (18.5 + HUB.x) * TILE - 56 + i * 32, y: (76 + HUB.y) * TILE - 106, color: '#dfe4ee' });
-    this.put(POWER_PLANT.turbine, 12, 72.4);
-    this.put(POWER_PLANT.generator, 25.4, 73.4);
-    this.put(POWER_PLANT.reactor, 28.6, 73.4);
-    this.put(POWER_PLANT.tanks, 23.8, 77.4);
-    this.put(CAMP_PROPS.pc, 11.6, 76.2);
-    for (const [x, y] of [[10.5, 69.9], [30.5, 69.9], [10.5, 82.4], [30.5, 82.6], [18.5, 82.6]] as const) this.put(LAMP, x, y);
+    this.put(POWER_PLANT.turbine, 12, 81.4);
+    this.put(CAMP_PROPS.pc, 10.6, 71.6);
+    for (const [x, y] of [[10.5, 69.4], [30.5, 69.4], [10.5, 76.4], [22.5, 82.6], [14.5, 82.6]] as const) this.put(LAMP, x, y);
     this.put(TOWN_DECOR.gatePost, 8.6, 77.8);
     this.put(TOWN_DECOR.gatePost, 8.6, 81.9);
-    this.bed(15.5, 80.5);
-    this.bed(21.6, 80.5);
-    home.floor = { x: 17, y: 78.4, rx: 5, ry: 0.8 };
+    this.bed(15.2, 79.6);
+    this.bed(22, 79.6);
+    home.floor = { x: 18.5, y: 80.6, rx: 4, ry: 0.6 };
     // Devant la porte de l'usine, au milieu de la cour.
-    this.urnAt(18.5, 79.4);
+    this.urnAt(18.5, 78.2);
+    home.trial = { x: 20.6, y: 76.4 };
   }
-  /** Coulée de lave : la plaine de cendre devant le pont, et sur l'île, le volcan ; l'urne l'attend là-haut. */
+  /**
+   * Coulée de lave : la lave, son pont, et sur l'île, le volcan ; l'urne l'attend là-haut. (La plaine de cendre devant le pont
+   * est au dépôt de l'Acier depuis le 21 décembre 2026 : tout ici a reculé de huit cases vers la mer.)
+   */
   private fire(): void {
-    this.bed(14, 97);
-    this.bed(23, 90.6);
+    // Au pied du plateau, entre le pont et l'île.
+    this.bed(46, 82.5);
+    this.bed(46.5, 101.2);
     // En haut de l'escalier, au pied du volcan.
-    this.urnAt(52.5, 92.4, 1.4);
+    this.urnAt(60.5, 92.4, 1.4);
     // Chartor, le gardien du volcan : en haut des marches, à gauche de l'urne, on ne le manque pas en arrivant.
-    this.home.trial = { x: 48.5, y: 91.6 };
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.api.kept.add(this.api.k(48 + dx, 91 + dy));
+    this.home.trial = { x: 56.5, y: 91.6 };
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.api.kept.add(this.api.k(56 + dx, 91 + dy));
     // (Plus de flambeaux au pont : « ils gênent beaucoup trop, enlève-les carrément », 18 décembre 2026. Et le passage au
     // pied du plateau reste nu, du pont jusqu'au nord de l'île.)
-    this.keep(39, 78, 43, 97);
-    const plain = (x: number) => x < 28;
-    this.scatter(TREES.dead, 5, { gap: 3, where: plain });
+    this.keep(47, 78, 51, 97);
+    this.scatter(TREES.dead, 3, { gap: 3 });
     this.scatter([...PROPS.boulder, CAVE.rocks[0], CAVE.rocks[2]], 6, { gap: 2.2, where: this.edge });
     this.scatter([...PROPS.rockSmall, CAVE.rocks[1], stalagmiteSprite('brown')], 8, { gap: 1.6, where: this.edge });
     this.scatter(VALLEY_ART.pebbles, 8, { blocks: false, gap: 1 });
@@ -2162,7 +2183,11 @@ class Plot {
     this.scatter([...PROPS.rockSmall, CAVE.rocks[1], ...PROPS.paleStones], 10, { gap: 1.6, where: this.edge });
     this.scatter(VALLEY_ART.pebbles, 10, { blocks: false, gap: 1 });
   }
-  /** Mine de fer : la galerie au pied de la falaise, sa voie ferrée jusqu'à la route, le minerai en caisses. */
+  /**
+   * Mine de fer : la galerie au pied de la falaise, sa voie ferrée, le minerai en caisses ; et depuis le 21 décembre 2026, le
+   * dépôt, dans la plaine sous la Centrale : les rails y descendent de la galerie, longent la Centrale, et finissent dans une
+   * cour de tôles, entre les cuves, les bonbonnes et les piles de caisses. L'urne et les nids y sont.
+   */
   private steel(): void {
     const { world, k, kept, rim, decal } = this.api;
     // La bouche de la mine, dans la paroi de l'Éboulis : la dernière rangée de roche au-dessus de x = 56.
@@ -2179,12 +2204,17 @@ class Plot {
       decal(v[dx], mx + dx, y);
       kept.add(k(mx + dx, y));
     }
-    for (let x = 33; x < mx + 2; x++) for (const dy of [0, 1]) {
-      const i = k(x, turn + dy);
-      if (zoneAt(x, turn + dy) !== 'steel' || world.blocked[i]) continue;
-      decal(h[dy], x, turn + dy);
+    const lay = (x: number, y: number, tile: Tile) => {
+      const i = k(x, y);
+      if (zoneAt(x, y) !== 'steel' || world.blocked[i] || world.water[i]) return;
+      decal(tile, x, y);
       kept.add(i);
-    }
+    };
+    for (let x = 34; x < mx + 2; x++) for (const dy of [0, 1]) lay(x, turn + dy, h[dy]);
+    // Elle tourne au coin de la Centrale, descend le long de sa clôture, et file à l'ouest jusqu'au dépôt.
+    const [rx, ry] = [34, 87];
+    for (let y = turn + 2; y < ry; y++) for (const dx of [0, 1]) lay(rx + dx, y, v[dx]);
+    for (let x = 10; x < rx + 2; x++) for (const dy of [0, 1]) lay(x, ry + dy, h[dy]);
     this.put(CAMP_PROPS.torch, mx - 1.2, my + 1.2);
     this.put(CAMP_PROPS.torch, mx + 3.2, my + 1.2);
     this.put(TOWN_DECOR.crates, 46.5, my + 2);
@@ -2192,14 +2222,31 @@ class Plot {
     this.put(CAMP_PROPS.barrels[0], 45.4, my + 2.4);
     this.put(CAMP_PROPS.barrels[1], 60.4, my + 2);
     this.bed(60, 63.4);
-    this.bed(44, 57);
-    // Droit au bout de la route pavée, entre deux tonneaux : c'est la première chose qu'on voit en arrivant.
-    this.urnAt(41.5, 63.9);
     this.put(CAMP_PROPS.barrels[0], 39.5, 63.6);
     this.put(CAMP_PROPS.barrels[1], 43.5, 63.6);
-    this.scatter([stalagmiteSprite('grey'), CAVE.rocks[1], ...PROPS.rockSmall], 7, { gap: 2, where: this.edge });
-    this.scatter([...PROPS.boulder, CAVE.rocks[0]], 4, { gap: 2.4, where: this.edge });
-    this.scatter(VALLEY_ART.pebbles, 8, { blocks: false, gap: 1 });
+    // Le dépôt : une cour de tôles, l'urne au milieu, Magnézone à côté ; les nids autour.
+    const yard = (x: number, y: number) => x >= 14 && x < 31 && y >= 91 && y < 101;
+    this.lane(yard, LANE.squares, this.api.mask((x, y) => yard(x, y) || onPaved(x, y)));
+    this.urnAt(22.5, 95.4);
+    this.home.trial = { x: 25.4, y: 95.6 };
+    this.keep(20, 93, 27, 98);
+    this.bed(16.5, 98.4);
+    this.bed(28.6, 98.4);
+    this.bed(12, 102.6);
+    // Ce qu'on y range : les cuves et les bonbonnes, la turbine, les caisses du minerai le long des rails, les tonneaux.
+    this.put(VALLEY_ART.vats, 17, 92.6);
+    this.put(POWER_PLANT.tanks, 29.5, 93);
+    this.put(POWER_PLANT.generator, 30, 99.6);
+    this.put(POWER_PLANT.turbine, 11.5, 97.4);
+    for (const [x, y] of [[14.5, 86.6], [15.5, 86.8], [27.5, 86.6], [28.5, 86.8], [33, 91.2], [9.5, 92.4]] as const) this.put(TOWN_DECOR.crates, x, y);
+    for (const [x, y, n] of [[16.6, 86.4, 0], [26.4, 86.4, 1], [33.4, 93.4, 0], [10.6, 101.6, 1]] as const) this.put(CAMP_PROPS.barrels[n], x, y);
+    // Les pylônes qui descendent de la Centrale, et des lampes sur la cour.
+    this.put(DECOR_ART.pylon, 20.5, 90.4);
+    this.put(DECOR_ART.pylon, 35.6, 102.2);
+    for (const [x, y] of [[14, 91.4], [31, 91.4], [14, 100.8], [31, 100.8]] as const) this.put(LAMP, x, y);
+    this.scatter([stalagmiteSprite('grey'), CAVE.rocks[1], ...PROPS.rockSmall], 12, { gap: 2, where: this.edge });
+    this.scatter([...PROPS.boulder, CAVE.rocks[0]], 6, { gap: 2.4, where: this.edge });
+    this.scatter(VALLEY_ART.pebbles, 14, { blocks: false, gap: 1 });
   }
 
   // ── Au sud ──
