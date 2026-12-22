@@ -1,4 +1,4 @@
-import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, DARK_ART, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GHOST_ARCH, GYM, LANE, PLATES, PROPS, SEA, SNOW_PEAKS, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, VOLCANO, type Tile } from '../world/tiles';
+import { ARENA_BALL, ATLAS_ROWS, BLOB, CAVE, DARK_ART, EXTRA, FENCES, ESSENTIALS_BLOCKS, ESSENTIALS_PAVEMENTS, ESSENTIALS_SHEETS, FOUNTAIN, GHOST_ARCH, GYM, LANE, PLATES, PROPS, SEA, SKY, SNOW_PEAKS, TILE, TOWER, TREES, URN_SHEET, URN_TOP, VALLEY_ART, VOLCANIC, VOLCANO, type Tile } from '../world/tiles';
 import { loadImage } from './pmd';
 import { useLavaTexture } from '../render/lavaflow';
 
@@ -274,6 +274,25 @@ function paintValley(g: CanvasRenderingContext2D): void {
     for (let i = 0; i < 4; i++) g.drawImage(g.canvas, spare[0] + (i % 2) * TILE, spare[1] + Math.floor(i / 2) * TILE, TILE, TILE, (x + i) * TILE, y * TILE, TILE, TILE);
     g.clearRect(...spare, 2 * TILE, 2 * TILE);
   }
+  // La tranche de la plateforme du dragon : son pavé, de plus en plus sombre, et des pierres qui manquent tout en bas.
+  SKY.rim.forEach((row, r) =>
+    row.forEach(([x, y], i) => {
+      const [sx, sy] = VALLEY_ART.paving.dragon[r * 2 + i];
+      g.drawImage(g.canvas, sx * TILE, sy * TILE, TILE, TILE, x * TILE, y * TILE, TILE, TILE);
+      const img = g.getImageData(x * TILE, y * TILE, TILE, TILE);
+      for (let p = 0; p < TILE * TILE; p++) {
+        const py = Math.floor(p / TILE);
+        const dark = 0.62 - (r * TILE + py) * 0.012;
+        img.data[p * 4] *= dark;
+        img.data[p * 4 + 1] *= dark;
+        img.data[p * 4 + 2] *= dark * 1.12;
+        // Le bas : des dents de trois pixels, de hauteurs inégales.
+        const tooth = Math.floor((p % TILE) / 3) + i * 6;
+        if (r && py > 5 + ((tooth * 7) % 10)) img.data[p * 4 + 3] = 0;
+      }
+      g.putImageData(img, x * TILE, y * TILE);
+    }),
+  );
   CAVE.pebbles.forEach(({ rect }, k) => recolor(rect, [VALLEY_ART.pebbles[k].rect[0], VALLEY_ART.pebbles[k].rect[1]], ['#4e4038', '#75614f', '#9c856c', '#c4ad8e']));
 }
 
@@ -401,6 +420,8 @@ const BALL_R = 22.2;
 function paintVoid(g: CanvasRenderingContext2D): void {
   g.fillStyle = '#000';
   g.fillRect(GYM.void[0] * TILE, GYM.void[1] * TILE, TILE, TILE);
+  g.fillStyle = '#7cc0f0';
+  g.fillRect(SKY.tile[0] * TILE, SKY.tile[1] * TILE, TILE, TILE);
 }
 
 /**

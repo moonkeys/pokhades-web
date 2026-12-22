@@ -40,6 +40,57 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-22-volee',
+    date: '22 décembre 2026',
+    title: 'Drattak t’emporte, et l’on entre partout',
+    sections: [
+      {
+        title: 'La montagne',
+        items: [
+          'Le duel du ciel remplace les œufs : Drattak te prend dans ses griffes et te pose sur une ruine en plein ciel. Fais-le charger dans une colonne, puis frappe-le tant qu’il est sonné.',
+          'La grande volée remplace la pluie de plumes : un tourbillon te jette en l’air, tu planes par-dessus les falaises, et tu ramènes les petits de Roucarnage. Gare à Rapasdepic.',
+          'La terrasse des dragons gagne quatre rangées, des nids et des colonnes. Chez les Vol : un grand nid sur la crête, des statues ailées, des fleurs, et des volées de Piafabec qui passent.',
+        ],
+        images: [
+          { src: '/game/patchnotes/volee-duel.webp', caption: 'Drattak va s’assommer sur la colonne', kind: 'shot' },
+          { src: '/game/patchnotes/volee-petits.webp', caption: 'Les petits de Roucarnage suivent en file', kind: 'shot' },
+          ...artIcons([
+            ['Drattak', 373],
+            ['Roucarnage', 18],
+            ['Roucool', 16],
+            ['Rapasdepic', 22],
+          ]),
+        ],
+      },
+      {
+        title: 'On entre dans la mine, la Centrale et les huttes',
+        items: [
+          'La Mine de fer est une vraie grotte : six filons au fond des galeries, et au-dessus de chacun ce qu’il donne le plus. Trois fouilles par run.',
+          'La Centrale remonte tout au nord, contre la barrière. On passe sa porte, et l’on relance cinq générateurs de téléporteur en téléporteur.',
+          'L’Acier prend toute la plaine sous la Centrale : les rails de la mine y descendent. Le volcan recule vers la mer.',
+          'La forêt a son village : cinq huttes où l’on entre, avec leurs lits, leurs dormeurs et leurs bavards.',
+          'La tombe de Mentali s’ouvre sur un escalier, et une flèche montre chaque entrée et chaque sortie.',
+        ],
+        images: [
+          { src: '/game/patchnotes/volee-mine.webp', caption: 'Un filon de fossiles, dans la mine', kind: 'shot' },
+          { src: '/game/patchnotes/volee-centrale.webp', caption: 'Les téléporteurs de la Centrale', kind: 'shot' },
+          { src: '/game/patchnotes/volee-dortoir.webp', caption: 'Le dortoir des Chenipan', kind: 'shot' },
+        ],
+      },
+      {
+        title: 'Les autres jeux',
+        items: [
+          'Les ballons : le cerceau ne bouge plus tant que tu ne l’as pas passé, la visée t’aide, et entrer dans le cerceau ballon en main compte aussi. Mais les Tentacool plongent et remontent, et Tentacruel barre la route.',
+          'Les Farfuret se laissent attraper, les dashs se rechargent plus vite, et un dash ne traverse plus les falaises.',
+        ],
+        images: artIcons([
+          ['Tentacool', 72],
+          ['Tentacruel', 73],
+        ]),
+      },
+    ],
+  },
+  {
     id: '2026-12-21-surplace',
     date: '21 décembre 2026',
     title: 'On joue sur place, et une ferme deux fois plus grande',

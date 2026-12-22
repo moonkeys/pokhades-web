@@ -385,6 +385,10 @@ export const HUT_ART = {
   rugs: [flatRug(homeR(6, 3046, 84, 84)), flatRug(homeR(6, 3142, 84, 84)), flatRug(homeR(0, 3232, 96, 96)), flatRug(homeR(96, 3232, 96, 96))] as readonly SpriteDef[],
 } as const;
 
+/** Le ciel autour de la plateforme du dragon (world/trialrooms.ts, skyRoom) : un bleu uni, et la tranche de la dalle
+ * sur deux rangées de deux cases (le pavé des dragons assombri, qui s'effrite en bas) ; l'atlas les peint (paintValley). */
+export const SKY = { tile: t(16, 161), rim: [[t(17, 161), t(18, 161)], [t(19, 161), t(20, 161)]] as readonly (readonly Tile[])[] } as const;
+
 /** La salle de la Centrale (world/trialrooms.ts, plantRoom) : ses tôles et son mur, recopiés par ESSENTIALS_BLOCKS. */
 export const PLANT_ROOM = {
   /** La tôle du sol, 3 × 3 cases : [rangée][colonne]. */

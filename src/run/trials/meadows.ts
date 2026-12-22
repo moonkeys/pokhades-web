@@ -3,7 +3,7 @@ import type { Actor } from '../../entities/actor';
 import { dirFromVector } from '../../entities/actor';
 import type { InputSample } from '../../input/input';
 import { CAMP_PROPS, FENCES, TILE, TOWN_DECOR, type Tile } from '../../world/tiles';
-import { blit, clamp, dist, drawIcon, Game, gauge, pick, rand, ring, shade, type Pt, type View } from './kit';
+import { blit, clamp, dist, Game, gauge, pick, rand, ring, shade, type Pt, type View } from './kit';
 
 // Les jeux du plein air (18 décembre 2026) : le Pâturage, le Jardin, le Lagon, le Sous-bois, le Perchoir.
 
@@ -588,12 +588,22 @@ export class Potager extends Game {
 
 const HOOP = 1.05;
 const JELLY = 72;
+/** Combien au départ (un de plus tous les trois ballons) ; tant de secondes en surface, tant au fond, et ses bulles avant. */
+const JELLIES = 3;
+const UP = 3.4;
+const DOWN = 2.8;
+const RISING = 0.9;
+/** Tentacruel : il se dresse tant de secondes entre le nageur et le cerceau. */
+const KING = 73;
+const STAND = 3.6;
 const BALL = 0.42;
 /** Le lancer : sa vitesse (cases/s), sa hauteur de départ, la gravité ; il retombe au bout d'environ 0,8 s. */
 const THROW = 10.5;
 const LIFT = 0.9;
 const LOB = 5.2;
 const G = 13;
+/** Jusqu'où il porte (cases), à peu près. */
+const REACH = 9.5;
 interface Ball extends Pt {
   vx: number;
   vy: number;
@@ -615,8 +625,9 @@ interface Ball extends Pt {
  */
 export class Ballons extends Game {
   private balls: Ball[] = [];
-  private hoop: Pt & { pop: number; to: Pt } = { x: 0, y: 0, pop: 0, to: { x: 0, y: 0 } };
-  private jellies: { a: Actor; from: Pt; to: Pt; u: number; v: number }[] = [];
+  private hoop: Pt & { pop: number } = { x: 0, y: 0, pop: 0 };
+  private jellies: { a: Actor; from: Pt; to: Pt; u: number; v: number; t: number; deep: boolean }[] = [];
+  private king: { a: Actor; t: number } | null = null;
   private last: Pt = { x: 0, y: 0 };
   private held: Ball | null = null;
   /** Où l'on vise : le dernier sens de nage. */
@@ -629,19 +640,65 @@ export class Ballons extends Game {
     this.last = { x: this.me.x, y: this.me.y };
     for (let i = 0; i < 3; i++) this.balls.push({ ...field.spot({ from: [this.me, ...this.balls], gap: 4, near: this.me, min: 2, max: 9, roomy: 1 }), vx: 0, vy: 0, h: 0, vh: 0, spin: 0, gone: 0, fly: false });
     this.move();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < JELLIES; i++) this.spawnJelly();
+  }
+  private spawnJelly(): void {
+    const { field } = this.s;
+    {
       const from = field.spot({ from: [this.hoop, this.me, ...this.jellies.map((j) => j.from)], gap: 5 });
       const to = field.spot({ near: from, min: 4, max: 8 });
       const a = this.cast(JELLY, from);
       a.canSwim = a.swimming = true;
       a.swimBlend = 1;
-      this.jellies.push({ a, from, to, u: Math.random(), v: 1 });
+      this.jellies.push({ a, from, to, u: Math.random(), v: 1, t: Math.random() * (UP + DOWN), deep: false });
     }
+  }
+  /** Touché par un des deux : on lâche le ballon, et trois secondes. */
+  private fumble(by: Pt): void {
+    this.mercy = 1.6;
+    this.me.flash = { color: '#b07aff', t: 0.25, dur: 0.25, alpha: 0.8 };
+    this.me.playAction(['Hurt'], 0);
+    this.s.shake(0.15);
+    this.late(3, this.me);
+    moveSfx('poison', 'poison-sting');
+    const b = this.held;
+    if (!b) return;
+    this.drop(b);
+    [b.vx, b.vy] = [(this.me.x - by.x) * 3, (this.me.y - by.y) * 3];
+    this.cool = 0.8;
+  }
+  /** Passé quatre ballons, Tentacruel surgit entre nous et le cerceau : des bulles d'abord, puis il se dresse, puis il replonge. */
+  private surge(dt: number): void {
+    if (this.s.score < 4) return;
+    let k = this.king;
+    if (!k) {
+      const a = this.cast(KING, this.hoop);
+      a.canSwim = a.swimming = true;
+      a.swimBlend = 1;
+      a.veil = 0;
+      k = this.king = { a, t: RISING + STAND + 1 };
+    }
+    k.t += dt;
+    if (k.t > RISING + STAND + 3.2) {
+      const mid = { x: (this.me.x + this.hoop.x) / 2, y: (this.me.y + this.hoop.y) / 2 };
+      const at = this.s.field.spot({ from: [this.me, this.hoop], gap: 2.4, near: mid, max: 1.5 });
+      [k.a.x, k.a.y, k.a.prevX, k.a.prevY] = [at.x, at.y, at.x, at.y];
+      k.t = 0;
+    }
+    const up = k.t > RISING && k.t < RISING + STAND;
+    if (k.t < RISING && Math.random() < dt * 40) this.burst(k.a, WATER, 3, 0.9);
+    if (up && k.t - dt <= RISING) {
+      this.burst(k.a, WATER, 26, 1.6);
+      moveSfx('water', 'surf');
+    }
+    k.a.veil += ((up ? 1 : k.t < RISING ? 0.25 : 0) - k.a.veil) * Math.min(1, dt * 9);
+    k.a.dir = dirFromVector(this.me.x - k.a.x, this.me.y - k.a.y);
+    if (up && this.mercy <= 0 && dist(k.a, this.me) < 1.15) this.fumble(k.a);
   }
   /** Le cerceau va ailleurs : loin des ballons, pas collé à la berge, à portée de lancer du nageur. */
   private move(): void {
     const at = this.s.field.spot({ from: [this.hoop, this.me, ...this.balls], gap: 4, near: this.me, min: 4, max: 11, roomy: 1.6 });
-    this.hoop = { ...at, pop: 0, to: at };
+    this.hoop = { ...at, pop: 0 };
   }
   private drop(b: Ball): void {
     if (this.held === b) this.held = null;
@@ -654,37 +711,36 @@ export class Ballons extends Game {
     this.last = { x: this.me.x, y: this.me.y };
     const sp = Math.hypot(mvx, mvy);
     if (sp > 1) this.aim = { x: mvx / sp, y: mvy / sp };
+    // Un coup de pouce : à peu près vers le cerceau, on vise le cerceau (22 décembre 2026, « un peu dur à jouer encore »).
+    const goal = dist(this.hoop, this.me);
+    const to = { x: (this.hoop.x - this.me.x) / Math.max(0.1, goal), y: (this.hoop.y - this.me.y) / Math.max(0.1, goal) };
+    if (this.held && goal < REACH && this.aim.x * to.x + this.aim.y * to.y > 0.95) this.aim = to;
     this.cool = Math.max(0, this.cool - dt);
     this.hoop.pop = Math.min(1, this.hoop.pop + dt * 3);
-    // Passé quatre ballons, le cerceau dérive, doucement (21 décembre 2026 : « un peu plus de difficulté »).
-    const h = this.hoop;
-    const drift = this.s.score < 4 ? 0 : 0.5 + 0.08 * this.s.score;
-    const hd = dist(h, h.to);
-    if (hd < 0.2) h.to = this.s.field.spot({ near: h, min: 2, max: 4, roomy: 1.6 });
-    else if (drift) [h.x, h.y] = [h.x + ((h.to.x - h.x) / hd) * drift * dt, h.y + ((h.to.y - h.y) / hd) * drift * dt];
+    // (Le cerceau ne bouge plus tant qu'on ne l'a pas passé : « sans que le cerceau soit obligé de bouger », 21 décembre 2026.)
+    if (this.jellies.length < Math.min(JELLIES + Math.floor(this.s.score / 3), 6)) this.spawnJelly();
+    this.surge(dt);
     for (const j of this.jellies) {
       const span = Math.max(1, dist(j.from, j.to));
       j.u += (dt * j.v * 1.6) / span;
       if (j.u > 1 || j.u < 0) j.v = -Math.sign(j.u - 0.5);
       j.u = clamp(j.u, 0, 1);
-      j.a.x = j.from.x + (j.to.x - j.from.x) * j.u;
-      j.a.y = j.from.y + (j.to.y - j.from.y) * j.u;
+      const [jx, jy] = [j.from.x + (j.to.x - j.from.x) * j.u, j.from.y + (j.to.y - j.from.y) * j.u];
+      // (Un rocher, l'îlot de glace : il rebrousse chemin. En ligne droite, il glissait par-dessus.)
+      if (field.has(jx, jy)) [j.a.x, j.a.y] = [jx, jy];
+      else if (j.v > 0) [j.to, j.v] = [{ x: j.a.x, y: j.a.y }, -1];
+      else [j.from, j.u, j.v] = [{ x: j.a.x, y: j.a.y }, 0, 1];
       j.a.dir = dirFromVector((j.to.x - j.from.x) * j.v, (j.to.y - j.from.y) * j.v);
       j.a.moving = true;
+      // Il plonge, il remonte : au fond, une ombre qui ne pique pas ; des bulles disent où il va crever la surface.
+      j.t = (j.t + dt) % (UP + DOWN);
+      const down = j.t > UP;
+      j.a.veil += ((down ? 0.22 : 1) - j.a.veil) * Math.min(1, dt * 7);
+      if (j.t > UP + DOWN - RISING && Math.random() < dt * 22) this.burst(j.a, WATER, 2, 0.5);
+      j.deep = down;
+      if (down) continue;
       if (this.mercy <= 0 && dist(j.a, this.me) < 0.85) {
-        this.mercy = 1.6;
-        this.me.flash = { color: '#b07aff', t: 0.25, dur: 0.25, alpha: 0.8 };
-        this.me.playAction(['Hurt'], 0);
-        this.s.shake(0.15);
-        this.late(3, this.me);
-        moveSfx('poison', 'poison-sting');
-        // (Piqué, on lâche : le ballon tombe à côté.)
-        const b = this.held;
-        if (b) {
-          this.drop(b);
-          [b.vx, b.vy] = [(this.me.x - j.a.x) * 3, (this.me.y - j.a.y) * 3];
-          this.cool = 0.8;
-        }
+        this.fumble(j.a);
       }
     }
     // Lancer : une attaque, [E] ou un dash, dans le sens où l'on nage.
@@ -707,6 +763,11 @@ export class Ballons extends Game {
       if (b === this.held) {
         [b.x, b.y, b.h] = [this.me.x, this.me.y + 0.02, 1.15];
         b.spin += dt * 2;
+        // (Porté jusque dans le cerceau, il compte aussi : on y arrivait ballon en main, et rien ne se passait.)
+        if (goal < 0.7 && this.hoop.pop >= 1) {
+          this.held = null;
+          this.score(b);
+        }
         continue;
       }
       // On le prend en le touchant, s'il est à l'eau (ou presque retombé).
@@ -717,12 +778,23 @@ export class Ballons extends Game {
         continue;
       }
       for (const j of this.jellies)
-        if (b.h < 1.2 && dist(j.a, b) < 0.8) {
+        if (!j.deep && b.h < 1.2 && dist(j.a, b) < 0.8) {
           const a = Math.random() * Math.PI * 2;
           [b.vx, b.vy] = [Math.cos(a) * 5, Math.sin(a) * 5];
           b.fly = false;
           this.burst(b, ['#c88aff', '#ffffff'], 6);
         }
+      // Tentacruel, dressé dans la passe : le ballon rebondit dessus.
+      const K = this.king;
+      if (K && K.t > RISING && K.t < RISING + STAND && b.h < 2.4 && dist(K.a, b) < 1.15) {
+        const d = Math.max(0.1, dist(K.a, b));
+        const f = Math.max(5, Math.hypot(b.vx, b.vy) * 0.7);
+        [b.vx, b.vy] = [((b.x - K.a.x) / d) * f, ((b.y - K.a.y) / d) * f];
+        [b.x, b.y] = [K.a.x + ((b.x - K.a.x) / d) * 1.2, K.a.y + ((b.y - K.a.y) / d) * 1.2];
+        b.fly = false;
+        this.burst(b, ['#ff6a7a', '#ffffff'], 10);
+        sfx('buzzer');
+      }
       // En l'air, il file droit ; à l'eau, il ralentit vite. Il rebondit sur la berge.
       const [px, py] = [b.x, b.y];
       if (b.h > 0 || b.vh > 0) {
@@ -745,15 +817,18 @@ export class Ballons extends Game {
       b.spin += Math.hypot(b.vx, b.vy) * dt * 3;
       // Dans le cerceau : lancé, il passe près de son milieu.
       if (b.fly && segDist(this.hoop, { x: px, y: py }, b) < HOOP * 0.75) {
-        this.gain(this.hoop, 1, '#7fe0ff');
-        this.burst(this.hoop, WATER, 22, 1.4);
-        this.burst(this.hoop, ['#ff5a4a', '#ffffff'], 10, 1);
-        this.s.shake(0.1);
-        b.gone = 1;
-        b.fly = false;
-        this.move();
+        this.score(b);
       }
     }
+  }
+  private score(b: Ball): void {
+    this.gain(this.hoop, 1, '#7fe0ff');
+    this.burst(this.hoop, WATER, 22, 1.4);
+    this.burst(this.hoop, ['#ff5a4a', '#ffffff'], 10, 1);
+    this.s.shake(0.1);
+    [b.gone, b.vx, b.vy, b.h, b.vh] = [1, 0, 0, 0, 0];
+    b.fly = false;
+    this.move();
   }
   floor(v: View): void {
     for (const b of this.balls) if (b.gone <= 0) shade(v, b.x, b.y + 0.15, 0.4 * (1 - Math.min(0.6, b.h / 3)), 0.25);
@@ -960,99 +1035,5 @@ export class Cache extends Game {
   }
   glow(v: View): void {
     for (const b of this.bushes) if (b.shake > 0) ring(v, b.x, b.y - 0.2, 1.1 + (0.24 - b.shake) * 2, `rgba(255,255,255,${clamp(b.shake * 4, 0, 0.9)})`, 2);
-  }
-}
-
-// ── Vol : les plumes ──
-
-interface Plume extends Pt {
-  h: number;
-  top: number;
-  fall: number;
-  sway: number;
-  gold: boolean;
-  lost: number;
-}
-/** L'ombre dit où elle tombera ; le vent, qui tourne, la déplace, et nous avec. */
-export class Plumes extends Game {
-  private list: Plume[] = [];
-  private wait = 0.3;
-  private wind: Pt = { x: 0, y: 0 };
-  private aim: Pt = { x: 0, y: 0 };
-  private shift = 7;
-  private streaks = Array.from({ length: 26 }, () => ({ u: Math.random(), x: Math.random(), y: Math.random(), v: rand(0.7, 1.4) }));
-
-  begin(): void {}
-  step(dt: number): void {
-    // Le vent tourne toutes les sept secondes ; on l'entend une seconde avant.
-    if ((this.shift -= dt) <= 0) {
-      this.shift = 7;
-      const a = Math.random() * Math.PI * 2;
-      const f = rand(1.6, 2.2) + this.t * 0.02;
-      this.aim = { x: Math.cos(a) * f, y: Math.sin(a) * f * 0.7 };
-      this.s.toast('Le vent tourne !');
-      moveSfx('flying', 'gust');
-    }
-    this.wind.x += (this.aim.x - this.wind.x) * Math.min(1, dt * 1.6);
-    this.wind.y += (this.aim.y - this.wind.y) * Math.min(1, dt * 1.6);
-    if (this.me.dashT <= 0) this.s.field.slide(this.me, this.wind.x * 0.9 * dt, this.wind.y * 0.9 * dt);
-    if ((this.wait -= dt) <= 0) {
-      this.wait = 0.95 - 0.35 * clamp(this.t / 40, 0, 1);
-      const at = this.s.field.spot({ from: this.list, gap: 3, near: this.me, min: 3, max: 8.5 });
-      const top = rand(5.5, 7);
-      this.list.push({ ...at, h: top, top, fall: top / (2.5 - 0.6 * clamp(this.t / 40, 0, 1)), sway: Math.random() * 6, gold: Math.random() < 0.12, lost: 0 });
-    }
-    for (const p of this.list) {
-      if (p.lost > 0) {
-        p.lost += dt;
-        continue;
-      }
-      p.h -= p.fall * dt;
-      this.s.field.slide(p, this.wind.x * 0.55 * dt, this.wind.y * 0.55 * dt);
-      if (p.h < 1.7 && dist(p, this.me) < 1.05) {
-        p.lost = 9;
-        this.gain(this.me, p.gold ? 3 : 1, p.gold ? '#ffd84a' : '#ffffff');
-        this.burst(p, p.gold ? ['#ffd84a', '#fff2b0'] : ['#ffffff', '#cfe4ff'], p.gold ? 18 : 8);
-        if (p.gold) sfx('pkmnGet');
-      } else if (p.h <= 0) [p.h, p.lost] = [0, 0.01];
-    }
-    this.list = this.list.filter((p) => p.lost < 0.6);
-  }
-  floor(v: View): void {
-    for (const p of this.list) {
-      if (p.lost > 0) continue;
-      const u = 1 - p.h / p.top;
-      shade(v, p.x, p.y, 0.25 + 0.25 * u, 0.18 + 0.3 * u);
-      ring(v, p.x, p.y, 0.9, p.gold ? `rgba(255,216,74,${0.3 + 0.6 * u})` : `rgba(255,255,255,${0.2 + 0.6 * u})`, 1, u);
-    }
-  }
-  things(): { y: number; draw(v: View): void }[] {
-    return this.list.map((p) => ({
-      y: p.y + 0.4,
-      draw: (v: View) => {
-        const x = p.x + (p.lost ? 0 : Math.sin(this.t * 2.6 + p.sway) * 0.35 * Math.min(1, p.h));
-        v.b.filter = p.gold ? 'sepia(1) saturate(4) hue-rotate(5deg)' : 'none';
-        drawIcon(v, 'PRETTYWING', x, p.y, p.h, 1, p.lost ? 1 - p.lost / 0.6 : 1);
-        v.b.filter = 'none';
-      },
-    }));
-  }
-  glow(v: View): void {
-    // Des filets d'air, dans le sens du vent.
-    const { b, k } = v;
-    const { width: W, height: H } = b.canvas;
-    const f = Math.hypot(this.wind.x, this.wind.y);
-    if (f < 0.3) return;
-    const [ux, uy] = [this.wind.x / f, this.wind.y / f];
-    b.lineWidth = Math.max(1, k * 0.8);
-    for (const s of this.streaks) {
-      const d = (this.t * s.v * 0.45 + s.u) % 1;
-      const [x, y] = [(((s.x + ux * d) % 1) + 1) % 1, (((s.y + uy * d) % 1) + 1) % 1];
-      b.strokeStyle = `rgba(230,244,255,${0.34 * Math.sin(d * Math.PI) * Math.min(1, f / 2)})`;
-      b.beginPath();
-      b.moveTo(x * W, y * H);
-      b.lineTo(x * W - ux * 26 * k, y * H - uy * 26 * k);
-      b.stroke();
-    }
   }
 }

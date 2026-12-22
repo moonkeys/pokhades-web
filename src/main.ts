@@ -17,7 +17,7 @@ import { ACE_MOVES, TWISTS, ELITE_DEFEAT, FINAL_BOSS_DEFEAT, FINAL_BOSS_INTRO, M
 import { Trainer } from './entities/trainer';
 import { MERC_RETAINER, Shop } from './run/shop';
 import { Camp, CAMP_SEED, campPockets, STATIONS, stationId, type Station } from './run/camp';
-import { inValley, valleyOpen, valleyZone } from './run/valley';
+import { inValley, MOUNTAIN_SKY, valleyOpen, valleyZone } from './run/valley';
 import { clock as trialClock, DojoTrial } from './run/dojotrial';
 import { drawGate } from './run/ghosttrial';
 import { drawPointer, drawTalk } from './render/marker';
@@ -25,6 +25,7 @@ import { MiningScreen } from './ui/mining';
 import { DIGS, FOSSILS, SEAMS, TREASURES, type SeamKind } from './data/mining';
 import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
+import { Flock } from './run/flock';
 import { HabitatTrial, inRoom } from './run/habitattrial';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
@@ -137,7 +138,7 @@ import { generate, landReachable, type WorldMap, type WorldObject } from './worl
 import type { LayoutId } from './world/layouts';
 import { generateCave } from './world/cave';
 import { decorateArena, decorateTemple, craterRoom, dojoRoom, underRoom } from './world/arena';
-import { DARK_SIDE, fieldRoom, hutRoom, mineRoom, plantRoom, rockRoom, tombRoom } from './world/trialrooms';
+import { DARK_SIDE, fieldRoom, hutRoom, mineRoom, plantRoom, rockRoom, skyRoom, tombRoom } from './world/trialrooms';
 import { HUTS, HUT_FLOOR } from './world/huts';
 import { Visit } from './run/visit';
 import { blit, drawIcon } from './run/trials/kit';
@@ -2894,7 +2895,7 @@ async function boot(): Promise<void> {
     talk: (type) => meetHabitatKeeper(type, true),
     music: (on) => audio.playMusic(on ? (habitatTrial.playing === 'psychic' || habitatTrial.playing === 'rock' || habitatTrial.playing === 'dark' ? 'grotte' : 'gym') : 'camp'),
     enter: (type) => {
-      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : type === 'electric' ? plantRoom() : fieldRoom('dark', 1 + Math.floor(Math.random() * 9999), DARK_SIDE);
+      const room = type === 'psychic' ? tombRoom() : type === 'rock' ? rockRoom() : type === 'electric' ? plantRoom() : type === 'dragon' ? skyRoom() : fieldRoom('dark', 1 + Math.floor(Math.random() * 9999), DARK_SIDE);
       return enterRoom(room, type === 'psychic' || type === 'rock' ? 'grotte' : 'gym', room.spawn, 0);
     },
     exit: leaveRoom,
@@ -2912,6 +2913,7 @@ async function boot(): Promise<void> {
       else refreshNews();
     },
   });
+  const flock = new Flock();
   const startHabitatTrial = (type: HabitatGame) => {
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
     input.flush();
@@ -5484,6 +5486,8 @@ async function boot(): Promise<void> {
       if (!ghostTrial.active) combat.givesXp = true;
     } else if (ghostTrial.fade > 0) ghostTrial.fade = Math.max(0, ghostTrial.fade - dt * 2);
     habitatTrial.sky(dt);
+    // (Pas dans une salle : `world` n'est alors plus le vallon. Ni pendant la grande volée : son ciel est assez plein.)
+    flock.update(dt, mode === 'camp' && world.zones?.length && habitatTrial.playing !== 'flying' ? MOUNTAIN_SKY : null);
     if (habitatTrial.active) {
       if (mode === 'camp') habitatTrial.update(dt, raw, player, world);
       else habitatTrial.stop();
@@ -5601,7 +5605,7 @@ async function boot(): Promise<void> {
     renderer.lift = eruption.lift;
     renderer.dawn = habitatTrial.light;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;
-    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs, ...visit.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
+    renderer.draw(world, player, [...team, ...others, ...wild, ...shop.npcs, ...merchant.npcs, ...landing.npcs, ...spring.npcs, ...altar.npcs, ...dojo.npcs, ...pension.npcs, ...residents.npcs, ...camp.npcs, ...flock.npcs, ...cave.npcs, ...eruption.npcs, ...dojoTrial.npcs, ...ghostTrial.npcs, ...habitatTrial.npcs, ...visit.npcs], particles, footprints, fieldFx, combat, director, extras, opts, alpha, time, { weather: weatherNow(), particles: skyParticles });
     dialogue.update(frameDt);
     document.body.classList.toggle('talking', dialogue.open);
     document.body.classList.toggle('modal', paused());

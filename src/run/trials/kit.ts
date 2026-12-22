@@ -283,6 +283,8 @@ export abstract class Game {
   /** Un cœur vient de partir : rien d'autre ne blesse pendant ce temps. */
   protected mercy = 0;
   protected t = 0;
+  /** Le référent joue contre nous : [E] à côté de lui n'ouvre pas sa fiche (Drattak, sonné, se frappe). */
+  mute = false;
   /** Ce qui s'écrit à la place des cœurs (l'eau qu'on porte, le pas de danse…) ; null : les cœurs. */
   marks: string | null = null;
   /** L'invite du bas. */

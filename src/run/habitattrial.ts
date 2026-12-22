@@ -8,12 +8,14 @@ import type { CombatFx } from '../render/combatfx';
 import { drawGate } from './ghosttrial';
 import { drawPointer } from '../render/marker';
 import type { WorldMap } from '../world/generate';
+import { SKY_DECK } from '../world/trialrooms';
 import { Field, clamp, dist, type Extra, type Game, type Pt, type Stage } from './trials/kit';
 import { Bal, Enigme, Rochers, Voleurs } from './trials/minds';
-import { Ballons, Cache, Plumes, Potager, Troupeau } from './trials/meadows';
+import { Ballons, Cache, Potager, Troupeau } from './trials/meadows';
 import { Aimant, Couleurs, Glace, Tresor } from './trials/works';
+import { Envol } from './trials/gusts';
 import { Relais } from './trials/plant';
-import { Oeufs } from './trials/eggs';
+import { Ciel } from './trials/sky';
 import { trialHud, type TrialHud } from './trialhud';
 
 // Le déroulé commun des jeux d'habitat (18 décembre 2026, demande du joueur : « le jeu pour les autres types »). Les trois
@@ -26,7 +28,8 @@ import { trialHud, type TrialHud } from './trialhud';
 //    Renderer.dawn) : la nuit du Repaire cachait tout. On arrête en sortant de l'habitat.
 //  - Ceux qui ont une vraie entrée gardent leur salle (« à part certains biomes où ça se convient bien parce qu'il y a un
 //    portail ») : la tombe sous le trou de Mentali, la grotte de Grolem (on entre dans sa bouche), le noir de Noctali (sous son
-//    arche), la Centrale (par sa porte, 21 décembre 2026 : « j'aimerais juste qu'on rentre dans la centrale »). On en ressort par le bout du couloir d'arrivée, une flèche dessus (21 décembre 2026, quatrième retour : « je
+//    arche), la Centrale (par sa porte, 21 décembre 2026 : « j'aimerais juste qu'on rentre dans la centrale »),
+//    et le ciel de Drattak, qui nous y emporte lui-même. On en ressort par le bout du couloir d'arrivée, une flèche dessus (21 décembre 2026, quatrième retour : « je
 //    voudrais juste sortir mais je peux pas sortir », « c'est pas très clair pour sortir ») ; et le référent, qu'on vient
 //    voir, redit la règle et propose de remonter (« quand on parle au Pokémon qui est dans la salle, il faudrait pouvoir lui
 //    parler pour revoir les règles, pour pouvoir sortir aussi »).
@@ -39,6 +42,15 @@ const FADE = 0.45;
 /** La sortie d'une salle : au bout du couloir, à tant de cases sous l'arrivée ; et à quelle distance on la prend. */
 const EXIT_DROP = 2.6;
 const EXIT_R = 0.85;
+/**
+ * Drattak nous emporte (22 décembre 2026, quatrième retour du joueur : « il t'emporte dans le ciel […] tu le prends, il
+ * t'emporte et tu commences le jeu comme ça ») : il vient au-dessus de nous (`GRAB`, s), puis monte (`RISE`) ; là-haut, il
+ * nous descend sur la plateforme (`SET`). `HOLD` : de combien de px il vole au-dessus de nous.
+ */
+const GRAB = 0.6;
+const RISE = 0.9;
+const SET = 1.1;
+const HOLD = 24;
 /** Le temps qu'on peut passer hors de son habitat avant que le jeu s'arrête. */
 const AWAY = 1.6;
 
@@ -51,7 +63,7 @@ const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; 
   grass: { make: Potager, reach: 14 },
   water: { make: Ballons, reach: 26, water: true },
   bug: { make: Cache, reach: 16 },
-  flying: { make: Plumes, reach: 16 },
+  flying: { make: Envol, reach: 24 },
   steel: { make: Aimant, reach: 15 },
   electric: { make: Relais, reach: 40, room: true },
   poison: { make: Couleurs, reach: 15 },
@@ -59,7 +71,7 @@ const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; 
   ice: { make: Glace, reach: 24 },
   dark: { make: Voleurs, reach: 40, room: true },
   fairy: { make: Bal, reach: 10 },
-  dragon: { make: Oeufs, reach: 18 },
+  dragon: { make: Ciel, reach: 40, room: true },
   psychic: { make: Enigme, reach: 40, room: true },
   rock: { make: Rochers, reach: 40, room: true },
 };
@@ -96,7 +108,7 @@ export interface HabitatTrialHooks {
   done(r: HabitatResult): void;
 }
 
-type Phase = 'off' | 'door' | 'ready' | 'play' | 'over' | 'leave';
+type Phase = 'off' | 'lift' | 'door' | 'ready' | 'play' | 'over' | 'leave';
 
 export class HabitatTrial {
   fade = 0;
@@ -121,6 +133,8 @@ export class HabitatTrial {
   private swam: boolean | null = null;
   /** Où l'on se retrouve en remontant, si ce n'est pas là où l'on est entré (devant les marches de la tombe). */
   private back: Pt | null = null;
+  /** Le dragon du vallon qui nous emporte, et d'où il est parti. */
+  private carrier: { a: Actor; from: Pt; at: Pt } | null = null;
   private readonly huds = new Map<HabitatGame, TrialHud>();
 
   constructor(
@@ -141,7 +155,7 @@ export class HabitatTrial {
     return this.active && !!GAMES[this.type].room && this.world !== null;
   }
   get frozen(): boolean {
-    return this.phase === 'door' || this.phase === 'leave' || this.phase === 'ready' || (this.phase === 'play' && !!this.game?.still);
+    return this.phase === 'lift' || this.phase === 'door' || this.phase === 'leave' || this.phase === 'ready' || (this.phase === 'play' && !!this.game?.still);
   }
   private get hud(): TrialHud {
     let h = this.huds.get(this.type);
@@ -159,6 +173,14 @@ export class HabitatTrial {
     this.won = this.gone = false;
     this.t = 0;
     if (GAMES[type].room) {
+      const dragon = type === 'dragon' ? this.hooks.keeper(type) : null;
+      if (dragon) {
+        this.carrier = { a: dragon, from: { x: dragon.x, y: dragon.y }, at: { x: player.x, y: player.y } };
+        this.phase = 'lift';
+        dragon.playAction(['Hop', 'Idle'], 0);
+        sfx('ability');
+        return;
+      }
       this.phase = 'door';
       // (La tombe : on n'y saute plus, on descend son escalier. On remonte devant ses marches.)
       const hole = type === 'psychic' ? this.hooks.hole() : null;
@@ -176,7 +198,7 @@ export class HabitatTrial {
     const g = GAMES[this.type];
     this.world = world;
     this.home = { x: keeper.x, y: keeper.y };
-    this.exit = g.room ? { x: player.x, y: player.y + EXIT_DROP } : null;
+    this.exit = g.room ? this.type === 'dragon' ? { ...SKY_DECK.jetty } : { x: player.x, y: player.y + EXIT_DROP } : null;
     this.away = 0;
     // (Sur place : le jeu ne déborde pas de son habitat, ni sur ce qu'on ne peut pas atteindre. Le Lagon et la Banquise
     // débordent sur la mer et la plage, qui ne sont à personne.)
@@ -222,6 +244,8 @@ export class HabitatTrial {
   /** Tout s'arrête net : sans résultat. */
   stop(): void {
     this.game?.end();
+    this.setDown();
+    if (this.stage && this.type === 'dragon') this.hold(this.stage.player, 0);
     this.back = null;
     if (this.swam !== null && this.stage) this.stage.player.canSwim = this.swam;
     this.swam = null;
@@ -236,6 +260,37 @@ export class HabitatTrial {
       h.root.hidden = true;
       h.ask('');
     }
+  }
+  /** Tenu dans ses griffes, à `h` px du sol. */
+  private hold(player: Actor, h: number): void {
+    player.perch = h;
+    player.aloft = h > 0;
+    if (h > 0) player.dir = 0;
+  }
+  /** Le dragon du vallon retourne à son nid. */
+  private setDown(): void {
+    const c = this.carrier;
+    if (!c) return;
+    [c.a.x, c.a.y, c.a.prevX, c.a.prevY] = [c.from.x, c.from.y, c.from.x, c.from.y];
+    c.a.perch = 0;
+    c.a.aloft = false;
+    this.carrier = null;
+  }
+  /** Il vient nous prendre, et monte. (`t` court encore pendant le fondu : il ne s'arrête pas en l'air.) */
+  private lift(player: Actor, t: number): void {
+    const { a, from, at } = this.carrier!;
+    // (Deux Pokémon l'un sur l'autre se repoussent : on glissait vers le nid, et l'on y revenait.)
+    [player.x, player.y, player.prevX, player.prevY] = [at.x, at.y, at.x, at.y];
+    const u = clamp(t / GRAB, 0, 1);
+    const s = u * u * (3 - 2 * u);
+    a.x = a.prevX = from.x + (player.x - from.x) * s;
+    a.y = a.prevY = from.y + (player.y + 0.05 - from.y) * s;
+    const h = 170 * Math.max(0, (t - GRAB) / RISE) ** 2;
+    a.aloft = true;
+    a.moving = false;
+    a.dir = 0;
+    a.perch = HOLD * s + h;
+    this.hold(player, h);
   }
   /** Le Repaire n'est plus là (on part en run) : la musique n'est plus la nôtre non plus. */
   abort(): void {
@@ -258,6 +313,14 @@ export class HabitatTrial {
     if (this.phase === 'off') return;
     if (this.world && world !== this.world) return this.stop();
     this.t += dt;
+    if (this.phase === 'lift') {
+      this.lift(player, this.t);
+      if (this.t < GRAB + RISE) return;
+      this.phase = 'door';
+      this.t = 0;
+      return;
+    }
+    if (this.phase === 'door' && this.carrier) this.lift(player, GRAB + RISE + this.t);
     if (this.phase === 'door' || this.phase === 'leave') {
       this.fade = clamp(this.t / FADE, 0, 1);
       if (this.t < FADE) return;
@@ -276,6 +339,13 @@ export class HabitatTrial {
     if (!game || !stage) return;
     if (this.phase === 'ready') {
       game.drift(dt);
+      // Il nous pose au milieu des ruines.
+      if (this.type === 'dragon') {
+        const h = 130 * clamp(1 - this.t / SET, 0, 1) ** 2;
+        this.hold(player, h);
+        const d = stage.keeper;
+        [d.x, d.y, d.aloft, d.perch] = [player.x, player.y + 0.05, true, HOLD + h];
+      }
       // (Trois tops, puis l'on part.)
       const n = Math.floor((this.t / READY) * 3);
       if (n > this.tick) sfx('click');
@@ -314,11 +384,11 @@ export class HabitatTrial {
     }
     // Dans sa salle, le référent répond : la règle, et de quoi remonter. (Sur place, [E] sert au jeu à côté de lui : on
     // lançait un ballon et l'on quittait.)
-    if (ex && raw.interact && dist(player, stage.keeper) < 1.7) {
+    if (ex && !game.mute && raw.interact && dist(player, stage.keeper) < 1.7) {
       this.hooks.talk(this.type);
       return;
     }
-    this.hud.ask(near < 2.4 ? 'Encore un pas : tu remontes au vallon' : out ? 'Tu sors de l’habitat : reviens, ou tu arrêtes' : ex && dist(player, stage.keeper) < 1.7 ? `[E] Parler à ${this.sheet.who}` : game.ask);
+    this.hud.ask(near < 2.4 ? 'Encore un pas : tu remontes au vallon' : out ? 'Tu sors de l’habitat : reviens, ou tu arrêtes' : ex && !game.mute && dist(player, stage.keeper) < 1.7 ? `[E] Parler à ${this.sheet.who}` : game.ask);
     game.tick(dt, raw);
     stage.left -= dt;
     // Les cinq dernières secondes s'entendent.
@@ -357,13 +427,14 @@ export class HabitatTrial {
 
   private arrive(player: Actor): void {
     // On remonte devant les marches, pas dessus (main.ts note la porte de retour là où l'on se tient).
+    this.setDown();
     const f = this.back;
     if (f) [player.x, player.y, player.prevX, player.prevY] = [f.x, f.y, f.x, f.y];
     this.back = null;
     const world = this.hooks.enter(this.type);
     const a = new Actor(TRIAL_NPCS[this.type], world.hub.x, world.hub.y);
     a.dir = 0;
-    void loadSheet(a.speciesId, ['Idle', 'Hop']).then((s) => {
+    void loadSheet(a.speciesId, ['Idle', 'Hop', 'Walk', 'Charge', 'Attack', 'Hurt']).then((s) => {
       a.sheet = s;
       a.setPose(['Idle']);
     });

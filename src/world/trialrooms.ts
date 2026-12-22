@@ -1,7 +1,7 @@
 import type { BiomeId } from '../data/species';
 import { BIOMES, GROTTE, type Ambiance } from './biomes';
 import { blobTile, cleanThin, generate, useGrid, type WorldMap, type WorldObject } from './generate';
-import { ALTAR_PROPS, BLOB, GREAT_NESTS, CAMP_PROPS, CAVE, DARK_ART, GRAVES, GYM, HUT_ART, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, TILE, TOWN_DECOR, VALLEY_ART, type Blob, type SpriteDef, type Tile } from './tiles';
+import { ALTAR_PROPS, BLOB, CAMP_PROPS, CAVE, DARK_ART, DRAGON_ART, GRAVES, GYM, HUT_ART, PLANT_ROOM, POWER_PLANT, PROPS, PSYCHIC_ART, SKY, TILE, TOWN_DECOR, VALLEY_ART, type Blob, type SpriteDef, type Tile } from './tiles';
 import { HUT_FLOOR, type Hut } from './huts';
 
 // Les deux salles des jeux d'habitat qui en ont une (18 décembre 2026, run/trials/minds.ts) : la tombe sous le Sanctuaire
@@ -195,6 +195,44 @@ export function plantRoom(): WorldMap {
   return finish(W, H, r, { hub, spawn, ambiance: PLANT_AMBIANCE, name: 'La Centrale', seed: 4206, bare: true, paving: r.paving(PLANT_ROOM.plate[1][1]) });
 }
 
+/** La plateforme du ciel : son milieu depuis le coin de la carte, ses demi-axes, et ses six colonnes (cases, depuis le milieu). */
+export const SKY_DECK = {
+  mid: { x: 24, y: 17 },
+  rx: 12,
+  ry: 8,
+  /** Le bout de la jetée : on y saute pour rentrer. */
+  jetty: { x: 24, y: 29.2 },
+  columns: [{ x: -7, y: -2.6 }, { x: 0, y: -4.4 }, { x: 7, y: -2.6 }, { x: -7, y: 3.6 }, { x: 0, y: 1.4 }, { x: 7, y: 3.6 }],
+} as const;
+const SKY_AMBIANCE: Ambiance = { tint: '#ffffff', tintAlpha: 0, light: '#fff6d8', lightAlpha: 0.08, desat: 0, vignette: 0.15, particles: 'motes', night: 0 };
+/**
+ * Là où Drattak emporte (22 décembre 2026, quatrième retour du joueur : « il t'emporte dans le ciel et t'as un truc genre en
+ * hauteur, plein de colonnes qui volent, sur une plateforme avec un peu ruine ») : un parvis de dalles de dragon rongé sur ses
+ * bords, dans le ciel, des colonnes brisées qui flottent tout autour. Rien que ses décors à lui (DRAGON_ART).
+ */
+export function skyRoom(): WorldMap {
+  const [W, H] = [48, 40];
+  const { mid, rx, ry } = SKY_DECK;
+  // (Le bord mord d'une case ici ou là : une ruine, pas une assiette.)
+  const bite = (x: number, y: number) => ((x * 7 + y * 13) % 5 === 0 ? 0.13 : 0);
+  const pier = (x: number, y: number) => Math.abs(x + 0.5 - mid.x) < 2 && y > mid.y && y < mid.y + ry + 5;
+  const r = indoor(W, H, (x, y) => Math.abs((x + 0.5 - mid.x) / rx) ** 3 + Math.abs((y + 0.5 - mid.y) / ry) ** 3 < 1 - bite(x, y) || pier(x, y));
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (r.floor[r.idx(x, y)]) r.lay(x, y, VALLEY_ART.paving.dragon[(y % 2) * 2 + (x % 2)]);
+      else for (const d of [0, 1]) if (y > d && r.floor[r.idx(x, y - 1 - d)] && (!d || !r.floor[r.idx(x, y - 1)])) r.lay(x, y, SKY.rim[d][x % 2]);
+    }
+  // Ce qui flotte alentour, hors d'atteinte.
+  const { column, broken, statues, eggs } = DRAGON_ART;
+  const adrift = [[-18, -8, 0], [-15.5, 1, 1], [-19, 7, 1], [-14, 12, 0], [18, -7, 1], [15.5, 2, 0], [19.5, 8, 1], [13.5, 13, 1], [-6, -12, 1], [7, -11.5, 0], [-8, 17, 1], [8.5, 18, 0]] as const;
+  for (const [x, y, kind] of adrift) r.put({ ...(kind ? broken : column), float: 2.4 + ((x + 20) % 3) }, mid.x + x, mid.y + y, false);
+  for (const s of [-1, 1]) r.put(statues[s < 0 ? 1 : 0], mid.x + s * 3.5, mid.y + ry + 0.4, false);
+  r.put(eggs, mid.x - 9, mid.y + 0.4, false);
+  for (const [i, [x, y]] of ([[-9.6, 2], [8.8, -0.6], [3.6, -5.6], [-3.8, 5.8]] as const).entries()) r.put(VALLEY_ART.gems[(i * 2) % 6], mid.x + x, mid.y + y, false);
+  const world = finish(W, H, r, { hub: { x: mid.x, y: mid.y - 1.4 }, spawn: { x: mid.x, y: mid.y + 4 }, ambiance: SKY_AMBIANCE, name: 'La plateforme du ciel', seed: 4209, bare: true, paving: [{ mask: r.floor, tile: VALLEY_ART.paving.dragon[0] }, { mask: r.rock, tile: SKY.tile }, ...r.paving(SKY.tile).slice(2)] });
+  return world;
+}
+
 const HUT_AMBIANCE: Ambiance = { tint: '#ffdca0', tintAlpha: 0.1, light: '#fff0c8', lightAlpha: 0.06, desat: 0, vignette: 0.35, particles: 'motes', night: 0 };
 /** Une hutte de la forêt, dedans (world/huts.ts) : un plancher, le mur du fond, ses meubles, et le paillasson d'où l'on ressort. */
 export function hutRoom(hut: Hut): WorldMap {
@@ -317,18 +355,6 @@ export function fieldRoom(type: FieldGame, seed: number, ambiance?: Ambiance): W
     paint(world, mask, type === 'water' ? BLOB.pond : BLOB.ice, type === 'water');
     world.hub = { x: hub.x, y: cy + ry + 2.2 };
     world.spawn = { x: hub.x, y: world.hub.y + 4 };
-  }
-  // Le grand nid de Drattak, juste derrière lui (run/trials/eggs.ts y rapporte les œufs) : celui du vallon, dégagé autour.
-  if (type === 'dragon') {
-    const [nx, ny] = [hub.x - 0.5, hub.y - 2.2];
-    const den = GREAT_NESTS.dragon;
-    const top = ny * TILE - den.at[1];
-    world.objects = world.objects.filter((o) => Math.hypot(o.x / TILE - nx, o.y / TILE - ny) > 5);
-    world.flat = world.flat.filter((f) => Math.hypot(f.x + 0.5 - nx, f.y + 0.5 - ny) > 4);
-    for (let y = Math.floor(ny - 4); y <= ny + 4; y++) for (let x = Math.floor(nx - 5); x <= nx + 5; x++) world.tall[y * W + x] = world.hide[y * W + x] = 0;
-    const x = nx * TILE + den.base.rect[2] / 2 - den.at[0];
-    world.objects.push({ sprite: den.base, x, y: top + den.base.foot, fades: false });
-    if (den.rim) world.objects.push({ sprite: den.rim, x, y: top + den.rim.foot, fades: false });
   }
   return world;
 }

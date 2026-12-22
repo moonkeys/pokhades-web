@@ -2157,6 +2157,26 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
 
+## Drattak emporte, et l'on entre partout (21 et 22 décembre 2026, quatrième retour)
+
+- **Le duel du ciel** (`src/run/trials/sky.ts`, `skyRoom`) remplace les œufs : « il t'emporte dans le ciel […] une plateforme avec un peu
+  ruine ». Phase `lift` de habitattrial.ts : Drattak vient au-dessus du joueur (`GRAB`), monte (`RISE`), et le pose là-haut (`SET`). Il vise,
+  charge en ligne droite ; une colonne debout sur sa route l'assomme (`DIZZY`), et on le frappe. Elle repousse après `MEND` s. Six touches en
+  80 s, trois cœurs. On sort par la jetée (`SKY_DECK.jetty`). `Game.mute` : [E] à côté de lui n'ouvre pas sa fiche.
+- **La grande volée** (`src/run/trials/gusts.ts`) remplace les plumes : un tourbillon jette en l'air, on dirige son vol par-dessus les
+  falaises, on touche les Roucool. Repasser sur un tourbillon relance (un peu moins longtemps à chaque fois, `TIRED`). On ne se pose que sur
+  du terrain de l'habitat, et `offer` garde toujours un tourbillon accessible à pied. Rapasdepic à partir de 3 petits.
+- **Les ballons** : le cerceau ne dérive plus ; les Tentacool plongent (`UP`, `DOWN`, des bulles avant, `RISING`), Tentacruel se dresse entre
+  le nageur et le cerceau à partir de 4. Visée aidée à moins de `REACH` cases ; entrer dans le cerceau ballon en main compte. Huit en 80 s.
+- **La Mine de fer** est une grotte (`mineRoom`, `src/run/visit.ts`) : six filons, trois par run (`DIGS`), le butin selon le filon (`SEAMS`).
+- **Le village de la forêt** (`VILLAGE`, valley.ts ; `src/world/huts.ts`, `hutRoom`) : cinq huttes où l'on entre (`hutUpdate`, main.ts).
+  Intérieurs tirés de « Interior general.png » d'Essentials (scripts/import-assets.ts).
+- **La Centrale** touche la barrière du nord ; `Relais` (`src/run/trials/plant.ts`) : cinq générateurs, des téléporteurs par paires de couleur.
+- **Le vallon** : l'Acier prend la plaine sous la Centrale, le volcan recule de huit cases, la terrasse du dragon gagne quatre rangées, le
+  Perchoir ses statues, son grand nid et ses fleurs ; une volée de Piafabec passe (`src/run/flock.ts`).
+- Essayé sous `?debug`, à la manette simulée, un robot par jeu : duel gagné en 17 s, volée en 22 s, ballons entre 16 s et 80 s (7 sur 10
+  avant l'aide à la visée) ; les cinq huttes, la mine, un filon ouvert, le retour de chaque salle. `tsc` et `vite build` passent.
+
 ## Les jeux de l'autre côté (21 décembre 2026)
 
 Retour du joueur sur la première version : « les jeux sont pas très jouables », « faudrait que tous les espaces soient plus grands »,
@@ -2270,7 +2290,7 @@ Le déroulé est commun (`src/run/habitattrial.ts`), la règle à part (`src/run
   - Eau, Tarpaud : nager de bouée en bouée au large de la plage (remplacé le 21 décembre par les ballons, plus haut).
   - Insecte, Insécateur : un buisson secoué deux fois cache un Chenipan, une fois c'est le vent ; dans les autres, un Aspicot pique.
     De vrais arbustes taillés (`TOWN_DECOR.bushes`) : les touffes d'herbe se perdaient dans le sous-bois.
-  - Vol, Roucarnage : être sous la plume quand elle touche le sol ; le vent pousse ; les dorées comptent triple.
+  - Vol, Roucarnage : être sous la plume quand elle touche le sol (remplacé le 22 décembre par la grande volée, plus haut).
   - Acier, Magnéton : [E] attire ou repousse ; garder le métal, rejeter les piquants qui viennent avec.
   - Électrik, Élektek : relancer la borne qui grésille, hors des lignes de courant qui s'allument au sol.
   - Poison, Grotadmorv : deux champignons pour la couleur demandée, chacun cerclé de sa couleur.
@@ -2279,7 +2299,7 @@ Le déroulé est commun (`src/run/habitattrial.ts`), la règle à part (`src/run
     lac se referme d'un coup ; une seconde sans rien fendre pour repartir.
   - Ténèbres, Noctali : un, deux, trois, Noctali (remplacé le 21 décembre par les voleurs, plus haut).
   - Fée, Mélofée : un pas vers le cœur qui touche la ronde, au rythme qui accélère. Des cœurs de pixels, de la couleur de leur côté.
-  - Dragon, Drattak : rapporter les œufs au grand nid un par un, hors de son souffle ; un dash fait lâcher l'œuf.
+  - Dragon, Drattak : rapporter les œufs au grand nid (remplacé le 22 décembre par le duel du ciel, plus haut).
   - Psy, Mentali : **un trou** près du Sanctuaire, on y tombe (`Actor.fall`), et c'est la tombe en dessous (`tombRoom`, world/trialrooms.ts) :
     six dalles jouent un air, on le refait du pied ; il s'allonge d'une note à chaque fois. On remonte au bord, devant Mentali.
   - Roche, Grolem : sa grotte, au pied de la montagne (`rockRoom`) ; des rochers à pousser sur leurs dalles, salle après salle.

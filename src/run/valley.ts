@@ -52,11 +52,12 @@ interface Zone {
 const ZONES: Record<PokeType, Zone> = {
   psychic: { rect: [31, 31, 44.5, 49.5], relief: true, wave: 1, sign: [35.5, 49] },
   // (Jusqu'au coin nord-est, 18 décembre 2026 : « tu peux agrandir la surface qui va vers le nord-est et que ça finisse là ».)
-  flying: { rect: [33, -1, 90, 31], relief: true, wave: 1, sign: [42.5, 32.8] },
+  // (Et quatre rangées rendues au dragon, dont la terrasse remonte : 22 décembre 2026.)
+  flying: { rect: [33, -1, 90, 27.6], more: [33, 27.6, 46, 31], relief: true, wave: 1, sign: [42.5, 32.8] },
   // (Le Nid du dragon prend cinq rangées à l'Éboulis : « la partie dragon, il faudra la faire plus grande ».)
   // (Puis la montagne déborde à l'est, 14 décembre 2026 : « l'espace des dragons est tout petit […] que ça déborde sur la
   // droite » ; sa terrasse passe de neuf cases de large à vingt-cinq.)
-  dragon: { rect: [44.5, 27, 90, 48.5], relief: true, wave: 1, sign: [58.6, 51.6] },
+  dragon: { rect: [44.5, 27.6, 90, 48.5], relief: true, wave: 1, sign: [58.6, 51.6] },
   rock: { rect: [44.5, 48.5, 90, 59.5], relief: true, wave: 1, sign: [45.6, 61.6] },
   // (Et toute la plaine sous la Centrale, jusqu'à la lave, 21 décembre 2026, quatrième retour du joueur : « la zone des
   // Pokémon métalliques, elle est très petite », « décaler toutes les autres zones à droite encore plus vers la droite, et
@@ -279,6 +280,8 @@ const onPaved = (x: number, y: number) => PAVED.some(([x0, y0, x1, y1]) => x >= 
 
 /** L'habitat à qui revient une case de la carte (null : une route, la forêt, le camp). */
 export const valleyZone = (mx: number, my: number): PokeType | null => zoneAt(Math.floor(mx) - HUB.x, Math.floor(my) - HUB.y);
+/** Le ciel de la montagne, en cases de la carte : la volée de Piafabec le traverse (run/flock.ts). */
+export const MOUNTAIN_SKY = { x: HUB.x + 33, y: HUB.y - 1, w: 57, h: 50 } as const;
 /** Est-on au vallon (passé le lac, ou sur la montagne de l'est) ? La caméra y prend du recul (main.ts). */
 export const inValley = (mx: number, my: number): boolean => my - HUB.y > 43.5 || valleyZone(mx, my) !== null;
 /** Le bord du désert, d'un bout à l'autre, et son coude au pied du Cimetière : toujours ouvert. */
@@ -322,7 +325,9 @@ function levelAt(x: number, y: number): number {
   // (Trois terrasses larges au Perchoir, au lieu de quatre corniches : tout leur flanc ouest était hors d'atteinte,
   // et les Vol s'entassaient au sommet, « tous au même endroit ». Elles s'étirent en crêtes vers le nord-est.)
   if (oval(51.6, 17.8, 6.6, 5) || ridge(56, 5, 16)) return 3;
-  if (oval(50.6, 19.8, 9.8, 8.8) || ridge(54, 1, 23) || east(61.5, 40.2, 14.6, 8.4)) return 2;
+  if (oval(50.6, 19.8, 9.8, 8.8) || ridge(54, 1, 23) || east(61.5, 38.4, 14.6, 10.2)) return 2;
+  // (Celle du dragon gagne quatre rangées au nord le 22 décembre 2026 : « elle est trop petite encore, les Pokémon ici n'ont pas
+  // beaucoup d'espace non plus ».)
   // (Et un palier droit au sud-ouest : l'escalier du Sanctuaire ne se taille pas dans un rebord en biais.)
   if (px > 38 && px < 46 && py > 24 && py < 31) return 1;
   if (oval(50.6, 21.6, 13.6, 12.6) || ridge(52, -3, 30) || east(61.5, 44.8, 17, 14.8)) return 1;
@@ -2135,14 +2140,23 @@ class Plot {
     this.keep(49, 17, 54, 23);
     this.urnAt(51.5, 18.9);
     this.bed(39.5, 18);
-    // (Le grand nid de branches, sur la terrasse du milieu.)
-    if (!this.bedOf(GREAT_NESTS.flying, 6, 5, 56, 25, 7)) this.bed(56, 25.4);
+    // (Le grand nid de branches, sur la crête du nord-est depuis le 22 décembre 2026 : la terrasse du dragon a pris sa place, et
+    // cette crête n'avait presque rien.)
+    if (!this.bedOf(GREAT_NESTS.flying, 6, 5, 69, 10, 7)) this.bed(69, 10);
     this.bed(44, 27);
     this.bed(56, 18.4);
     // (Des pins et de la roche nue : plus de neige, 18 décembre 2026. Les crêtes du nord-est ont leurs nids.)
-    this.bed(66, 12);
+    this.bed(60, 12);
+    this.bed(78, 10);
     this.bed(74, 18.6);
+    this.bed(66, 19.4);
     this.bed(70, 25.4);
+    // Des statues ailées aux deux bouts de la crête, des troncs où se percher, et des fleurs d'altitude (22 décembre 2026 : « un
+    // peu de décor », « pas très vivant »).
+    for (const [x, y] of [[63.5, 8.9], [74.5, 8.9], [60.5, 20.9], [79, 20.9]] as const) this.put(CAMP_PROPS.statue, x, y);
+    for (const [x, y] of [[72, 13.9], [64, 14.9], [57, 27.9]] as const) this.put(PROPS.log[0], x, y);
+    this.scatter([CAMP_PROPS.garden.blue, CAMP_PROPS.garden.pink], 26, { gap: 1.1, blocks: false });
+    this.scatter(PROPS.sprouts, 30, { gap: 0.9, blocks: false });
     this.scatter([...TREES.conifer, ...TREES.pineSmall], 16, { gap: 2.6, where: this.edge });
     this.scatter([...PROPS.boulder, ...PROPS.rockSmall], 12, { gap: 2.2, where: this.edge });
     this.scatter([CAMP_PROPS.stump, ...PROPS.stump], 4, { gap: 2 });
@@ -2162,7 +2176,7 @@ class Plot {
     this.lay(GREAT_NESTS.dragon, 8, 6, 57, 33);
     this.circle('dragon', 61, 42);
     this.urnAt(X, 43, 2);
-    // Drattak, au bord du grand nid : c'est là qu'il faut rapporter les œufs (run/trials/eggs.ts).
+    // Drattak, au bord du grand nid : de là, il nous emporte (run/trials/sky.ts).
     this.home.trial = { x: 61.5, y: 40.3 };
     this.keep(60, 39, 63, 41);
     this.keep(60, 44, 63, 49);
@@ -2180,6 +2194,12 @@ class Plot {
     this.put(eggs, 57.4, 41.4);
     this.bed(54, 40.6);
     this.bed(69, 40.6);
+    // (Et la place gagnée au nord et à l'est, 22 décembre 2026 : des nids, une arche de colonnes, de quoi se dégourdir les ailes.)
+    this.bed(52, 33);
+    this.bed(71, 33);
+    this.bed(80, 36);
+    this.bed(80, 44);
+    for (const [x, y, k] of [[76, 33.9, 0], [76, 41.9, 1], [66.5, 31.9, 1], [56.5, 31.9, 0]] as const) this.put(k ? broken : column, x, y);
     const { gems } = VALLEY_ART;
     for (const [i, [x, y]] of ([[68, 38.6], [72.8, 38.8], [66.4, 41.2], [72, 40.6], [57, 44.4], [66.2, 44.4]] as const).entries()) this.put(gems[(i * 5) % gems.length], x, y, false);
     this.scatter(CAVE.shards, 8, { gap: 1.4, where: this.edge });
