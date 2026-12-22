@@ -3298,7 +3298,8 @@ async function boot(): Promise<void> {
     input.flush();
     visit.start(() => {
       const room = hutRoom(hut);
-      return { title: hut.title, room, music: 'camp', exit: { x: room.spawn.x, y: room.spawn.y + 2.1 }, folk: [] };
+      // (Sa salle est ronde : les places de ses habitants se comptent depuis le milieu du sol.)
+      return { title: hut.title, room, music: 'camp', exit: { x: room.spawn.x, y: room.spawn.y + 2.1 }, folk: hut.round ? hut.folk.map((f) => ({ ...f, x: f.x + room.hub.x, y: f.y + room.hub.y })) : [] };
     });
   };
   /** Un tipi du décor (world/huts.ts, TENTS). */

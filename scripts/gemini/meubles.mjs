@@ -3,7 +3,14 @@
 // sur public/game/assets/valley/meubles.png. Écrit aussi src/world/meubles.json (leurs rectangles, par habitat).
 // usage : node scripts/gemini/meubles.mjs <résultat.txt>…
 import fs from 'node:fs';
-import { png, pieces, shrink, save } from './image.mjs';
+import { png, pieces, shrink, save, flatten, shade, animate } from './image.mjs';
+
+/** Les meubles animés : [habitat, rang dans sa planche] → ce qui bouge, et la lueur qu'il jette. */
+const LIVE = {
+  poison: { 0: ['bulles', '150,230,140'] }, fire: { 0: ['feu', '255,150,60'], 3: ['feu', '255,150,60'] }, ice: { 1: ['feu', '255,160,70'] },
+  steel: { 1: ['feu', '255,160,70'] }, rock: { 4: ['feu', '255,150,60'] }, dragon: { 5: ['flamme-bleue', '110,190,255'] }, ghost: { 1: ['eclats', '190,140,255'] },
+  dark: { 4: ['eclats', '255,90,80'] }, psychic: { 0: ['eclats', '190,150,255'], 7: ['eclats', '190,150,255'] }, electric: { 2: ['eclats', '255,230,120'] },
+};
 
 /** Les planches, dans l'ordre de la conversation (la 17e réponse est le Perchoir) ; le Nid du dragon est à part (« @@PLANCHE@@dragon »). */
 const HABITATS = ['flying', 'water', 'bug', 'grass', 'steel', 'fighting', 'ice', 'normal', 'poison', 'ground', 'electric', 'fire', 'psychic', 'fairy', 'ghost', 'rock', 'dark', 'dragon'];
@@ -34,11 +41,17 @@ HABITATS.forEach((id, n) => {
   rects[id] = cut.map((p, i) => {
     if (!p) { console.log('VIDE', id, i); return null; }
     const [mw, mh] = BOX[sizes[i]];
-    const small = shrink(p, Math.min(mw / p.W, mh / p.H));
-    if (cx + small.W > SHEET_W) { cx = 0; cy += row + 1; row = 0; }
-    placed.push([small, cx, cy]);
-    const r = [cx, cy, small.W, small.H];
-    cx += small.W + 1; row = Math.max(row, small.H);
+    let small = flatten(shrink(p, Math.min(mw / p.W, mh / p.H)));
+    // (Un tapis est à plat : pas d'ombre.)
+    if (sizes[i] !== 'rug') small = shade(small);
+    const [kind, glow] = LIVE[id]?.[i] ?? [];
+    const frames = kind ? animate(small, kind) : [small];
+    const { W, H } = frames[0];
+    // (Ses images côte à côte, sur la même rangée, à W + 1 l'une de l'autre.)
+    if (cx + frames.length * (W + 1) > SHEET_W) { cx = 0; cy += row + 1; row = 0; }
+    const r = [cx, cy, W, H, frames.length, ...(glow ? [glow] : [])];
+    for (const frame of frames) { placed.push([frame, cx, cy]); cx += W + 1; }
+    row = Math.max(row, H);
     return r;
   });
   console.log(id, 'transparent ' + m[2] + '%', rects[id].map((r) => (r ? r[2] + '×' + r[3] : '-')).join(' '));

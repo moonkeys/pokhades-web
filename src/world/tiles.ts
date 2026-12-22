@@ -402,7 +402,7 @@ export const PLANT_ROOM = {
 } as const;
 
 /** Les rangées vides ajoutées sous l'atlas (le tileset en a 150), pour les décors du vallon. */
-export const ATLAS_ROWS = 144;
+export const ATLAS_ROWS = 193;
 
 /**
  * Les décors du vallon (run/valley.ts, 14 décembre 2026) : ceux recopiés par ESSENTIALS_BLOCKS, ceux
@@ -498,7 +498,7 @@ export const PLATES = [
   // Les meubles des maisons d'habitat (scripts/gemini/meubles.mjs, world/houses.ts).
   { url: '/game/assets/valley/meubles.png', x: 0, y: 250 * TILE },
   // Les façades des maisons et leurs salles rondes (scripts/gemini/maisons.mjs, world/houses.ts).
-  { url: '/game/assets/valley/maisons.png', x: 0, y: 276 * TILE },
+  { url: '/game/assets/valley/maisons.png', x: 0, y: 286 * TILE },
 ] as const;
 const plate = (n: number, x: number, w: number, h: number, foot: number, trunk: number, more: Partial<SpriteDef> = {}): SpriteDef => ({ ...sprite(PLATES[n].x + x, PLATES[n].y, w, h, foot, trunk), ...more });
 /** Les images d'un décor animé, rangées côte à côte sur sa planche, tous les `step` px. */
@@ -520,11 +520,11 @@ export const GEMINI_ART = {
   log: plate(8, 117, 64, 28, 25, 4, { cast: 6 }),
   stump: plate(8, 183, 64, 51, 48, 3, { depth: 20, cast: 9 }),
   mushroom: plate(8, 249, 32, 40, 39, 1, { cast: 6 }),
-  cart: plate(8, 283, 29, 24, 23, 2),
+  cart: plate(8, 283, 29, 24, 23, 2, { cast: 4 }),
   mine: plate(8, 314, 64, 45, 44, 0),
   forge: plate(8, 380, 42, 80, 78, 3, { depth: 20, cast: 10, glow: '255,150,60', glowAt: [20, 68, 18] }),
-  arch: plate(8, 424, 57, 64, 62, 0),
-  gateOpen: plate(8, 549, 80, 58, 56, 0),
+  arch: plate(8, 424, 57, 64, 62, 0, { cast: 7 }),
+  gateOpen: plate(8, 549, 80, 58, 56, 0, { cast: 5 }),
   tombs: [plate(8, 631, 13, 22, 21, 1, { cast: 3 }), plate(8, 646, 11, 22, 21, 1, { cast: 3 }), plate(8, 659, 15, 22, 21, 1, { cast: 3 }), plate(8, 676, 13, 22, 21, 1, { cast: 3 })],
   deadTree: plate(8, 691, 48, 62, 60, 1, { cast: 8 }),
   icebergs: [berg(0, 46, 38, 2.2, 10), berg(192, 52, 31, 1.8, 9), berg(408, 49, 35, 2, 10), berg(612, 34, 23, 2.6, 7)],

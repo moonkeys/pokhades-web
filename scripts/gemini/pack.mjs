@@ -2,6 +2,15 @@
 // et imprime le rectangle de chacune (GEMINI_ART, src/world/tiles.ts). Les quatre stèles sont séparées sur leurs colonnes vides.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { flatten } from './image.mjs';
+
+/** La même image, en aplats et contour net (image.mjs). */
+const clean = (img, K) => {
+  const px = Buffer.alloc(img.W * img.H * 4);
+  for (let y = 0; y < img.H; y++) for (let x = 0; x < img.W; x++) img.at(x, y).copy(px, (y * img.W + x) * 4);
+  const f = flatten({ W: img.W, H: img.H, px }, K);
+  return { W: f.W, H: f.H, at: (x, y) => f.px.subarray((y * f.W + x) * 4, (y * f.W + x) * 4 + 4) };
+};
 
 const read = (id) => {
   const b = fs.readFileSync(`.cache/gemini/raw/${id}.png`);
@@ -43,14 +52,14 @@ for (const id of ids) {
     for (let x = 0; x < img.W; x++) if (used[x] && !used[x - 1]) { let e = x; while (used[e]) e++; cuts.push([x, e - x]); }
   }
   cuts.forEach(([x0, w], n) => {
-    const small = shrink(img, x0, 0, w, img.H, id === 'grille-ouverte' ? 5 / 6 : 2 / 3);
+    const small = clean(shrink(img, x0, 0, w, img.H, id === 'grille-ouverte' ? 5 / 6 : 2 / 3), 9);
     parts.push({ id: cuts.length > 1 ? `${id}-${n}` : id, img: small, x0: 0, w: small.W, h: small.H });
   });
 }
 // Les quatre icebergs de la planche (séparés sur la ligne et la colonne vides), quatre images chacun : il s'enfonce de
 // 0, 1, 2, 1 pixel, et l'écume tourne à sa ligne de flottaison.
 const big = read('icebergs');
-const sheet = shrink(big, 0, 0, big.W, big.H, 2 / 3);
+const sheet = clean(shrink(big, 0, 0, big.W, big.H, 2 / 3), 8);
 const full = (x0, y0, x1, y1) => { let a = x1, b = y1, c = x0, d = y0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (sheet.at(x, y)[3]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a, b, c - a + 1, d - b + 1]; };
 const emptiest = (n, count, from, to) => { let best = from; for (let i = from; i < to; i++) if (count(i) < count(best)) best = i; return best; };
 const midY = emptiest(0, (y) => Array.from({ length: sheet.W }, (_, x) => sheet.at(x, y)[3] ? 1 : 0).reduce((s, v) => s + v, 0), Math.floor(sheet.H * 0.3), Math.floor(sheet.H * 0.7));
