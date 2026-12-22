@@ -28,9 +28,22 @@ export interface TrialCardInfo {
   record: string;
   rewards: readonly { icon: string; label: string; desc?: string }[];
   start: string;
+  /** Plusieurs parcours (les circuits de la course, 22 décembre 2026) : on en choisit un, le temps et le record suivent. */
+  choices?: readonly TrialChoice[];
   /** Un second bouton (remonter d'une salle, 21 décembre 2026 : « pour pouvoir sortir aussi »). */
   leave?: { label: string; act: () => void };
 }
+
+export interface TrialChoice {
+  id: string;
+  name: string;
+  desc: string;
+  time: number;
+  record: string;
+  map: HTMLCanvasElement;
+}
+
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 
 const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
   const e = document.createElement(tag);
@@ -42,7 +55,10 @@ const el = (tag: string, cls: string, parent?: HTMLElement, text?: string) => {
 
 export class TrialCard {
   private readonly root: HTMLElement;
-  private go: (() => void) | null = null;
+  private go: ((choice: string) => void) | null = null;
+  /** Le parcours choisi, et de quoi passer au voisin (flèches, Q et D). */
+  private choice = '';
+  private turn: ((by: number) => void) | null = null;
   private onClose: (() => void) | null = null;
 
   constructor(parent: HTMLElement) {
@@ -58,6 +74,8 @@ export class TrialCard {
         e.stopImmediatePropagation();
         e.preventDefault();
         if (e.code === 'Escape') this.close();
+        else if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.turn?.(-1);
+        else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.turn?.(1);
         else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'Space') this.play();
       },
       { capture: true },
@@ -68,7 +86,7 @@ export class TrialCard {
     return !this.root.hidden;
   }
 
-  show(c: TrialCardInfo, go: () => void, onClose?: () => void): void {
+  show(c: TrialCardInfo, go: (choice: string) => void, onClose?: () => void): void {
     this.go = go;
     this.onClose = onClose ?? null;
     this.root.replaceChildren();
@@ -90,14 +108,39 @@ export class TrialCard {
     el('b', '', goal, c.goal);
     const steps = el('ol', 'tc-steps', mission);
     for (const s of c.steps) el('li', '', steps, s);
+    const tracks = c.choices?.length ? el('div', 'tc-tracks', right) : null;
     // Le temps et ce qu'on gagne, chacun son bloc, en gros (« mettre plus en avant le temps et récompense »).
     const stats = el('div', 'tc-stats', right);
     const time = el('div', 'tc-time da-paper', stats);
     // (Sans chrono, la fouille : on compte les coups.)
     el('span', 'tc-label', time, c.time ? 'TEMPS' : c.limit ? c.limit[0] : 'TEMPS');
-    el('b', 'tc-clock', time, c.time ? `${Math.floor(c.time / 60)}:${String(c.time % 60).padStart(2, '0')}` : (c.limit?.[1] ?? '∞'));
+    const clock = el('b', 'tc-clock', time, c.time ? mmss(c.time) : (c.limit?.[1] ?? '∞'));
     if (c.hearts) el('span', 'tc-hearts', time, `${'♥'.repeat(c.hearts)}  ${c.hearts} cœurs`);
-    if (c.record) el('small', 'tc-record', time, c.record);
+    const record = el('small', 'tc-record', time, c.record);
+    // Les parcours : un bouton chacun, son plan dessus. (Le dernier choisi reste choisi.)
+    this.turn = null;
+    if (tracks && c.choices) {
+      const list = c.choices;
+      const buttons = list.map((o) => {
+        const b = el('button', 'tc-track', tracks) as HTMLButtonElement;
+        b.append(o.map);
+        const txt = el('div', '', b);
+        el('b', '', txt, o.name);
+        el('small', '', txt, o.desc);
+        b.addEventListener('click', () => pick(o));
+        return b;
+      });
+      const pick = (o: TrialChoice, quiet = false) => {
+        this.choice = o.id;
+        buttons.forEach((b, i) => b.classList.toggle('on', list[i] === o));
+        clock.textContent = mmss(o.time);
+        record.textContent = o.record;
+        if (!quiet) sfx('click');
+      };
+      const at = () => Math.max(0, list.findIndex((o) => o.id === this.choice));
+      this.turn = (by) => pick(list[(at() + by + list.length) % list.length]);
+      pick(list[at()], true);
+    }
     const prize = el('div', 'tc-prize da-paper', stats);
     el('span', 'tc-label', prize, 'RÉCOMPENSES');
     if (!c.rewards.length) el('p', 'tc-none', prize, 'Déjà gagnées pour cette run. Pour le plaisir, et le record.');
@@ -133,7 +176,7 @@ export class TrialCard {
     const go = this.go;
     this.hide();
     sfx('confirm');
-    go?.();
+    go?.(this.choice);
   }
 
   private hide(): void {

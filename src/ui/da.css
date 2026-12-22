@@ -6548,6 +6548,56 @@ img.ess-ico.shiny-inline {
   font-size: calc(1.2 * var(--u));
   line-height: 1.4;
 }
+/* Les circuits de la course : leur plan, leur nom ; le choisi se détache. */
+.tc-tracks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: calc(1 * var(--u));
+}
+.tc-track {
+  display: grid;
+  grid-template-columns: calc(9 * var(--u)) 1fr;
+  gap: calc(0.8 * var(--u));
+  align-items: center;
+  padding: calc(0.6 * var(--u));
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  font-family: var(--body);
+  background: var(--paper);
+  opacity: 0.78;
+}
+.tc-track.on {
+  opacity: 1;
+  background: var(--yel);
+  box-shadow: calc(0.35 * var(--u)) calc(0.35 * var(--u)) 0 var(--ink);
+}
+.tc-track canvas {
+  width: 100%;
+  image-rendering: auto;
+}
+.tc-track b {
+  display: block;
+  font-family: var(--head);
+  font-size: calc(1.6 * var(--u));
+  line-height: 1.05;
+}
+.tc-track small {
+  font-size: calc(0.95 * var(--u));
+  line-height: 1.25;
+}
+/* Le petit plan de la course, dans le coin. */
+.race-map {
+  position: fixed;
+  right: calc(1.6 * var(--u));
+  bottom: calc(1.6 * var(--u));
+  height: calc(24 * var(--u));
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 calc(0.2 * var(--u)) 0 rgba(0, 0, 0, 0.5));
+}
 .tc-stats {
   display: grid;
   grid-template-columns: calc(16 * var(--u)) 1fr;

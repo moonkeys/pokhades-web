@@ -125,6 +125,8 @@ export interface Save {
    * la récompense revient après une run.
    */
   trials: Partial<Record<PokeType, { best: number; wins: number; paid: number }>>;
+  /** La course de Libégon (run/circuits.ts), par circuit : la meilleure place et le meilleur temps (s, au dixième). */
+  races: Record<string, { place: number; time: number }>;
   /** La Mine de fer (ui/mining.ts) : les parois fouillées pendant cette run (`run` : Save.runs alors). */
   mine?: { run: number; walls: number; /** Lesquels des filons de la grotte (mineRoom). */ seams?: number[] };
   /** Niveaux de départ gagnés aux Super Bonbons (et à l'entraînement), par individu (start_level_bonus). */
@@ -260,6 +262,7 @@ const DEFAULTS: Save = {
   habitats: [],
   records: { rooms: 0, kos: 0, fastestWin: null },
   trials: {},
+  races: {},
   levels: {},
   candies: 0,
   candied: {},
@@ -382,6 +385,9 @@ export function migrate(save: Save): Save {
     const n = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
     save.trials[type] = { best: n(t.best), wins: n(t.wins), paid: Number.isInteger(t.paid) ? t.paid : -1 };
   }
+  const races = save.races && typeof save.races === 'object' ? save.races : {};
+  save.races = {};
+  for (const [id, r] of Object.entries(races)) if (r && Number(r.time) > 0 && Number(r.place) >= 1) save.races[id] = { place: Math.floor(Number(r.place)), time: Number(r.time) };
   save.newsSeen = save.newsSeen && typeof save.newsSeen === 'object' ? save.newsSeen : {};
   // Le Poste d'expédition et la Buvette n'existaient pas (Démolosse et Kangourex étaient là
   // d'office) : une partie qui s'en servait déjà les garde, comme bâtis de longue date.

@@ -41,9 +41,9 @@ README, `run/habitattrial.ts`, `run/trials/`).
 À juger en jeu, le quatrième retour (22 décembre 2026, README « Drattak emporte, et l'on entre partout ») : le duel du ciel (`WIND`,
 `MEND`, `DIZZY`, 6 touches), la grande volée (`FLIGHT`, `GLIDE`, 20 petits en 60 s), les ballons avec les plongeurs (8 en 80 s), les
 téléporteurs de la Centrale, le prix de la mine (trois filons par run) : réglés sur des robots, pas sur des mains.
-**En attente du joueur** : le jeu de course (22 décembre 2026), des tours en courant, des boosts, des bonus, des rivaux à ralentir. Trois
-idées proposées : le rallye du désert (Sol, à la place de la fouille, « pas fan »), la course des corniches (Vol), la grande course
-de tout le vallon. Ne pas toucher à la fouille du désert avant son choix.
+À juger en jeu, la course de Libégon (22 décembre 2026, README) : l'allure des rivaux (`RIVALS`, `band`), la fréquence de leurs coups, la
+force des bonus (`TURBO`, `STAR`, `SHIELD`), le nombre de plaques et de Poké Balls (`furnish`), la lisibilité des chevrons, deux tours
+ou un seul pour le grand circuit. Réglée sur des robots. D'autres circuits s'ajoutent en quelques étapes (`CIRCUITS`).
 
 À juger en jeu, sur place (21 décembre 2026 au soir, README « Sur place ») : chaque jeu dans son habitat (assez de place ?
 les jeux réglés sur leur grand terrain : `reach`, objectifs et temps à revoir), l'arrêt en sortant de l'habitat, le troupeau

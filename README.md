@@ -2157,6 +2157,28 @@ l'océan : une espèce de chemin de glace, tu glisses tout le long » ; « au su
 - Essayé sous `?debug`, à la manette simulée : la traversée dans les deux sens, l'îlot, le pied des sommets ; le vallon entier et huit
   vallons à moitié bâtis, sans piège ni urne hors d'atteinte. `tsc` et `vite build` passent.
 
+## La course de Libégon (22 décembre 2026)
+
+Demande du joueur : « j'aimerais bien avoir un jeu de course […] t'as des boosts, t'as pas le droit de nager, juste de courir, tu peux taper
+certains Pokémon […] encore plus que KO, c'est ralentir, avec plein de bonus », puis « que le départ soit sur du désert et fasse le tour
+vraiment de tout le hub, il y a plusieurs circuits ». Elle remplace la fouille du désert (`Tresor`, retiré).
+
+- **Les circuits** (`src/run/circuits.ts`) ne sont que des étapes ; le tracé se calcule sur la carte du moment (`trackOf`, Dijkstra qui
+  préfère le milieu des chemins, sans eau ni glace), puis s'adoucit tant qu'un corps y tient (`fits`). Trois boucles de deux tours :
+  l'ouest (229 cases le tour), le volcan (260), le grand tour par le camp du nord (432). Un arbre déplacé, un habitat pas bâti : le tracé
+  passe à côté ; sans passage, le circuit n'est pas proposé.
+- **La règle** (`Course`, `src/run/trials/race.ts`) : cinq rivaux qui courent avec le vrai moteur (`Actor.updatePlayer`, `Actor.gear` pour
+  l'allure). Un coup, un dash, un piège ou une onde : arrêté `STUN`, ralenti `SLOW`, puis `SAFE` de répit. Un rival annonce son coup
+  (« ! », 0,42 s). Plaques de vent (`PAD`), Poké Balls à bonus (turbo, bouclier, piège, onde, étoile ; mieux garnies pour les derniers),
+  gens du coin qui traversent (les assommer donne un bonus). Les rivaux attendent un peu devant, forcent derrière (`band`).
+- **Pas de raccourci** : l'avance, c'est le point du tracé le plus proche, cherché à quelques cases du dernier (`follow`) ; loin de la piste
+  (`LOST`), une flèche ramène là où on l'a quittée, et l'on est hors course au bout de `GONE` s. `canSwim` est coupé le temps de la course.
+- **La fiche** : `TrialCardInfo.choices`, un bouton par circuit avec son plan (flèches, Q et D). `Save.races` garde la meilleure place et
+  le meilleur temps de chacun. Payé dans les trois premiers, bien plus au premier. `GAMES.ground.tour` lève l'arrêt en sortant de l'habitat.
+- Pendant la course, les dashs se rechargent au rythme d'une run (`HabitatTrial.touring`) : au rythme des jeux, on finissait loin devant.
+- Essayé sous `?debug` avec deux robots : l'un ne fait que courir (4e à l'ouest, 3e au volcan, 3e au grand tour), l'autre dashe, frappe et
+  se sert de ses bonus (1er partout). Un tour prend de 18 à 39 s. `tsc` et `vite build` passent.
+
 ## Drattak emporte, et l'on entre partout (21 et 22 décembre 2026, quatrième retour)
 
 - **Le duel du ciel** (`src/run/trials/sky.ts`, `skyRoom`) remplace les œufs : « il t'emporte dans le ciel […] une plateforme avec un peu

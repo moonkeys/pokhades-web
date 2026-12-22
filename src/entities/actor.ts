@@ -188,6 +188,8 @@ export class Actor {
    * corps, élèves et maître compris (main.ts ; retour du 18 décembre 2026 : « il faut vraiment être au corps à corps »).
    */
   reachCap = Infinity;
+  /** Son allure, en part de la normale (la course de Libégon, run/trials/race.ts) ; 0 : cloué sur place, sans même un dash. */
+  gear = 1;
   /** Caché dans l'herbe haute : ni dessiné, ni visé par les tirs. */
   hidden = false;
   /**
@@ -506,7 +508,7 @@ export class Actor {
       return;
     }
     // Gelé ou endormi : il ne bouge plus, mais ses charges de dash reviennent.
-    const frozen = this.trapped || (this.pokemon ? !this.pokemon.canAct : false);
+    const frozen = this.trapped || this.gear === 0 || (this.pokemon ? !this.pokemon.canAct : false);
     if (frozen) input = { ...input, mx: 0, my: 0, dash: false };
     // Les charges reviennent une par une (TeamMember.gd:677-683).
     if (this.dashCharges < this.dashMax) {
@@ -577,7 +579,7 @@ export class Actor {
       this.moving = wantsMove;
       if (wantsMove) {
         this.face(dirFromVector(input.mx, input.my), dt);
-        const speed = PLAYER_SPEED * (this.onStairs ? STAIRS_SPEED : 1) * (this.pokemon?.speedMult ?? 1) * this.terrainMult(world);
+        const speed = PLAYER_SPEED * this.gear * (this.onStairs ? STAIRS_SPEED : 1) * (this.pokemon?.speedMult ?? 1) * this.terrainMult(world);
         this.move(world, input.mx * speed * dt, input.my * speed * dt);
         // Un pas sur la glace lance la glissade, selon l'axe dominant de la commande.
         if (this.onIce(world)) {

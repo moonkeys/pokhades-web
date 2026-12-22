@@ -99,8 +99,9 @@ export const TRIAL_NPCS = {
   normal: 241, grass: 45, water: 186, bug: 12, flying: 18, steel: 462, electric: 466, poison: 89, ground: 330, ice: 471, dark: 197, fairy: 36, dragon: 373, psychic: 196, rock: 76,
 } as const;
 /** Les Pokémon des jeux qui ne sont ni référents ni ailleurs : Moumouflon le bélier, Mastouffe le chien de berger (le troupeau),
- * Roucool et Rapasdepic (la grande volée), les Piafabec qui passent (run/flock.ts), Tentacool et Tentacruel (les ballons). */
-export const TRIAL_EXTRAS = [832, 508, 16, 21, 22, 72, 73] as const;
+ * Roucool et Rapasdepic (la grande volée), les Piafabec qui passent (run/flock.ts), Tentacool et Tentacruel (les ballons),
+ * les cinq rivaux de la course et ceux qui traversent la piste (run/trials/race.ts). */
+export const TRIAL_EXTRAS = [832, 508, 16, 21, 22, 72, 73, 78, 59, 310, 128, 111, 27, 328, 92, 261, 831, 263, 10, 43, 100, 304, 74, 35, 63, 371, 218, 109, 54, 52] as const;
 
 export const CAMP_NPCS = { start: 149, team: 137, builder: 532, moves: 122, upgrades: 65, items: 52, online: 18, missions: 229, quests: 115, lore: 465, garden: 192, craft: 235, feats: 178 } as const;
 

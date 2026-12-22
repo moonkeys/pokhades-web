@@ -266,6 +266,10 @@ export interface Stage {
   readonly atlas: HTMLCanvasElement;
   readonly fx: CombatFx;
   readonly npcs: Actor[];
+  /** Ce qu'on a choisi sur la fiche (le circuit de la course). */
+  readonly option: string;
+  /** L'habitat d'une case de la carte. */
+  zone(x: number, y: number): string | null;
   /** Le temps qui reste (s) : un jeu peut en rendre ou en prendre. */
   left: number;
   score: number;
@@ -287,6 +291,10 @@ export abstract class Game {
   mute = false;
   /** Ce qui s'écrit à la place des cœurs (l'eau qu'on porte, le pas de danse…) ; null : les cœurs. */
   marks: string | null = null;
+  /** À la place du compte et des secondes (la place et le tour, dans une course) ; null : le compte. */
+  count: string | null = null;
+  /** Le mot de la fin (la place, dans une course) ; null : réussi, raté, ou temps écoulé. */
+  verdict: string | null = null;
   /** L'invite du bas. */
   ask = '';
   private sparks: Spark[] = [];

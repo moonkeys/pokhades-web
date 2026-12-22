@@ -27,6 +27,8 @@ import { Eruption, ERUPTION_TIME } from './run/eruption';
 import { GhostTrial, SOULS_MIN } from './run/ghosttrial';
 import { Flock } from './run/flock';
 import { HabitatTrial, inRoom } from './run/habitattrial';
+import { CIRCUITS, drawTrack, lapOf, trackOf } from './run/circuits';
+import { warmRace, type RaceResult } from './run/trials/race';
 import { CampScreen, lureable, lureVisitor, movePool, teamWeight, type CampCtx } from './ui/campscreen';
 import { NetBadge } from './ui/netbadge';
 import { BAIES, FIELD_FOOD, ORCHARD_BAIES, QUARRY_STONE, RESOURCES, RESOURCE_IDS, ROOM_RES, SHARDS, UPGRADES, applyHeld, heldItem, teamSlots, type ResourceId } from './meta/catalog';
@@ -2899,9 +2901,10 @@ async function boot(): Promise<void> {
       return enterRoom(room, type === 'psychic' || type === 'rock' ? 'grotte' : 'gym', room.spawn, 0);
     },
     exit: leaveRoom,
-    done: ({ type, won, left, score, time, quality }) => {
+    done: ({ type, won, left, score, time, quality, race }) => {
       const s = TRIAL_SHEETS[type];
       const art = TRIAL_NPCS[type];
+      if (type === 'ground') return raceDone(race, quality);
       const count = `${score} ${s.unit[score > 1 ? 1 : 0]}`;
       if (left) return runHud.notify({ title: s.title, text: `Tu t’arrêtes là. ${s.who} t’attend : reviens quand tu veux.`, art, color: 'var(--ink)' });
       if (!won) return runHud.notify({ title: s.title, text: `${count} sur ${s.goal}. ${s.who} t’attend pour un nouvel essai.`, art, color: 'var(--ink)' });
@@ -2914,10 +2917,48 @@ async function boot(): Promise<void> {
     },
   });
   const flock = new Flock();
-  const startHabitatTrial = (type: HabitatGame) => {
+  /** Une course finie (run/trials/race.ts) : chaque circuit garde sa meilleure place et son meilleur temps. */
+  const raceDone = (race: RaceResult | undefined, quality: number) => {
+    const s = TRIAL_SHEETS.ground;
+    const art = TRIAL_NPCS.ground;
+    if (!race) return runHud.notify({ title: s.title, text: `Course arrêtée. ${s.who} t’attend sur la ligne.`, art, color: 'var(--ink)' });
+    const name = CIRCUITS.find((c) => c.id === race.circuit)?.name ?? s.title;
+    const old = save.races[race.circuit];
+    const time = Math.round(race.time * 10) / 10;
+    save.races[race.circuit] = { place: Math.min(race.place, old?.place ?? 9), time: Math.min(time, old?.time ?? Infinity) };
+    writeSave(save);
+    const rank = race.place === 1 ? 'Premier' : `${race.place}e`;
+    runHud.notify({ title: old && time < old.time ? 'Record !' : name, text: `${rank} en ${trialClock(time)}.${race.place > 3 ? ' Il faut finir dans les trois premiers pour être payé.' : ''}`, art, color: race.place <= 3 ? 'var(--yel)' : 'var(--ink)' });
+    if (race.place > 3) return;
+    const paid = { baies: 15 + Math.round(quality * 25), mat: s.mat, n: 1 + Math.round(quality * 2), from: s.from };
+    if (trialWon('ground', 0, () => false, { who: s.who, record: '', ...paid })) backToCamp({ x: player.x, y: player.y, dir: player.dir });
+    else refreshNews();
+  };
+  /** Les circuits qu'on peut courir aujourd'hui, avec leur plan (la fiche de Libégon). */
+  let planned: { world: WorldMap; plan: HTMLCanvasElement } | null = null;
+  const raceChoices = () => {
+    const S = 1.25;
+    if (planned?.world !== world) {
+      const plan = renderer.plan(world, S / TILE, { x: 0, y: 0, w: world.w, h: 160 });
+      planned = plan && { world, plan };
+    }
+    return CIRCUITS.flatMap((c) => {
+      const track = trackOf(world, c);
+      if (!track) return [];
+      const map = document.createElement('canvas');
+      [map.width, map.height] = [Math.round(world.w * S), 160 * S];
+      const g = map.getContext('2d')!;
+      if (planned) g.drawImage(planned.plan, 0, 0);
+      drawTrack(g, track, S, '#ff5a3a');
+      const r = save.races[c.id];
+      const len = Math.round((lapOf(track) * c.laps) / 10) * 10;
+      return [{ id: c.id, name: c.name, desc: `${c.via}. ${c.laps} tour${c.laps > 1 ? 's' : ''}, ${len} m`, time: c.time, record: r ? `${r.place === 1 ? '1er' : `${r.place}e`} · ${trialClock(r.time)}` : 'Jamais couru', map }];
+    });
+  };
+  const startHabitatTrial = (type: HabitatGame, circuit = '') => {
     if (onTrial() || duel || hostCamp || mode !== 'camp') return;
     input.flush();
-    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player, world);
+    if (trialAlone(TRIAL_SHEETS[type].title, TRIAL_NPCS[type])) habitatTrial.start(type, player, world, circuit, type === 'ground' ? { time: CIRCUITS.find((c) => c.id === circuit)?.time ?? 200 } : {});
   };
   /** Parler au référent d'un habitat (`arg` : 1 + l'habitat, HABITATS) : il propose son épreuve. */
   const meetKeeper = (arg = 1) => {
@@ -2940,24 +2981,30 @@ async function boot(): Promise<void> {
     const paid = t?.paid === save.runs;
     const nectar = nectarFor(type);
     const mat = MATERIALS[s.mat];
+    // (La course a ses circuits, et un record chacun ; une victoire à l'ancienne fouille n'est pas une course courue.)
+    const choices = type === 'ground' ? raceChoices() : undefined;
+    if (choices && !choices.length) return runHud.notify({ title: s.title, text: 'La piste est coupée : il manque trop d’habitats pour en faire le tour.', art: TRIAL_NPCS.ground, color: 'var(--ink)' });
+    if (choices) warmRace();
+    const back = choices ? Object.keys(save.races).length > 0 : !!t?.wins;
     trialCard.show(
       {
         species: TRIAL_NPCS[type],
         who: s.who,
         // (Dans sa salle, il redit la règle, et propose de remonter.)
-        says: inside ? `${s.rule}. Ou bien on remonte ?` : t?.wins ? s.again : s.intro,
+        says: inside ? `${s.rule}. Ou bien on remonte ?` : back ? s.again : s.intro,
         title: s.title,
         color: typeColor(type),
         goal: s.goalText,
         steps: s.steps,
         time: s.time,
         hearts: s.hearts,
+        choices,
         // (Le record garde les secondes d'avance : le meilleur temps, c'est la durée moins elles.)
         record: t?.wins ? `Meilleur temps : ${trialClock(Math.max(0, s.time - t.best))}${paid ? ' · plus rien à gagner avant ta prochaine run' : ''}` : '',
         rewards: paid
           ? []
           : [
-              { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: 'Plus tu finis vite, plus il y en a. Une fois par run.' },
+              { icon: mat.icon, label: `Des Baies, ${mat.name}`, desc: choices ? 'Bien plus à la première place. Une fois par run.' : 'Plus tu finis vite, plus il y en a. Une fois par run.' },
               ...(t?.wins || !nectar ? [] : [{ icon: NECTARS[nectar].icon, label: NECTARS[nectar].name, desc: 'À la première victoire.' }]),
             ],
         start: inside ? 'Continuer' : type === 'psychic' ? 'Ouvrir la tombe' : type === 'dark' ? 'Ouvrir l’arche' : type === 'rock' ? 'Ouvrir la grotte' : s.start,
@@ -2971,7 +3018,7 @@ async function boot(): Promise<void> {
             }
           : undefined,
       },
-      () => (inside ? input.flush() : inRoom(type) ? openGate(type) : startHabitatTrial(type)),
+      (choice) => (inside ? input.flush() : inRoom(type) ? openGate(type) : startHabitatTrial(type, choices ? choice : '')),
       () => input.flush(),
     );
   };
@@ -5341,8 +5388,8 @@ async function boot(): Promise<void> {
     // (Dans l'Envers et au volcan, on ne frappe rien : le cercle de portée n'y a pas sa place non plus.)
     player.reachCap = dojoTrial.inside || ghostTrial.inside || eruption.inside || habitatTrial.active || visit.active ? DOJO_REACH : Infinity;
     // (Pendant les jeux du vallon, deux fois et demie plus vite qu'en run, 21 décembre 2026 : « j'aimerais bien que les dashs
-    // se rechargent encore plus vite ».)
-    player.dashRate = mode !== 'camp' || eruption.active || dojoTrial.active || ghostTrial.inside ? 1 : habitatTrial.active ? TRIAL_DASH_RATE : HUB_DASH_RATE;
+    // se rechargent encore plus vite ». Sauf dans la course : à ce rythme on dashait sans arrêt, et l'on finissait un tour devant.)
+    player.dashRate = mode !== 'camp' || eruption.active || dojoTrial.active || ghostTrial.inside || habitatTrial.touring ? 1 : habitatTrial.active ? TRIAL_DASH_RATE : HUB_DASH_RATE;
     combat.update(dt, sample, player, wild, world, allies.filter((c) => c.deathT < 0));
     potionWait = Math.max(0, potionWait - dt);
     // Tour du temple : la jauge d'évolution monte un peu avec le temps de combat ; un compagnon
@@ -5601,7 +5648,7 @@ async function boot(): Promise<void> {
     // Au Repaire, en ligne : les autres joueurs qui s'y promènent.
     const others = mode !== 'camp' ? [] : net.role === 'host' ? visitors : net.role === 'client' && hostCamp ? field.list() : [];
     // Au vallon, la caméra prend du recul (14 décembre 2026) : de près, on ne voyait qu'un bout de chaque zone.
-    renderer.setWide(mode === 'camp' && (habitatTrial.inside || (Boolean(world.zones?.length) && inValley(player.x, player.y))), frameDt);
+    renderer.setWide(mode === 'camp' && (habitatTrial.inside || habitatTrial.touring || (Boolean(world.zones?.length) && inValley(player.x, player.y))), frameDt);
     renderer.lift = eruption.lift;
     renderer.dawn = habitatTrial.light;
     renderer.lit = eruption.active ? (b, camX, camY, k) => eruption.drawLit(b, camX, camY, k, time) : mode === 'camp' ? (b, camX, camY, k) => (habitatTrial.active ? habitatTrial.drawLit(b, camX, camY, k) : ghostTrial.drawLit(b, camX, camY, k, time)) : null;

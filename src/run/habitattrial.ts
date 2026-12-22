@@ -12,7 +12,8 @@ import { SKY_DECK } from '../world/trialrooms';
 import { Field, clamp, dist, type Extra, type Game, type Pt, type Stage } from './trials/kit';
 import { Bal, Enigme, Rochers, Voleurs } from './trials/minds';
 import { Ballons, Cache, Potager, Troupeau } from './trials/meadows';
-import { Aimant, Couleurs, Glace, Tresor } from './trials/works';
+import { Course, type RaceResult } from './trials/race';
+import { Aimant, Couleurs, Glace } from './trials/works';
 import { Envol } from './trials/gusts';
 import { Relais } from './trials/plant';
 import { Ciel } from './trials/sky';
@@ -56,9 +57,9 @@ const AWAY = 1.6;
 
 /**
  * Une règle, jusqu'où elle s'étend autour du référent (cases), et où elle se joue : sur place, ou dans sa salle (`room`) ;
- * `water` : de l'eau où nager.
+ * `water` : de l'eau où nager ; `tour` : on sort de l'habitat, c'est la règle qui dit quand on est perdu (la course).
  */
-const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; water?: boolean; room?: boolean }> = {
+const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; water?: boolean; room?: boolean; tour?: boolean }> = {
   normal: { make: Troupeau, reach: 20 },
   grass: { make: Potager, reach: 14 },
   water: { make: Ballons, reach: 26, water: true },
@@ -67,7 +68,7 @@ const GAMES: Record<HabitatGame, { make: new (s: Stage) => Game; reach: number; 
   steel: { make: Aimant, reach: 15 },
   electric: { make: Relais, reach: 40, room: true },
   poison: { make: Couleurs, reach: 15 },
-  ground: { make: Tresor, reach: 26 },
+  ground: { make: Course, reach: 26, tour: true },
   ice: { make: Glace, reach: 24 },
   dark: { make: Voleurs, reach: 40, room: true },
   fairy: { make: Bal, reach: 10 },
@@ -87,6 +88,8 @@ export interface HabitatResult {
   time: number;
   /** Ce que vaut la paie, de 0 (tout juste) à 1. */
   quality: number;
+  /** La course : le circuit, la place, le temps. */
+  race?: RaceResult;
 }
 export interface HabitatTrialHooks {
   toast(text: string, stamp?: string): void;
@@ -119,6 +122,7 @@ export class HabitatTrial {
   private t = 0;
   private type: HabitatGame = 'normal';
   private sheet: TrialSheet = TRIAL_SHEETS.normal;
+  private option = '';
   private world: WorldMap | null = null;
   private game: Game | null = null;
   private stage: Stage | null = null;
@@ -147,6 +151,10 @@ export class HabitatTrial {
   get active(): boolean {
     return this.phase !== 'off';
   }
+  /** On court par tout le Repaire : la caméra garde son recul, même au camp. */
+  get touring(): boolean {
+    return this.active && !!GAMES[this.type].tour;
+  }
   get playing(): HabitatGame | null {
     return this.active ? this.type : null;
   }
@@ -166,10 +174,12 @@ export class HabitatTrial {
     return h;
   }
 
-  start(type: HabitatGame, player: Actor, world: WorldMap): void {
+  /** `option` : ce qu'on a choisi sur la fiche (un circuit), et ce qu'il change à la règle. */
+  start(type: HabitatGame, player: Actor, world: WorldMap, option = '', change: Partial<TrialSheet> = {}): void {
     this.stop();
     this.type = type;
-    this.sheet = TRIAL_SHEETS[type];
+    this.sheet = { ...TRIAL_SHEETS[type], ...change };
+    this.option = option;
     this.won = this.gone = false;
     this.t = 0;
     if (GAMES[type].room) {
@@ -219,6 +229,8 @@ export class HabitatTrial {
       atlas: this.atlas,
       fx: this.fx,
       npcs: this.npcs,
+      option: this.option,
+      zone: this.hooks.zone,
       left: this.sheet.time,
       score: 0,
       hearts: this.sheet.hearts,
@@ -235,7 +247,7 @@ export class HabitatTrial {
     this.t = 0;
     this.tick = 0;
     this.hud.root.hidden = false;
-    this.hooks.toast(this.sheet.rule, g.room ? 'La flèche, en bas : la sortie' : 'Sors de l’habitat pour arrêter');
+    this.hooks.toast(this.sheet.rule, g.room ? 'La flèche, en bas : la sortie' : g.tour ? 'Suis les chevrons' : 'Sors de l’habitat pour arrêter');
     this.hooks.music(true);
     this.refresh();
     sfx('statUp');
@@ -368,7 +380,7 @@ export class HabitatTrial {
     // Sur place : sortir de son habitat, c'est arrêter (un instant de grâce : on y revient en courant après un mouton).
     // (Ce qui n'est à aucun habitat, la plage, la mer, la lisière, compte encore tant qu'on reste à portée.)
     const z = this.hooks.zone(player.x, player.y);
-    const out = !this.exit && z !== this.type && (z !== null || dist(player, this.home) > GAMES[this.type].reach);
+    const out = !this.exit && !GAMES[this.type].tour && z !== this.type && (z !== null || dist(player, this.home) > GAMES[this.type].reach);
     this.away = out ? this.away + dt : 0;
     if (this.away > AWAY) {
       this.gone = stage.score < this.sheet.goal;
@@ -407,7 +419,7 @@ export class HabitatTrial {
     this.hud.ask('');
     this.refresh();
     if (this.gone) return;
-    this.hooks.toast(this.won ? 'Réussi !' : s.hearts <= 0 && this.sheet.hearts > 0 ? 'Raté…' : 'Temps écoulé');
+    this.hooks.toast(this.game?.verdict ?? (this.won ? 'Réussi !' : s.hearts <= 0 && this.sheet.hearts > 0 ? 'Raté…' : 'Temps écoulé'));
     sfx(this.won ? 'victory' : 'defeat');
   }
   private finish(): void {
@@ -415,6 +427,9 @@ export class HabitatTrial {
       // Plus il restait de temps, mieux ça paie ; chaque cœur perdu en retire un peu.
     const lost = this.sheet.hearts ? (this.sheet.hearts - Math.max(0, s.hearts)) / this.sheet.hearts : 0;
     const r: HabitatResult = { type: this.type, won: this.won, left: this.gone, score: s.score, time: this.sheet.time - Math.max(0, s.left), quality: clamp((s.left / this.sheet.time) * 1.6 - lost * 0.3, 0, 1) };
+    const race = this.game instanceof Course ? this.game.result : null;
+    // (Une course paie à la place : tout en tête, un peu moins au deuxième et au troisième rang.)
+    if (race) [r.race, r.quality, r.time] = [race, [1, 0.6, 0.3][race.place - 1] ?? 0, race.time];
     const room = !!GAMES[this.type].room;
     this.stop();
     if (room) {
@@ -449,7 +464,7 @@ export class HabitatTrial {
     hud.marks.textContent = g.marks ?? '♥'.repeat(Math.max(0, s.hearts)) + '♡'.repeat(sheet.hearts - Math.max(0, s.hearts));
     // (Pas de jauge : « pas obligé d'avoir la barre de progression ». Le compte, et les secondes qui restent.)
     const sec = Math.max(0, Math.ceil(s.left));
-    hud.count.textContent = `${Math.min(s.score, sheet.goal)}/${sheet.goal} · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    hud.count.textContent = g.count ?? `${Math.min(s.score, sheet.goal)}/${sheet.goal} · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
 
   // ── Le dessin ──

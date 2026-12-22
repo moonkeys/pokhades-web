@@ -40,6 +40,41 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    id: '2026-12-22-course',
+    date: '22 décembre 2026',
+    title: 'La course de Libégon',
+    sections: [
+      {
+        title: 'Trois circuits, cinq rivaux',
+        items: [
+          'Libégon a rangé sa pelle : la fouille du désert laisse la place à une course. Le départ est dans le sable, au bout de la grande allée.',
+          'Trois circuits de deux tours : la boucle de l’ouest (la forêt, le cimetière, le lagon), la boucle du volcan (les falaises, la plage de l’est), et le grand tour du Repaire, qui passe par le lac, le camp du nord et le Sanctuaire.',
+          'Galopa, Arcanin, Élecsprint, Tauros et Rhinocorne courent contre toi. Finis dans les trois premiers pour être payé, premier pour l’être bien. Chaque circuit garde ta meilleure place et ton meilleur temps.',
+        ],
+        images: [
+          { src: '/game/patchnotes/course-depart.webp', caption: 'Sur la ligne, dans le désert', kind: 'shot' },
+          { src: '/game/patchnotes/course-camp.webp', caption: 'Le grand tour passe par le camp', kind: 'shot' },
+          { src: '/game/patchnotes/course-volcan.webp', caption: 'La plage, derrière le volcan', kind: 'shot' },
+          ...artIcons([
+            ['Galopa', 78],
+            ['Arcanin', 59],
+            ['Élecsprint', 310],
+            ['Tauros', 128],
+            ['Rhinocorne', 111],
+          ]),
+        ],
+      },
+      {
+        title: 'Tous les coups sont permis',
+        items: [
+          'Frappe un rival, ou dashe à travers lui : il s’arrête, puis se traîne un moment. Eux aussi frappent ; un « ! » rouge les annonce.',
+          'Les plaques dorées te lancent. Les Poké Balls donnent un turbo, un bouclier, un piège à laisser derrière toi, une onde qui file sur celui de devant, ou une étoile qui renverse tout. Les derniers tombent sur les meilleurs.',
+          'On court : pas question de nager, ni de couper. Loin de la piste, une flèche te ramène là où tu l’as quittée.',
+        ],
+      },
+    ],
+  },
+  {
     id: '2026-12-22-volee',
     date: '22 décembre 2026',
     title: 'Drattak t’emporte, et l’on entre partout',

@@ -33,7 +33,7 @@ import type { Placer, Spot } from './placement';
 //
 // Tout est en cases, compté depuis le feu de camp.
 
-const HUB = { x: CAMP_X, y: 19 } as const;
+export const HUB = { x: CAMP_X, y: 19 } as const;
 
 /** Une zone du plan : un rectangle (bord droit et bas exclus), un ovale ; `relief` : du paysage, là d'office. */
 interface Zone {
@@ -2309,6 +2309,9 @@ class Plot {
     // Le grand désert, au pied du plateau (18 décembre 2026) : une seconde oasis à l'ouest, et l'axe de la route, des marches au chemin
     // de glace, qui reste nu.
     this.keep(1, 116, 8, 136);
+    // Libégon, au bord de la ligne de départ (22 décembre 2026, run/trials/race.ts) : la course part à ses pieds.
+    this.home.trial = { x: 10, y: 127 };
+    this.keep(8, 124, 12, 130);
     this.blob(this.ovals([[-9.5, 124.6, 4.6, 2.1]], 0.12), BLOB.pond, true);
     for (const [x, y] of [[-15.5, 124.9], [-3.5, 123.9], [-12.5, 128.4], [-5.5, 128.6]] as const) if (this.free(Math.floor(x), Math.floor(y))) this.put(TREES.palm[1], x, y);
     const strand = (x: number, y: number) => y > 121 && inland(x, y) < 6 && inland(x, y) > 1.6;
