@@ -31,6 +31,9 @@ const texts = process.argv.slice(2).map((f) => fs.readFileSync(f, 'utf8')).join(
 const sheets = new Map([...texts.matchAll(/@@SHEET@@(\d+)\|(\d+)\|([A-Za-z0-9+/=]+)@@END@@/g)].map((m) => [Number(m[1]), m]));
 const extra = texts.match(/@@PLANCHE@@dragon\|(\d+)\|([A-Za-z0-9+/=]+)@@END@@/);
 if (extra) sheets.set(34, [extra[0], null, extra[1], extra[2]]);
+/** Les trois lits redessinés (la fourrure retirée, le lit-fleur plus lisible) : leur planche à part, et leur rang dessus. */
+const LITS = pieces(png(fs.readFileSync('.cache/gemini/planches/lits.png')), 3, 1);
+const BEDS = { ice: 0, rock: 1, grass: 2 };
 const SHEET_W = 1024, placed = [], rects = {};
 let [cx, cy, row] = [0, 0, 0];
 HABITATS.forEach((id, n) => {
@@ -38,7 +41,8 @@ HABITATS.forEach((id, n) => {
   if (!m) return console.log('MANQUE', id);
   const sizes = SIZES[id].split(' ');
   const cut = pieces(png(Buffer.from(m[3], 'base64')));
-  rects[id] = cut.map((p, i) => {
+  rects[id] = cut.map((own, i) => {
+    const p = i === 0 && id in BEDS ? LITS[BEDS[id]] : own;
     if (!p) { console.log('VIDE', id, i); return null; }
     const [mw, mh] = BOX[sizes[i]];
     let small = flatten(shrink(p, Math.min(mw / p.W, mh / p.H)));
